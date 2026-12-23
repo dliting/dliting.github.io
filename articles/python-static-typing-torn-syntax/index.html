@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python's Static-Type Design: A Pain Point of Torn Syntax · DLite's Blog</title>
+<meta name="description" content="Python's Static-Type Design: A Pain Point of Torn Syntax">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-01-02 · Python Programming</p>
+      <h1>Python's Static-Type Design: A Pain Point of Torn Syntax</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/156509454" target="_blank" rel="noopener">CSDN</a>
+      on 2026-01-02. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/156509454" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Python is famous for being concise and intuitive.</p>
+<p>But its static-typing design has one conspicuous pain point: one and the same category of static-type semantics is expressed through two completely different syntaxes.</p>
+<p>On one side stand type annotations, on the other side decorators. Each governs its own patch, the semantics are torn apart, and the result defies intuition.</p>
+<h2>Start with the code: the same static constraint, wildly different spellings</h2>
+<h3>1. Static constraints via type annotations</h3>
+<p>Fixed-structure classes, variables, and functions alike all express static semantics through type annotations.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TypedDict</span><span class="p">,</span> <span class="n">Optional</span>
+
+<span class="c1"># 1. Static constraint on a class structure: a TypedDict annotation</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">TypedDict</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">age</span><span class="p">:</span> <span class="nb">int</span>
+
+<span class="c1"># 2. Static constraint on a variable: a direct type annotation</span>
+<span class="n">user_info</span><span class="p">:</span> <span class="n">User</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;Alice&quot;</span><span class="p">,</span> <span class="s2">&quot;age&quot;</span><span class="p">:</span> <span class="mi">28</span><span class="p">}</span>
+<span class="n">user_email</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+<span class="c1"># 3. Static constraint on a function: parameter and return-value annotations</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_user_age</span><span class="p">(</span><span class="n">user</span><span class="p">:</span> <span class="n">User</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">user</span><span class="p">[</span><span class="s2">&quot;age&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>In this code, every static type constraint uses the same annotation syntax — clear, intuitive, and consistent with the basic intuitions of static typing.</p>
+<h3>2. Static type markers via decorators</h3>
+<p>When it comes to marking methods, the picture changes abruptly. Static methods and class methods are plainly static-type semantics, yet they require decorators.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">UserService</span><span class="p">:</span>
+    <span class="c1"># static method: marked with the @staticmethod decorator</span>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">validate_user</span><span class="p">(</span><span class="n">user</span><span class="p">:</span> <span class="n">User</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;name&quot;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">user</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;age&quot;</span><span class="p">))</span>
+
+    <span class="c1"># class method: marked with the @classmethod decorator</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_default_user</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;Default User&quot;</span><span class="p">,</span> <span class="s2">&quot;age&quot;</span><span class="p">:</span> <span class="mi">18</span><span class="p">}</span>
+</code></pre></div>
+
+<p>The confusion here is plain to see. The same kind of static type constraint is spelled with annotations in one place and with decorators in another.</p>
+<h2>The trouble this tear causes</h2>
+<p><strong>1. Extra cognitive load</strong></p>
+<p>Beginners must additionally memorize which static semantics use annotations and which use decorators. It is the same category of need, yet it demands two sets of syntax rules.</p>
+<p><strong>2. Broken code consistency</strong></p>
+<p>Reading the code means switching between two grammatical logics. The same act of &ldquo;marking a type&rdquo; is spelled radically differently, which drags down reading efficiency.</p>
+<p><strong>3. Violation of the principle of least astonishment</strong></p>
+<p>Developers arriving from statically typed languages such as Java or Go will struggle to make sense of this design. Why isn&rsquo;t marking a method as static done with the uniform type annotations — why must one reach for decorators, which modify runtime behavior?</p>
+<h2>Summary</h2>
+<p>This design is at bottom a product of historical baggage. But seen from today, it is unmistakably a glaring flaw in Python&rsquo;s static type system.</p>
+<p>Good syntax design should give one spelling to one category of semantics — not make developers foot the bill for the language&rsquo;s historical baggage.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

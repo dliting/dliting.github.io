@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Quantum Cryptography Is Not Absolutely Secure · DLite's Blog</title>
+<meta name="description" content="Why Quantum Cryptography Is Not Absolutely Secure">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-09-05 · Quantum Computing</p>
+      <h1>Why Quantum Cryptography Is Not Absolutely Secure</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/164398457" target="_blank" rel="noopener">CSDN</a>
+      on 2026-09-05. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/164398457" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>When people hear &ldquo;quantum cryptography&rdquo;, their first reaction is usually: this is absolutely secure — use it and nobody can break it.</p>
+<p>But the truth is not nearly that magical. Quantum cryptography is not an &ldquo;impregnable safe&rdquo;; it is a key with an anti-counterfeiting feature. It blocks most clandestine eavesdropping, yet it cannot dodge schemes like &ldquo;forged identity&rdquo; or &ldquo;compromised trust root&rdquo;.</p>
+<p>Today, in plain language and from the basics to the core, let&rsquo;s work through it: can quantum cryptography be broken? How? And where exactly does its risk differ from that of traditional cryptography?</p>
+<h2>1. First, the basics: what exactly is quantum cryptography?</h2>
+<p>No heavy jargon — two everyday analogies explain the core of it.</p>
+<h3>1. Quantum cryptography is, in essence, &ldquo;minting an anti-counterfeit key&rdquo;</h3>
+<p>When we browse, pay, or message, the heart of the matter is delivering a &ldquo;key&rdquo; — like the key to a delivery box: only whoever holds the key can open the box and read the contents.</p>
+<p>Traditional cryptography relies on hard math problems for security: multiplying two huge primes is easy, but factoring the product back is prohibitively hard. An ordinary computer would take decades, so the key is safe.</p>
+<p>Quantum cryptography is different — it leans on the &ldquo;magic rules&rdquo; of quantum physics, not on math:</p>
+<ul>
+<li>Quanta have a quirk: the moment you measure or peek at one, its state instantly changes (like sneaking a touch of a glowing firefly — it flies off at once, and you can never recover the way it was);</li>
+<li>There is another rule: quanta cannot be copied perfectly (like trying to copy a one-of-a-kind treasure map — the copy is always fake, missing the key details).</li>
+</ul>
+<p>Quantum cryptography (technically, quantum key distribution) exploits these two rules to produce a key that exposes anyone who eavesdrops on it.</p>
+<h3>2. Understanding quantum entanglement via &ldquo;twin telepathy&rdquo;</h3>
+<p>Quantum entanglement is actually quite easy to grasp:</p>
+<p>It is like a pair of twins: even with one on Earth and one on Mars, the moment the Earth twin makes a move, the Mars twin reacts in the same instant.</p>
+<p>Entangled particles behave the same way:</p>
+<ul>
+<li>before measurement, their state is &ldquo;fuzzy&rdquo; (neither 0 nor 1);</li>
+<li>once one side is measured, the other&rsquo;s state is fixed instantly;</li>
+<li>but you can measure only once — after that the state is &ldquo;locked in&rdquo;, and the original entanglement can never be restored.</li>
+</ul>
+<h2>2. The two attack paths against quantum cryptography: the physical layer is nearly impossible — the trust root is the real vital spot</h2>
+<p>Quantum cryptography&rsquo;s security has two layers: absolute security at the physical layer, and the vulnerabilities of real-world deployment. To break it, there is no need to attack the quantum link itself — going around it is the most effective route.</p>
+<h3>Path 1: breaking the physical layer? That amounts to breaking the laws of physics — nearly impossible</h3>
+<p>If someone tries to tamper with the physical link of the quantum transmission itself, they have essentially no chance.</p>
+<p>For example:</p>
+<ol>
+<li>Alice and Bob each hold one of a pair of entangled quanta, to generate a key.</li>
+<li>The eavesdropper Eve, wanting to listen in, must first intercept Alice&rsquo;s quantum and measure its state.</li>
+<li>But measuring instantly &ldquo;locks in&rdquo; the quantum, destroying the original entanglement.</li>
+<li>Left with no choice, Eve sends a forged &ldquo;fake quantum&rdquo; to Bob.</li>
+</ol>
+<p>But this fake quantum and Alice&rsquo;s real one are not &ldquo;twins&rdquo; at all — there is no telepathy between them. When Alice and Bob compare keys using the same &ldquo;measurement scheme&rdquo; (like the twins&rsquo; agreed-upon moves), they will find: the results don&rsquo;t match!</p>
+<p>Say Alice measures 0 and Bob measures 1 — the comparison alone reveals tampering, and that key is discarded on the spot.</p>
+<p>Put plainly, eavesdropping on the quantum transmission is like sneaking a touch of an anti-counterfeit key: one touch and the anti-counterfeiting shatters — it cannot be hidden. Physical-layer attacks are all but fantasy.</p>
+<h3>Path 2: compromising the &ldquo;trust root&rdquo;? That is the real key to breaking quantum cryptography</h3>
+<p>By now you may have sensed it: quantum cryptography doesn&rsquo;t eliminate the risk — it relocates it.</p>
+<ul>
+<li>The risk point of traditional cryptography is the key itself — an eavesdropper can intercept the key, or brute-force the math problem to obtain it.</li>
+<li>Quantum cryptography solves that problem, but moves the risk onto &ldquo;identity authentication&rdquo; — the trust root.</li>
+</ul>
+<p><strong>What is a &ldquo;trust root&rdquo;?</strong></p>
+<p>In plain words: the core authority that verifies &ldquo;who you are&rdquo;.</p>
+<p>When we pay by bank card, the bank is the trust root; for encrypted communication online, the certificate authority (CA) is the trust root — its job is to confirm &ldquo;the party you&rsquo;re talking to is genuine, not a con artist&rdquo;.</p>
+<p>Quantum cryptography must depend on this trust root; once it is compromised, quantum cryptography counts for nothing.</p>
+<p><strong>The most effective attack: man-in-the-middle (MITM)</strong></p>
+<p>With a concrete scenario, let&rsquo;s see exactly how this attack works:</p>
+<ul>
+<li><strong>Scenario</strong>: Alice and Bob want to communicate securely, using quantum cryptography.</li>
+<li><strong>Attacker</strong>: Eve (the man in the middle)</li>
+</ul>
+<p>The attack, step by step (plain-language version):</p>
+<ol>
+<li><strong>First &ldquo;split&rdquo; Alice and Bob&rsquo;s quanta</strong>: Eve intercepts the quantum transmission between Alice and Bob — not to eavesdrop, but to establish independent quantum keys with each side:
+   - Eve ↔ Alice: a normal quantum key K1 is generated (Alice believes she is talking to Bob; the quantum measurements look perfectly normal, nothing seems wrong);
+   - Eve ↔ Bob: a normal quantum key K2 is generated (Bob believes he is talking to Alice; likewise nothing seems wrong).</li>
+<li><strong>Compromise the trust root (the certificate authority)</strong>: after generating their keys, Alice and Bob must compare a small portion of the key with the certificate authority to confirm &ldquo;nobody is eavesdropping&rdquo;. Eve attacks the CA, or hijacks the classical communication channel between Alice/Bob and the CA (the network, servers), and forges identity information:
+   - telling Alice: &ldquo;I am the certificate authority; your key is fine&rdquo; (in reality it is authentication information forged by Eve);
+   - telling Bob: &ldquo;I am the certificate authority; your key is fine&rdquo;.</li>
+<li><strong>Impersonate identities, relay the data</strong>: from then on, Alice encrypts with K1 and sends to Bob; Eve takes the data, decrypts with K1, reads it, re-encrypts with K2 and passes it to Bob; Bob&rsquo;s encrypted traffic gets the same treatment in reverse.</li>
+</ol>
+<p><strong>The end result</strong>: Alice and Bob believe the whole time that their communication is absolutely secure — the key comparison matches perfectly, no flaws anywhere. Yet Eve has obtained everything — the equivalent of secretly opening the delivery box, reading the contents, then repackaging it and sending it on.</p>
+<p><strong>Compared with traditional cryptography: the risk is the same in essence</strong></p>
+<p>Many people feel quantum cryptography is &ldquo;ten thousand times safer&rdquo; than traditional cryptography, but from a risk standpoint the two are the same medicine in a different bottle:</p>
+<table>
+<thead>
+<tr>
+<th>Cryptography</th>
+<th>Core risk point</th>
+<th>Key to breaking it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Traditional</td>
+<td>key interception, private-key leaks, CA compromise</td>
+<td>steal the key, forge identity, compromise the CA</td>
+</tr>
+<tr>
+<td>Quantum</td>
+<td>forged CA, faked identity information on the classical channel</td>
+<td>build keys with each side separately, forge identity, compromise the CA</td>
+</tr>
+</tbody>
+</table>
+<p>In short: traditional cryptography fears &ldquo;the key being stolen&rdquo;; quantum cryptography fears &ldquo;the ID being forged&rdquo;. Either way, the moment the core identity-verification link fails, the encryption fails.</p>
+<h2>3. Beyond the trust root: smaller loopholes that still leave room</h2>
+<p>Besides compromising the trust root, real-world quantum cryptography has some engineering-level weak spots — not problems of physical law, but exploitable ways to &ldquo;break&rdquo; deployed quantum cryptography in practice.</p>
+<p><strong>Side-channel attacks: guessing information from &ldquo;details&rdquo;</strong></p>
+<p>Real quantum devices are not perfect: transmitting quantum signals involves intensity fluctuations and noise. By analyzing these &ldquo;unremarkable details&rdquo;, an attacker can quietly siphon off a little key information — not enough to break the whole key, but enough to lower its security. Like guessing someone&rsquo;s password: you don&rsquo;t know the password itself, but from the rhythm of their breathing and the force of their keystrokes as they type it, you slowly piece together part of it.</p>
+<p><strong>Transmission loss: cutting off the key supply</strong></p>
+<p>Quantum signals attenuate as they travel through fiber or air (like parcels going missing on the way), so fewer usable keys get generated. An attacker can deliberately jam the quantum transmission to worsen the loss, leaving Alice and Bob without enough secure key material — effectively a denial-of-service attack that prevents communication from proceeding.</p>
+<p><strong>Pre-shared key leaks: a small hazard of the trust root</strong></p>
+<p>Quantum cryptography sometimes uses a short &ldquo;pre-shared key&rdquo; for identity authentication (like a secret passphrase agreed in advance). If that passphrase leaks, an attacker can forge identity and mount the man-in-the-middle attack — this too is a form of trust-root risk.</p>
+<h2>4. Summary: quantum cryptography is not a &ldquo;master security lock&rdquo; — it is &ldquo;one piece of the security puzzle&rdquo;</h2>
+<p>To close, the key point in one line:</p>
+<p><strong>Quantum cryptography guarantees &ldquo;nobody can secretly intercept your key&rdquo; — it cannot guarantee &ldquo;the party you&rsquo;re talking to is who you think they are&rdquo;.</strong></p>
+<p>Its value is enormous:</p>
+<ul>
+<li>it eliminates the deadliest problem of traditional cryptography — link eavesdropping;</li>
+<li>and it withstands the future quantum-computer attacks on traditional cryptography (a quantum computer could crack the classic factoring problem in an instant).</li>
+</ul>
+<p>But it is by no means the ultimate answer of &ldquo;absolute security&rdquo;. Genuinely secure communication needs quantum cryptography combined with traditional cryptography, identity authentication, and trust-root management — like a house: quantum cryptography is the &ldquo;burglar-proof window&rdquo;, identity authentication is the &ldquo;doorman at the gate&rdquo;; only when both hold does the house become truly safe.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

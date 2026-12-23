@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting an NVLink Failure · DLite's Blog</title>
+<meta name="description" content="Troubleshooting an NVLink Failure">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2024-05-20 · Systems</p>
+      <h1>Troubleshooting an NVLink Failure</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/139062954" target="_blank" rel="noopener">CSDN</a>
+      on 2024-05-20. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/139062954" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>After an 8-GPU A100 machine lost power and rebooted, CUDA stopped working. Investigation traced it to an NVLink failure:</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span>nvidia-smi<span class="w"> </span>nvlink<span class="w"> </span>--status
+GPU<span class="w"> </span><span class="m">0</span>:<span class="w"> </span>NVIDIA<span class="w"> </span>A100-SXM4-80GB<span class="w"> </span><span class="o">(</span>UUID:<span class="w"> </span>GPU-a8559368-36cb-3d0e-3e1c-c85deb806228<span class="o">)</span>
+<span class="w">         </span>Link<span class="w"> </span><span class="m">0</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">1</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">2</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">3</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">4</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">5</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">6</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">7</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">8</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">9</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">10</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">11</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+GPU<span class="w"> </span><span class="m">1</span>:<span class="w"> </span>NVIDIA<span class="w"> </span>A100-SXM4-80GB<span class="w"> </span><span class="o">(</span>UUID:<span class="w"> </span>GPU-d2d7e6de-90df-3f3f-05ab-98aaad0bde1a<span class="o">)</span>
+<span class="w">         </span>Link<span class="w"> </span><span class="m">0</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">1</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">2</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">3</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">4</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">5</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">6</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">7</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">8</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">9</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">10</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+<span class="w">         </span>Link<span class="w"> </span><span class="m">11</span>:<span class="w"> </span><span class="m">25</span><span class="w"> </span>GB/s
+GPU<span class="w"> </span><span class="m">2</span>:<span class="w"> </span>NVIDIA<span class="w"> </span>A100-SXM4-80GB<span class="w"> </span><span class="o">(</span>UUID:<span class="w"> </span>GPU-09dfe456-5778-e8d4-f809-660bc7270224<span class="o">)</span>
+NVML:<span class="w"> </span>Unable<span class="w"> </span>to<span class="w"> </span>retrieve<span class="w"> </span>NVLink<span class="w"> </span>information<span class="w"> </span>as<span class="w"> </span>all<span class="w"> </span>links<span class="w"> </span>are<span class="w"> </span>inActive
+GPU<span class="w"> </span><span class="m">3</span>:<span class="w"> </span>NVIDIA<span class="w"> </span>A100-SXM4-80GB<span class="w"> </span><span class="o">(</span>UUID:<span class="w"> </span>GPU-5aa2faec-694a-f582-fc7a-507d8bc84b9e<span class="o">)</span>
+……
+</code></pre></div>
+
+<p>Skipping the failed NVLink card (GPU 2) got CUDA working again:</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="nv">NCCL_P2P_DISABLE</span><span class="o">=</span><span class="m">1</span>
+$<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="nv">CUDA_VISIBLE_DEVICES</span><span class="o">=</span><span class="m">0</span>,1,3,4,5,6,7
+</code></pre></div>
+
+<p>I had originally meant to disable the NVLink module temporarily, so I added the following lines to <code>/etc/modprobe.d/blacklist.conf</code> to blacklist the specific modules:</p>
+<div class="codehilite"><pre><span></span><code><span class="na">blacklist nvidia-nvlink</span>
+<span class="na">blacklist nvidia-uvm</span>
+</code></pre></div>
+
+<p>Then I ran <code>sudo update-initramfs -u</code> to regenerate the initial RAM filesystem (initramfs):</p>
+<div class="codehilite"><pre><span></span><code>$<span class="w"> </span>sudo<span class="w"> </span>update-initramfs<span class="w"> </span>-u
+</code></pre></div>
+
+<p>After the reboot, NVLink was back to normal — it had not been disabled at all.</p>
+<p>Putting the evidence together: the power loss had corrupted the RAM filesystem, which made some NVLink links report errors. Specifically, <code>update-initramfs</code> regenerates the initial RAM filesystem (initramfs), which contains the drivers and modules loaded at boot.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

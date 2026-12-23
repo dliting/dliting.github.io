@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-Sourcing a Statically Typed Language: NLang · DLite's Blog</title>
+<meta name="description" content="Open-Sourcing a Statically Typed Language: NLang">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-08-30 · Compilers</p>
+      <h1>Open-Sourcing a Statically Typed Language: NLang</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/164192678" target="_blank" rel="noopener">CSDN</a>
+      on 2026-08-30. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/164192678" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Years ago, while writing a game engine, I built a scripting language inside it. Recently I split it out of the engine, tidied it up into a standalone project, and put it on GitHub: <a href="https://github.com/dliting/nlang">https://github.com/dliting/nlang</a>.</p>
+<p>NLang is a complete language project with four parts:</p>
+<ul>
+<li><strong>The language</strong>: statically typed, with syntax similar to C# and Java</li>
+<li><strong>The compiler (ncc)</strong>: a full compiler front end that compiles source code into custom bytecode</li>
+<li><strong>The virtual machine (nvm)</strong>: the runtime that executes the bytecode, plus a bytecode disassembler (ndisasm)</li>
+<li><strong>The IDE (nide)</strong>: a Qt5-based desktop development environment with a built-in offline documentation site — you can get started by following the intro chapters</li>
+</ul>
+<p>Everything a language ought to have, it has. The core features of Java or Python are essentially all covered: classes and inheritance, interfaces, enums, generic containers (List, Dict), exception handling (try/catch/finally), function references (Func), foreach, switch, string interpolation. The standard library currently has three namespaces — io, math, fs — plus a set of string methods.</p>
+<p>A small example, summing the numbers in a list:</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+int main() {
+    List&lt;int&gt; xs = [3, 1, 4, 1, 5];
+
+    int total = 0;
+    foreach (int x in xs) {
+        total += x;
+    }
+    io.print(total);              // 14
+    return 0;
+}
+</code></pre></div>
+
+<p>The implementation used to be C++11 and has since been upgraded to C++17: lexing and parsing are built on Flex/Bison, while semantic analysis, code generation, and the virtual machine are hand-written; I tidied the project up with the help of AI tools. Today I released v0.1.0: both the Windows installer and the no-install zip are up on GitHub Releases.</p>
+<p>The main motivation for open-sourcing is teaching and research — it can be used to study how various language features are implemented, and it doubles as an archive of a personal project. MIT licensed; anyone interested is welcome to take a look:</p>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">https://github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">https://github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>The roadmap ahead includes lambdas/closures, user-defined generics, LSP, and a Linux port. No rush — one step at a time.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
