@@ -1,0 +1,1603 @@
+[
+ {
+  "seq": 1,
+  "title": "\"=NULL\"和\"Is NULL\"",
+  "date": "2006-02-20",
+  "series": "数据库",
+  "tags": [
+   "null",
+   "数据库",
+   "sql",
+   "blog"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/603464",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096159694763062233"
+ },
+ {
+  "seq": 2,
+  "title": "从命令行启动Sybase Backup Server的问题",
+  "date": "2006-02-24",
+  "series": "数据库",
+  "tags": [
+   "sybase",
+   "server",
+   "solaris",
+   "编程",
+   "终端"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/608482",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096172277025055609"
+ },
+ {
+  "seq": 3,
+  "title": "用SQL查看ASE数据库设备的使用情况",
+  "date": "2006-02-27",
+  "series": "数据库",
+  "tags": [
+   "数据库",
+   "sql",
+   "sybase",
+   "go",
+   "存储"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/611508",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096173805727114588"
+ },
+ {
+  "seq": 4,
+  "title": "用MySQL写中文程序",
+  "date": "2006-03-20",
+  "series": "数据库",
+  "tags": [
+   "mysql",
+   "character",
+   "collation",
+   "delphi",
+   "integer"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/629771",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096174940005446639"
+ },
+ {
+  "seq": 5,
+  "title": "处理TADOQuery查询返回的Null值",
+  "date": "2006-03-31",
+  "series": "数据库;其他",
+  "tags": [
+   "null",
+   "delphi",
+   "string",
+   "function",
+   "class"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/646156",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096175520417427955"
+ },
+ {
+  "seq": 6,
+  "title": "Sybase ASE段不能自动扩展空间的问题",
+  "date": "2006-04-05",
+  "series": "数据库",
+  "tags": [
+   "sybase",
+   "扩展",
+   "数据库"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/651747",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096187716149028254"
+ },
+ {
+  "seq": 7,
+  "title": "解决“应用程序正常初始化(0x00000005)失败”错误",
+  "date": "2006-05-22",
+  "series": "系统与底层",
+  "tags": [
+   "windows",
+   "性能优化",
+   "application",
+   "xp",
+   "server"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/749452",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096195954412201439"
+ },
+ {
+  "seq": 8,
+  "title": "令人郁闷的XPMan",
+  "date": "2006-06-08",
+  "series": "其他",
+  "tags": [
+   "dropdown",
+   "delphi",
+   "windows",
+   "xp",
+   "框架"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/780914",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196312400131333"
+ },
+ {
+  "seq": 9,
+  "title": "grep 的原意",
+  "date": "2007-04-19",
+  "series": "系统与底层",
+  "tags": [
+   "search",
+   "文档",
+   "工具"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/1570809",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196374861714671"
+ },
+ {
+  "seq": 10,
+  "title": "面对错误的态度",
+  "date": "2007-08-10",
+  "series": "程序人生",
+  "tags": [
+   "多线程",
+   "编程",
+   "工作",
+   "windows",
+   "出版"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/1735814",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196450485002595"
+ },
+ {
+  "seq": 11,
+  "title": "分布式系统的容错性（一）——容错性简介",
+  "date": "2007-11-25",
+  "series": "分布式系统",
+  "tags": [
+   "服务器",
+   "工作",
+   "windows",
+   "出版"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/3026719",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196559742440192"
+ },
+ {
+  "seq": 12,
+  "title": "分布式系统的容错性（二）——检错和纠错",
+  "date": "2007-11-25",
+  "series": "分布式系统",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/3026842",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196673932374175"
+ },
+ {
+  "seq": 13,
+  "title": "查看Sybase RS队列开放事务的方法",
+  "date": "2008-03-31",
+  "series": "数据库",
+  "tags": [
+   "sybase",
+   "command",
+   "cache",
+   "login",
+   "user"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4039123",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096196995358770487"
+ },
+ {
+  "seq": 14,
+  "title": "几个常用IO端口读写函数",
+  "date": "2008-07-29",
+  "series": "其他",
+  "tags": [
+   "io",
+   "byte",
+   "dos",
+   "windows",
+   "ddk"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/2732204",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096252599821415739"
+ },
+ {
+  "seq": 15,
+  "title": "手工删除Windows桌面搜索的方法",
+  "date": "2008-09-20",
+  "series": "系统与底层",
+  "tags": [
+   "windows",
+   "search",
+   "manager",
+   "file",
+   "service"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/2955103",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096254492006147687"
+ },
+ {
+  "seq": 16,
+  "title": "用登录触发器强制检查Sybase客户端字符集",
+  "date": "2008-09-22",
+  "series": "数据库",
+  "tags": [
+   "sybase",
+   "数据库",
+   "存储"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/2961669",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096255412710421688"
+ },
+ {
+  "seq": 17,
+  "title": "在UNIX和Windows中关闭磁盘I/O缓冲",
+  "date": "2008-09-24",
+  "series": "系统与底层",
+  "tags": [
+   "unix",
+   "windows",
+   "磁盘",
+   "cache",
+   "buffer"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/2972107",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096255879301575044"
+ },
+ {
+  "seq": 18,
+  "title": "解决RMI服务路径查找问题",
+  "date": "2009-03-02",
+  "series": "Java编程",
+  "tags": [
+   "exception",
+   "nested",
+   "server",
+   "thread",
+   "java"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/3949612",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096256391233249530"
+ },
+ {
+  "seq": 19,
+  "title": "一种位置感知P2P网络：Meridian",
+  "date": "2009-03-19",
+  "series": "分布式系统",
+  "tags": [
+   "网络",
+   "p2p",
+   "query",
+   "算法",
+   "框架"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4003486",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096257106542326388"
+ },
+ {
+  "seq": 20,
+  "title": "两段Java程序的效率",
+  "date": "2009-03-19",
+  "series": "Java编程",
+  "tags": [
+   "java",
+   "编译器",
+   "汇编",
+   "null",
+   "list"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4003661",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096257682625783338"
+ },
+ {
+  "seq": 21,
+  "title": "HTTPLook引起JVM崩溃",
+  "date": "2009-04-07",
+  "series": "Java编程",
+  "tags": [
+   "jvm",
+   "java",
+   "exception",
+   "report",
+   "access"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4054474",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096258549903053089"
+ },
+ {
+  "seq": 22,
+  "title": "安装Sybase ASE 15.15.0.2 for Linux的注意事项",
+  "date": "2009-04-08",
+  "series": "数据库;系统与底层",
+  "tags": [
+   "sybase",
+   "linux",
+   "translation",
+   "express",
+   "parsing"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4057021",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096259082776735751"
+ },
+ {
+  "seq": 23,
+  "title": "关于线程池实现思考——分离任务队列与线程池",
+  "date": "2009-04-28",
+  "series": "C/C++编程;Java编程;系统与底层",
+  "tags": [
+   "任务",
+   "jdk",
+   "function",
+   "windows",
+   "数据结构"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4132885",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096259934396606106"
+ },
+ {
+  "seq": 24,
+  "title": "关于集合操作边界处理的设计",
+  "date": "2009-05-20",
+  "series": "Java编程;其他",
+  "tags": [
+   "jdk",
+   "null",
+   "编程",
+   "数据结构",
+   "多线程"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4204036",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096260423091863637"
+ },
+ {
+  "seq": 25,
+  "title": "Windows打开文件数的限制",
+  "date": "2009-05-20",
+  "series": "系统与底层",
+  "tags": [
+   "windows",
+   "up",
+   "xp",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4204447",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096261669026543003"
+ },
+ {
+  "seq": 26,
+  "title": "Java线程中断的本质和编程原则",
+  "date": "2009-05-26",
+  "series": "Java编程",
+  "tags": [
+   "java",
+   "jvm",
+   "任务",
+   "socket",
+   "编程"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4218105",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096262394821531507"
+ },
+ {
+  "seq": 27,
+  "title": "标准SQL注释",
+  "date": "2009-07-22",
+  "series": "数据库",
+  "tags": [
+   "sql",
+   "triggers",
+   "database",
+   "xml",
+   "features"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4370266",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096263233669801807"
+ },
+ {
+  "seq": 28,
+  "title": "缓存管理的基本问题",
+  "date": "2009-07-22",
+  "series": "C/C++编程;Java编程;分布式系统",
+  "tags": [
+   "数据结构",
+   "数据库",
+   "存储",
+   "struct",
+   "服务器"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4371758",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096263853784969610"
+ },
+ {
+  "seq": 29,
+  "title": "不要在构造函数中调用虚函数",
+  "date": "2009-11-03",
+  "series": "Java编程",
+  "tags": [
+   "construction",
+   "string",
+   "class",
+   "java",
+   "null"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/4762187",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096264308174886767"
+ },
+ {
+  "seq": 30,
+  "title": "进入游戏开发领域",
+  "date": "2010-08-02",
+  "series": "程序人生",
+  "tags": [
+   "游戏",
+   "工作",
+   "basic",
+   "服务器",
+   "网游"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5782203",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2097339307841283971"
+ },
+ {
+  "seq": 31,
+  "title": "场景集群的划分思路",
+  "date": "2010-08-05",
+  "series": "分布式系统;其他",
+  "tags": [
+   "集群",
+   "服务器",
+   "游戏",
+   "负载均衡",
+   "优化"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5790974",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096265268414657356"
+ },
+ {
+  "seq": 32,
+  "title": "在Windows下使用vim输入换行符",
+  "date": "2010-08-21",
+  "series": "系统与底层;其他",
+  "tags": [
+   "vim",
+   "windows"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5828971",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096265663513899989"
+ },
+ {
+  "seq": 33,
+  "title": "GNOME命令行下操作文件浏览器",
+  "date": "2010-08-22",
+  "series": "系统与底层",
+  "tags": [
+   "浏览器",
+   "桌面环境",
+   "windows"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5829783",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096266159175878610"
+ },
+ {
+  "seq": 34,
+  "title": "解决CentOS 5.5下编译gcc 4.5.1问题",
+  "date": "2010-09-02",
+  "series": "C/C++编程;系统与底层",
+  "tags": [
+   "centos",
+   "gcc",
+   "64bit",
+   "object",
+   "x86"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5857854",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096266858840302924"
+ },
+ {
+  "seq": 35,
+  "title": "游戏服务器集群设计思路",
+  "date": "2010-09-07",
+  "series": "分布式系统;其他",
+  "tags": [
+   "游戏",
+   "服务器",
+   "集群",
+   "负载均衡",
+   "domain"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5869391",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096267440846005884"
+ },
+ {
+  "seq": 36,
+  "title": "游戏对象系统的设计（一）",
+  "date": "2010-09-09",
+  "series": "其他",
+  "tags": [
+   "游戏",
+   "存储",
+   "服务器",
+   "集群",
+   "unix"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5873673",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2097339544051905180"
+ },
+ {
+  "seq": 37,
+  "title": "linux下用ACE获取主机名一个Bug",
+  "date": "2010-09-12",
+  "series": "C/C++编程;系统与底层",
+  "tags": [
+   "linux",
+   "buffer",
+   "library",
+   "os",
+   "文档"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5879843",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096269041375634964"
+ },
+ {
+  "seq": 38,
+  "title": "POSIX.1b定义的几种时钟类型",
+  "date": "2010-10-22",
+  "series": "系统与底层",
+  "tags": [
+   "thread"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/5959783",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096269437754258227"
+ },
+ {
+  "seq": 39,
+  "title": "预编译头文件：效率还是内聚性？",
+  "date": "2010-11-18",
+  "series": "C/C++编程",
+  "tags": [
+   "borland",
+   "delphi",
+   "编译器",
+   "gcc",
+   "编程"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6018523",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096269856442148394"
+ },
+ {
+  "seq": 40,
+  "title": "Mercurial安装配置（1）—CentOS",
+  "date": "2010-11-26",
+  "series": "软件工程",
+  "tags": [
+   "mercurial",
+   "centos",
+   "documentation",
+   "测试",
+   "module"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6038211",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096270291064321938"
+ },
+ {
+  "seq": 41,
+  "title": "Mercurial安装配置（2）—与Eclipse集成",
+  "date": "2010-11-27",
+  "series": "软件工程",
+  "tags": [
+   "eclipse",
+   "mercurial"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6038829",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096270655352321109"
+ },
+ {
+  "seq": 42,
+  "title": "Mercurial安装配置（3）—TortoiseHg",
+  "date": "2010-11-27",
+  "series": "软件工程",
+  "tags": [
+   "mercurial",
+   "merge",
+   "windows",
+   "linux",
+   "ssh"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6039330",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096271090200986875"
+ },
+ {
+  "seq": 43,
+  "title": "批量修改文件名的bat批处理文件",
+  "date": "2010-12-11",
+  "series": "系统与底层",
+  "tags": [
+   "wildcard"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6069991",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096271779950081012"
+ },
+ {
+  "seq": 44,
+  "title": "不同编译器对C++0x特性的支持程度",
+  "date": "2010-12-16",
+  "series": "编译技术",
+  "tags": [
+   "编译器",
+   "c++",
+   "2010",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6080876",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096272281089721545"
+ },
+ {
+  "seq": 45,
+  "title": "ACE_Message_Block的使用注意事项",
+  "date": "2011-02-12",
+  "series": "C/C++编程",
+  "tags": [
+   "output",
+   "input",
+   "数据结构",
+   "网络协议",
+   "扩展"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6180283",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096272852513198551"
+ },
+ {
+  "seq": 46,
+  "title": "关于网络编程中字节序转换优化的思考",
+  "date": "2011-02-16",
+  "series": "C/C++编程;分布式系统",
+  "tags": [
+   "优化",
+   "网络",
+   "编程",
+   "平台",
+   "stream"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6187351",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096273323118413688"
+ },
+ {
+  "seq": 47,
+  "title": "C++命名空间中操作符函数的动态链接问题",
+  "date": "2011-03-22",
+  "series": "C/C++编程;系统与底层",
+  "tags": [
+   "c++",
+   "reference",
+   "os",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6269265",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096274053011185814"
+ },
+ {
+  "seq": 48,
+  "title": "用POSIX AIO实现ACT",
+  "date": "2011-05-16",
+  "series": "系统与底层",
+  "tags": [
+   "asynchronous",
+   "struct",
+   "file",
+   "windows",
+   "signal"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6424967",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096274730399576292"
+ },
+ {
+  "seq": 49,
+  "title": "不要在namespace定义内包含文件",
+  "date": "2011-06-17",
+  "series": "C/C++编程",
+  "tags": [
+   "include",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/6552748",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096275400477487121"
+ },
+ {
+  "seq": 50,
+  "title": "解决ACE_Proactor中psudo_task不能正常结束的问题",
+  "date": "2012-06-03",
+  "series": "C/C++编程",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/7627482",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096275843278545610"
+ },
+ {
+  "seq": 51,
+  "title": "C++11中的auto陷阱",
+  "date": "2012-06-13",
+  "series": "C/C++编程",
+  "tags": [
+   "c++",
+   "iterator",
+   "string",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/7658293",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096276319076087027"
+ },
+ {
+  "seq": 52,
+  "title": "让std::shared_ptr变成动态类型指针",
+  "date": "2012-09-23",
+  "series": "C/C++编程",
+  "tags": [
+   "delete",
+   "struct",
+   "class",
+   "测试",
+   "c"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/8010873",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096276908262553579"
+ },
+ {
+  "seq": 53,
+  "title": "在CENTOS 6 中安装最新版的firefox",
+  "date": "2012-09-24",
+  "series": "系统与底层",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/8014444",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096277358055514844"
+ },
+ {
+  "seq": 54,
+  "title": "一种集群Master节点选举算法",
+  "date": "2012-10-12",
+  "series": "分布式系统",
+  "tags": [
+   "算法",
+   "集群",
+   "服务器"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/8064073",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096277912769110539"
+ },
+ {
+  "seq": 55,
+  "title": "网通ADSL用户80端口被封",
+  "date": "2013-07-16",
+  "series": "其他",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/9343405",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096278677168432562"
+ },
+ {
+  "seq": 56,
+  "title": "由std::string继承引起的LNK 2005错误",
+  "date": "2013-12-12",
+  "series": "C/C++编程",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/17285269",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096279286311286428"
+ },
+ {
+  "seq": 57,
+  "title": "一本介绍开源软件设计思路的好书",
+  "date": "2013-12-22",
+  "series": "软件工程",
+  "tags": [],
+  "csdn": "https://blog.csdn.net/DLite/article/details/17490329",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096280074630730290"
+ },
+ {
+  "seq": 58,
+  "title": "用Visual Studio实现一个最小的LLVM JIT程序",
+  "date": "2014-01-11",
+  "series": "C/C++编程;编译技术",
+  "tags": [
+   "jit",
+   "llvm",
+   "编译器",
+   "虚拟机",
+   "内存"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/18142645",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096280848094049831"
+ },
+ {
+  "seq": 59,
+  "title": "关于静态常量的编译",
+  "date": "2014-03-04",
+  "series": "编译技术;nlang",
+  "tags": [
+   "编译器",
+   "编译器设计",
+   "语言标准",
+   "编译器前端",
+   "编译器后端"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/20451219",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096281452522612172"
+ },
+ {
+  "seq": 60,
+  "title": "LLVM IR和C/C++函数相互调用时的注意事项",
+  "date": "2015-03-07",
+  "series": "C/C++编程;编译技术",
+  "tags": [
+   "c++",
+   "llvm",
+   "函数调用",
+   "编译"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/44118865",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096281990953701687"
+ },
+ {
+  "seq": 61,
+  "title": "使用systemd配置SVN服务器自动启动",
+  "date": "2016-03-22",
+  "series": "系统与底层;软件工程",
+  "tags": [
+   "svnserve",
+   "systemd",
+   "linux"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/50956190",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096282534426550916"
+ },
+ {
+  "seq": 62,
+  "title": "几个第三方Java串口库",
+  "date": "2017-08-12",
+  "series": "Java编程",
+  "tags": [
+   "java 串口"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/77119612",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096283102020637101"
+ },
+ {
+  "seq": 63,
+  "title": "CentOS8 Broadcom无线网卡配置",
+  "date": "2020-06-18",
+  "series": "系统与底层",
+  "tags": [
+   "linux"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/106836076",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096283602799612907"
+ },
+ {
+  "seq": 64,
+  "title": "IDEA中Tomcat日志乱码问题解决",
+  "date": "2021-08-03",
+  "series": "Java编程",
+  "tags": [
+   "tomcat",
+   "intellij-idea"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/119343996",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096284136117892560"
+ },
+ {
+  "seq": 65,
+  "title": "Windows下Docker删除指定镜像的容器",
+  "date": "2023-05-13",
+  "series": "系统与底层;分布式系统",
+  "tags": [
+   "docker",
+   "容器",
+   "运维"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/130663372",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096284734133363620"
+ },
+ {
+  "seq": 66,
+  "title": "不修改MMDetection源码使用自定义数据和模型",
+  "date": "2023-06-19",
+  "series": "人工智能;Python编程",
+  "tags": [
+   "python",
+   "mmdetection",
+   "非侵入式配置"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/131292855",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096285317896717849"
+ },
+ {
+  "seq": 67,
+  "title": "用脚本批量删除设备管理器中的隐藏设备",
+  "date": "2023-08-29",
+  "series": "系统与底层",
+  "tags": [
+   "设备管理器",
+   "隐藏设备",
+   "批量删除"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/132555856",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096285993288590572"
+ },
+ {
+  "seq": 68,
+  "title": "C++中用Boost::Python调用Python模块",
+  "date": "2024-02-05",
+  "series": "Python编程;C/C++编程",
+  "tags": [
+   "c++",
+   "python"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/136045599",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096286809793770145"
+ },
+ {
+  "seq": 69,
+  "title": "注意size_t的陷阱",
+  "date": "2024-02-06",
+  "series": "C/C++编程",
+  "tags": [
+   "算法",
+   "数据结构"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/136062422",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096287250799773219"
+ },
+ {
+  "seq": 70,
+  "title": "解决离线运行vLLM 启动报dns.google错",
+  "date": "2024-03-15",
+  "series": "人工智能",
+  "tags": [
+   "python",
+   "linux",
+   "vLLM",
+   "大模型"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/136740015",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096287736403587218"
+ },
+ {
+  "seq": 71,
+  "title": "从Docker容器内部访问宿主的IP地址",
+  "date": "2024-03-15",
+  "series": "系统与底层",
+  "tags": [
+   "docker",
+   "tcp/ip",
+   "容器"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/136751558",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096288285098358662"
+ },
+ {
+  "seq": 72,
+  "title": "不要在一个python函数中混用return和yield返回值",
+  "date": "2024-04-30",
+  "series": "Python编程",
+  "tags": [
+   "python",
+   "开发语言"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/138349330",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096288868966332089"
+ },
+ {
+  "seq": 73,
+  "title": "NVLink故障排除",
+  "date": "2024-05-20",
+  "series": "系统与底层",
+  "tags": [
+   "人工智能",
+   "ubuntu"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/139062954",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096289449579754656"
+ },
+ {
+  "seq": 74,
+  "title": "国内下载huggingface模型的几种方式",
+  "date": "2024-05-28",
+  "series": "人工智能",
+  "tags": [
+   "人工智能"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/139253969",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096289918813262744"
+ },
+ {
+  "seq": 75,
+  "title": "Windows网络共享禁用DHCP服务",
+  "date": "2025-02-12",
+  "series": "系统与底层",
+  "tags": [
+   "windows",
+   "ubuntu"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/145585811",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096290449199720022"
+ },
+ {
+  "seq": 76,
+  "title": "国内Ubuntu离线安装和配置Ollama服务",
+  "date": "2025-02-12",
+  "series": "人工智能;系统与底层",
+  "tags": [
+   "服务器",
+   "人工智能"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/145585971",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096291116240856957"
+ },
+ {
+  "seq": 77,
+  "title": "为什么不加位置编码注意力权重不会变化",
+  "date": "2025-02-19",
+  "series": "人工智能",
+  "tags": [
+   "人工智能",
+   "自然语言处理"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/145728349",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096291567770388060"
+ },
+ {
+  "seq": 78,
+  "title": "Qt 6.8.3+VS2022构建环境配置",
+  "date": "2025-11-25",
+  "series": "C/C++编程",
+  "tags": [
+   "qt",
+   "c++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/155241392",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096292174954500171"
+ },
+ {
+  "seq": 79,
+  "title": "Python静态类型设计：语法割裂的槽点",
+  "date": "2026-01-02",
+  "series": "Python编程",
+  "tags": [
+   "开发语言",
+   "python"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/156509454",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096292604958791110"
+ },
+ {
+  "seq": 80,
+  "title": "WSL中使用Mermaid离线生成LangGraph流程图",
+  "date": "2026-01-02",
+  "series": "Python编程",
+  "tags": [
+   "流程图",
+   "ai",
+   "python"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/156518502",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096293097697179252"
+ },
+ {
+  "seq": 81,
+  "title": "Interleaved Thinking的现状与发展",
+  "date": "2026-01-04",
+  "series": "人工智能",
+  "tags": [
+   "语言模型",
+   "人工智能",
+   "自然语言处理"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/156570419",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096293584723092683"
+ },
+ {
+  "seq": 82,
+  "title": "Windows 11 WSL开机自启动配置教程",
+  "date": "2026-03-16",
+  "series": "系统与底层",
+  "tags": [
+   "windows",
+   "wsl"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/159116366",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096294537438281929"
+ },
+ {
+  "seq": 83,
+  "title": "VMware与WSL2中Docker部署避坑",
+  "date": "2026-07-27",
+  "series": "系统与底层;分布式系统",
+  "tags": [
+   "docker"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/163241945",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096295071394035583"
+ },
+ {
+  "seq": 84,
+  "title": "开源一个轻量化本地知识库：Bishon V2",
+  "date": "2026-07-27",
+  "series": "人工智能;Bishon",
+  "tags": [
+   "开源",
+   "人工智能",
+   "Bishon"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/163248327",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096295719959269705"
+ },
+ {
+  "seq": 85,
+  "title": "FAISS GPU 在 CUDA 12.5+ 环境下 libcublasLt 符号解析失败的排查与解决",
+  "date": "2026-08-03",
+  "series": "人工智能;Python编程",
+  "tags": [
+   "python",
+   "开发语言"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/163446485",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096296365185881708"
+ },
+ {
+  "seq": 86,
+  "title": "轻量化知识库Bishon V2.2 发布：部署工程化升级",
+  "date": "2026-08-08",
+  "series": "人工智能;Bishon",
+  "tags": [
+   "Bishon",
+   "自然语言处理",
+   "人工智能",
+   "知识库"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/163594417",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096296928132720228"
+ },
+ {
+  "seq": 87,
+  "title": "开源一个静态类型语言——NLang",
+  "date": "2026-08-30",
+  "series": "C/C++编程;编译技术;nlang",
+  "tags": [
+   "nlang",
+   "编译器",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/164192678",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096297862703362083"
+ },
+ {
+  "seq": 88,
+  "title": "为什么量子加密并非绝对安全",
+  "date": "2026-09-05",
+  "series": "量子计算",
+  "tags": [
+   "安全",
+   "量子计算"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/164398457",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096298460974670971"
+ },
+ {
+  "seq": 89,
+  "title": "NLang V0.5.0发布：调试器支持",
+  "date": "2026-09-10",
+  "series": "编译技术;nlang",
+  "tags": [
+   "nlang",
+   "c++",
+   "编译技术"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/164818503",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096299019710493228"
+ },
+ {
+  "seq": 90,
+  "title": "LangGraph设计缺陷：并行汇聚节点执行次数问题",
+  "date": "2026-09-22",
+  "series": "人工智能",
+  "tags": [
+   "LangGraph",
+   "LangChain",
+   "人工智能"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/166355907",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096299627335239270"
+ },
+ {
+  "seq": 91,
+  "title": "NLang0.8.0发布：语言完善与包扩展机制",
+  "date": "2026-10-08",
+  "series": "C/C++编程;编译技术;nlang",
+  "tags": [
+   "开发语言",
+   "nlang",
+   "编译技术",
+   "编程语言"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/167270908",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096300176642143057"
+ },
+ {
+  "seq": 92,
+  "title": "NLang 0.9.0发布：成为可嵌入语言",
+  "date": "2026-10-13",
+  "series": "编译技术;nlang",
+  "tags": [
+   "开发语言",
+   "nlang",
+   "编译技术",
+   "编程语言"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/167811737",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2096300769997857688"
+ },
+ {
+  "seq": 93,
+  "title": "Claude Code更新失败解决方案",
+  "date": "2026-10-24",
+  "series": "人工智能;系统与底层",
+  "tags": [
+   "Claude",
+   "1024程序员节"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/168936699",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2097283194714317535"
+ },
+ {
+  "seq": 94,
+  "title": "AI会话代理要取代所有软件？",
+  "date": "2026-10-24",
+  "series": "人工智能;程序人生",
+  "tags": [
+   "人工智能",
+   "程序人生"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/168962474",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2097282722662301887"
+ },
+ {
+  "seq": 95,
+  "title": "Windows 非系统盘安装Pi Harness",
+  "date": "2026-10-24",
+  "series": "人工智能;系统与底层",
+  "tags": [
+   "pi",
+   "人工智能",
+   "windows",
+   "1024程序员节"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/168976659",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2097417553194784590"
+ },
+ {
+  "seq": 111,
+  "title": "NLang 0.10.0发布：并发基础设施",
+  "date": "2026-10-27",
+  "series": "编译技术",
+  "tags": [
+   "编译器",
+   "nlang",
+   "编译技术",
+   "虚拟线程"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169267566",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2098515507850879600"
+ },
+ {
+  "seq": 112,
+  "title": "WSL 网络环境快速切换脚本",
+  "date": "2026-10-27",
+  "series": "系统与底层",
+  "tags": [
+   "linux",
+   "windows"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/156518703",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2098523829538758780"
+ },
+ {
+  "seq": 113,
+  "title": "并发语言实现（一）：并发模型的选择",
+  "date": "2026-10-29",
+  "series": "编译技术",
+  "tags": [
+   "协程",
+   "虚拟线程",
+   "多线程",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169451720",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2099120791455544569"
+ },
+ {
+  "seq": 114,
+  "title": "并发语言实现（二）：锁与原子操作",
+  "date": "2026-10-30",
+  "series": "编译技术",
+  "tags": [
+   "锁",
+   "原子操作",
+   "多线程",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169552814",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2099492992100913756"
+ },
+ {
+  "seq": 115,
+  "title": "并发语言实现（三）：通道",
+  "date": "2026-10-31",
+  "series": "编译技术",
+  "tags": [
+   "通道",
+   "消息传递",
+   "多线程",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169618102",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2099793602331390465"
+ },
+ {
+  "seq": 116,
+  "title": "并发语言实现（四）：Future/Promise与多路等待",
+  "date": "2026-11-01",
+  "series": "编译技术",
+  "tags": [
+   "Future",
+   "Promise",
+   "异步",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169735225",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2099815559894507847"
+ },
+ {
+  "seq": 117,
+  "title": "并发语言实现（五）：定时器与调度器",
+  "date": "2026-11-02",
+  "series": "编译技术",
+  "tags": [
+   "定时器",
+   "调度器",
+   "虚拟线程",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169837599",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2100582501324436232"
+ },
+ {
+  "seq": 118,
+  "title": "并发语言实现（六）：GC与多核",
+  "date": "2026-11-03",
+  "series": "编译技术",
+  "tags": [
+   "GC",
+   "垃圾回收",
+   "多核",
+   "并发"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/169937936",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2100932169501823122"
+ },
+ {
+  "seq": 119,
+  "title": "NLang 0.11.0 发布：从假并行到真并行",
+  "date": "2026-11-04",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "并发",
+   "虚拟机",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170044879",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2101324090950807972"
+ },
+ {
+  "seq": 120,
+  "title": "并发语言实现（七）：并发与本地调用",
+  "date": "2026-11-05",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "并发",
+   "虚拟机",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170124784",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2101606810876696121"
+ },
+ {
+  "seq": 121,
+  "title": "并发语言实现（八）：并发与嵌入语言",
+  "date": "2026-11-06",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "并发",
+   "虚拟机",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170183969",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2101961043010380936"
+ },
+ {
+  "seq": 122,
+  "title": "泛型实现启示（一）：模型的选择",
+  "date": "2026-11-07",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "编译器",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170242246",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2102402697727156757"
+ },
+ {
+  "seq": 123,
+  "title": "泛型实现启示（二）：实例化共享",
+  "date": "2026-11-12",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "编译器",
+   "Go"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170657445",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2104334720398012985"
+ },
+ {
+  "seq": 124,
+  "title": "泛型实现启示（三）：运行时安全网",
+  "date": "2026-11-14",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "编译器",
+   "虚拟机"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170770343",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2104892294050604681"
+ },
+ {
+  "seq": 125,
+  "title": "泛型实现启示（四）：编译期条目生成",
+  "date": "2026-11-14",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "编译器",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170780587",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2105072081968838414"
+ },
+ {
+  "seq": 126,
+  "title": "NLang 0.12.0发布：基础张量支持",
+  "date": "2026-11-18",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "张量",
+   "多维数组",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/170976511",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2106354767664517300"
+ },
+ {
+  "seq": 127,
+  "title": "NLang 0.13.0发布：按值比较、容器与标准库完善",
+  "date": "2026-12-08",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "结构体",
+   "标准库",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172027388",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2113543284106719885"
+ },
+ {
+  "seq": 128,
+  "title": "调试器实现（一）：断点停在哪里",
+  "date": "2026-12-09",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "断点",
+   "GDB"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172114827",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2117264823750861610"
+ },
+ {
+  "seq": 129,
+  "title": "调试器实现（二）：断点的解析与绑定",
+  "date": "2026-12-19",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "断点",
+   "GDB"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172712334",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2117489073745027537"
+ },
+ {
+  "seq": 130,
+  "title": "调试器实现（三）：断点处的变量检查",
+  "date": "2026-12-20",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "断点",
+   "GC"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172766867",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2117861311728054633"
+ },
+ {
+  "seq": 131,
+  "title": "泛型实现启示（五）：类型参数约束",
+  "date": "2026-12-21",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "编译器",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172810280",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2118212564664443384"
+ },
+ {
+  "seq": 132,
+  "title": "调试器实现（四）：并发调试中的线程与调用栈",
+  "date": "2026-12-22",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "多线程",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172875716",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2118628137600806948"
+ },
+ {
+  "seq": 133,
+  "title": "镜像增量构建与增量分发的两种方法",
+  "date": "2026-12-22",
+  "series": "容器技术",
+  "tags": [
+   "Docker",
+   "Kubernetes",
+   "云原生",
+   "容器"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172886189",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2118708454705608450"
+ },
+ {
+  "seq": 134,
+  "title": "调试器实现（五）：并发调试中的暂停与单步",
+  "date": "2026-12-23",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "多线程",
+   "C++"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172909473",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2118936925738484078"
+ }
+]

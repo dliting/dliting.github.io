@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调试器实现（五）：并发调试中的暂停与单步 · DLite 的技术博客</title>
+<meta name="description" content="调试器实现（五）：并发调试中的暂停与单步">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/"><a href="/">DLite 的技术博客</a></a>
+    <nav>
+      <a href="/">首页</a><a href="/articles/">归档</a>
+      <a href="/en/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">归档</a> · 2026-12-23 · 编译技术</p>
+      <h1>调试器实现（五）：并发调试中的暂停与单步</h1>
+    </header>
+    <p>一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？</p>
+<p>在GDB的默认设置下，断点命中后，同一进程的所有线程都会暂停。发出单步命令后，其他线程也可以恢复运行。在选中的线程走完一步之前，另一个线程可能已经执行完了整个函数。</p>
+<p>本文从GDB和Java的暂停策略讲起，再看NLang虚拟机怎样处理多个任务先后命中断点的情况。最后用同一段程序做两次实验，看看把“继续”换成“单步越过”，为什么连任务的执行顺序都会改变。</p>
+<h2>一、线程的暂停与恢复</h2>
+<p>假设线程A持有一把互斥锁，在释放锁之前命中断点。此时线程B正要申请同一把锁。要判断对B执行一次单步会发生什么，得分清两个时刻。</p>
+<p>A命中断点时，调试器要决定哪些线程跟着停下来，这就是<strong>暂停范围</strong>。等用户查看完现场，发出“继续”或“单步”命令，调试器还要决定允许哪些线程恢复执行，这就是<strong>恢复范围</strong>。线程获得运行许可后，什么时候能用上处理器，还要看操作系统的调度。</p>
+<p>GDB默认采用全停模式（all-stop）。在普通调试中，选中B并执行<code>next</code>（单步越过），两个线程会经历下面的过程。这里假定申请锁的语句执行成功，期间没有其他断点或信号打断这次单步。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>线程A</th>
+<th>线程B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A命中断点，用户选中B</td>
+<td>暂停，仍持有锁</td>
+<td>暂停，尚未申请锁</td>
+</tr>
+<tr>
+<td>用户对B执行<code>next</code></td>
+<td>可以继续执行，有机会释放锁</td>
+<td>尝试获取锁，若A尚未释放就得等待</td>
+</tr>
+<tr>
+<td>B取得锁，单步完成</td>
+<td>再次暂停</td>
+<td>停在下一行</td>
+</tr>
+</tbody>
+</table>
+<p>仅仅选中B，改变的是调试器显示的调用栈和变量。直到发出<code>next</code>命令，A才有机会释放锁。GDB根据B的执行进度判断这一步何时完成，期间A可以执行多条语句。</p>
+<p>如果想让B单步时A保持不动，可以在支持调度锁定的目标上执行<code>set scheduler-locking step</code>。这样一来，表中的第二阶段就只允许B运行。B等着A释放锁，A却被调试器暂停，单步就可能一直完不成。遇到这种情况，可以用<code>show scheduler-locking</code>检查设置。</p>
+<p>另一个常见需求是，A命中断点后，用户查看变量时B仍能继续运行。这就需要改变表中第一阶段的行为。GDB在部分目标上支持非全停模式（non-stop），允许只停下命中断点的线程。</p>
+<h3>同一位置上的多个断点</h3>
+<p>Java调试接口（JDI）允许调试器在登记断点时指定暂停策略。一个断点请求可以要求暂停所有线程（<code>SUSPEND_ALL</code>），也可以只暂停命中断点的线程（<code>SUSPEND_EVENT_THREAD</code>），还可以只报告事件，让程序继续执行（<code>SUSPEND_NONE</code>）。</p>
+<p>假设调试器在同一个字节码位置登记了两个断点请求，一个要求只停当前线程，另一个要求暂停所有线程。线程执行到这里，两个请求同时命中。JVM把这两个事件放进同一个事件集（<code>EventSet</code>），按其中要求暂停线程最多的策略处理。因此这一次所有线程都会停下来。</p>
+<h3>暂停任务分派</h3>
+<p>虚拟机还可以在调度任务时控制程序的执行。许多任务可以轮流使用少量操作系统线程。这些负责执行任务的线程称为<strong>载体线程</strong>。调度器从就绪队列里取出一个任务，交给空闲的载体线程执行，这个过程称为<strong>任务分派</strong>。</p>
+<p>以使用两条载体线程的NLang虚拟机为例。下文的A、B、C代表三个任务。</p>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>A命中断点前</th>
+<th>A命中断点后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>在载体线程1上执行</td>
+<td>停在断点处，载体线程1进入调试回调</td>
+</tr>
+<tr>
+<td>B</td>
+<td>在载体线程2上执行</td>
+<td>仍可在载体线程2上继续执行</td>
+</tr>
+<tr>
+<td>C</td>
+<td>在就绪队列中等待</td>
+<td>即使有载体空闲，也暂时不能获得分派</td>
+</tr>
+</tbody>
+</table>
+<p>NLang在调试暂停期间禁止调度器分派新任务。这条规则能让C留在队列里，却不会中断已经在执行的B。于是，用户还在查看A的变量时，B也可能命中断点。</p>
+<h2>二、并发断点的处理</h2>
+<p>假设A先命中断点1，B随后命中断点2。两条载体线程都要把各自的命中情况报告给调试前端。调试前端只有一个，如果两条线程同时等着读取命令，用户按一次“继续”，该由谁响应？</p>
+<p>调试器用一把<strong>调试会话状态锁</strong>保护断点表、当前负责处理命令的任务编号和等待队列。载体线程1先在锁的保护下检查断点表，记下A命中的断点编号。进入暂停回调后，它再次取得锁，发现当前无人处理命令，便登记任务A的编号。随后它释放锁，向前端报告暂停并等待用户输入。</p>
+<p>这时，载体线程1仍负责处理命令，载体线程2却已经可以取得锁，检查B命中了哪些断点。发现A还在接受用户命令后，载体线程2把B的任务编号放到队尾，等轮到自己时再报告暂停。</p>
+<p><img alt="A处理命令时B在状态锁下排队，A恢复后由队首接手" src="/assets/img/debugger-concurrency-impl-5/b41a895a29cf.png#pic_center" /></p>
+<p>这里需要区分<strong>持有锁</strong>和<strong>处理命令</strong>。读写共享数据时才需要持有锁。用户查看变量可能花上几分钟，如果在这段时间里一直持锁，另一条线程连断点表都无法检查。</p>
+<p>下面的伪代码从确认断点命中后开始。<code>任务编号</code>标识本次暂停的任务，<code>命中信息</code>由进入回调的载体线程保留。两段加锁操作之间，前端可以接收用户命令。</p>
+<div class="codehilite"><pre><span></span><code>持有调试会话状态锁时：
+    如果当前无人处理命令：
+        负责处理命令的任务编号 = 任务编号
+    否则：
+        等待队列.追加(任务编号)
+    当 负责处理命令的任务编号 != 任务编号 时：
+        条件变量.等待(调试会话状态锁)
+
+向前端报告(命中信息)
+处理用户命令，直到收到“继续”或“单步”等恢复命令
+
+持有调试会话状态锁时：
+    负责处理命令的任务编号 = 等待队列.取出队首或返回空值()
+    条件变量.通知所有等待者()
+</code></pre></div>
+
+<p>载体线程2等待条件变量时会释放锁，载体线程1才能在收到“继续”后取得锁，将处理命令的职责交给B所在的载体线程。等待的线程被唤醒后，要重新取得锁，再检查这个编号。即使有多条线程同时被唤醒，也只有轮到的那一条能退出循环。</p>
+<h3>删除断点后仍收到命中通知</h3>
+<p>假如B已经排队，用户在查看A时删掉断点2，再按“继续”，前端仍会报告B命中了断点2。为什么？</p>
+<p>检查和删除断点共用一把锁。如果删除先完成，B随后经过该位置就不会命中这个断点。如果载体线程2已经在锁内确认命中，删除只影响后续检查。等待队列里存着B的任务编号，命中信息则保留在载体线程2的调用栈上。轮到B时，调试器报告的是删除之前已经发生的事。</p>
+<p>NLang的双载体测试在A暂停期间反复调用<code>HasPendingStop(1)</code>，确认任务B已经排队，才删除断点2。参数<code>1</code>是测试中B的任务编号。这里若改成“等100毫秒”，机器负载一高，B可能还没来得及检查断点表，测试验证的就成了另一种时序。</p>
+<h2>三、暂停计数与任务分派</h2>
+<p>A收到“继续”后，B可以接手处理调试命令。此时C能开始运行吗？</p>
+<p>B和C都在排队，等的却是两件事。B已经有载体线程，在调试器的等待队列里等着报告断点。C还没有载体线程，在调度器的就绪队列里等着运行。</p>
+<p>如果调度器只用一个布尔变量表示暂停，A和B先后命中断点，都会把它设为真。A退出暂停时一旦将它清零，C就可能在B仍然暂停时开始运行。</p>
+<p>NLang用<strong>暂停计数</strong>记录有多少条载体线程仍处于调试暂停中。载体线程2即使还在排队，也已经停止执行B的代码，因此同样计入。假设载体线程1先退出暂停，计数会这样变化。</p>
+<table>
+<thead>
+<tr>
+<th>事件</th>
+<th>暂停计数</th>
+<th>调试暂停是否仍禁止新任务分派</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A命中断点，开始处理命令</td>
+<td>1</td>
+<td>是</td>
+</tr>
+<tr>
+<td>B也命中断点，排队等待处理命令</td>
+<td>2</td>
+<td>是</td>
+</tr>
+<tr>
+<td>A退出暂停，B仍在处理命令</td>
+<td>1</td>
+<td>是</td>
+</tr>
+<tr>
+<td>B也退出暂停</td>
+<td>0</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<p>表中第三步，计数降到1。A已经可以在原载体上继续执行，因为它无须重新排队。如果A和B共享一个对象，用户查看B时，A仍可能修改这个对象。C却要等到计数归零，才有机会获得分派。</p>
+<p>计数归零只解除了调试暂停对新分派的限制。下一次分派选谁，还要看哪些任务已经就绪，以及用户刚才发出的是“继续”还是“单步”。</p>
+<h2>四、单步的停止条件</h2>
+<p>用户要求“单步越过”时，调试器怎样判断这一步已经走完？先看一个只有一条线程的程序。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">calculate</span><span class="p">(</span><span class="n">a</span><span class="p">);</span><span class="w">  </span><span class="c1">// 从这里开始单步</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">b</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>假定编译器保留了这次函数调用，调试器也能在函数体内和调用后的语句上暂停。程序停在<code>int b = calculate(a);</code>这一行，选择“单步进入”可以跟进<code>calculate</code>，选择“单步越过”则希望程序停在<code>return b;</code>之前。两种操作都会调用<code>calculate</code>，区别在于调试器是否在函数内部暂停。</p>
+<p>一次尚未结束的函数调用对应一个栈帧。栈帧的数量称为<strong>调用栈深度</strong>。忽略运行时内部的栈帧，这次调用的深度变化如下。</p>
+<table>
+<thead>
+<tr>
+<th>执行位置</th>
+<th>调用栈（从栈底到栈顶）</th>
+<th>深度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>即将调用<code>calculate</code></td>
+<td><code>main</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>即将执行乘法</td>
+<td><code>main → calculate</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td>回到<code>main</code>，即将执行<code>return b;</code></td>
+<td><code>main</code></td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>假如从深度1开始“单步越过”，调试器在<code>calculate</code>内部看到深度为2，就让程序继续执行。等到程序回到深度1，走到下一条可调试语句时，这一步才完成。中途如果遇到断点，调试器仍可能提前暂停。</p>
+<p>NLang调试接口提供单步进入、越过和跳出三种选择。NLang在解释器里实现这些操作时，会记下发出命令时的栈深度<code>D</code>。每当执行单步的任务再次到达可调试的语句起点，调试器就检查相应的条件。</p>
+<table>
+<thead>
+<tr>
+<th>单步方式</th>
+<th>当前栈深度的条件</th>
+<th>在上例中的效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单步进入</td>
+<td>不限深度</td>
+<td>从调用处进入<code>calculate</code></td>
+</tr>
+<tr>
+<td>单步越过</td>
+<td>小于或等于<code>D</code></td>
+<td>从调用处走到<code>return b;</code></td>
+</tr>
+<tr>
+<td>单步跳出</td>
+<td>小于<code>D</code></td>
+<td>从<code>calculate</code>内部开始，回到<code>main</code></td>
+</tr>
+</tbody>
+</table>
+<p>为什么“越过”还允许深度小于<code>D</code>？如果从函数最后一条<code>return</code>语句开始单步，下一条能暂停的语句可能已经在调用者里了。</p>
+<p>并发程序中，另一个任务也可能执行<code>calculate</code>，甚至连栈深度都相同。NLang因此还要记住<strong>单步目标</strong>，即发出单步命令时选中的任务。只有这个任务的执行进度才算数。断点则对所有任务生效。如果同一位置既满足单步条件又命中断点，NLang优先报告断点。</p>
+<h2>五、单步与任务调度</h2>
+<p>假设主任务执行<code>thread.join(b)</code>，要等任务<code>b</code>结束才能走到下一行。此时如果调试器只允许主任务运行，谁来执行<code>b</code>？这和开头线程B等着线程A释放锁的困境很相似。</p>
+<p>NLang在每次分派前检查单步目标的状态。目标已经就绪时，调度器只允许分派这个任务，即使它排在队尾。目标因<code>join</code>挂起时，调度器允许其他任务运行，让它等候的任务有机会完成。这里有个前提，<code>join</code>会把等待状态明确告诉虚拟机。如果任务阻塞在原生代码的锁上，虚拟机未必知道它在等什么。</p>
+<p>这条规则只影响<strong>下一次分派</strong>。要看清这一点，可以用NLang 0.13.22的命令行调试器<code>ndb</code>做两次实验。它只用一条载体线程，无法重现第二节两个任务同时处于调试暂停的情形，却很适合观察任务先后运行的顺序。</p>
+<p>把下面的程序保存为<code>sample.n</code>，执行<code>ncc build sample.n</code>编译，再用<code>ndb sample.ncu</code>启动调试。<code>main</code>创建两个工作任务<code>a</code>和<code>b</code>，随后在第14、15行依次等待它们结束。</p>
+<div class="codehilite"><pre><span></span><code>import thread;
+
+class Worker {
+    public void run() {
+        int n = 1;
+        n = n + 1;                          // 第6行，本节设断点的位置
+    }
+}
+
+int main() {
+    Worker w = Worker{};                    // 第11行，加载后先停在这里
+    Thread a = thread.spawn(w.run);
+    Thread b = thread.spawn(w.run);
+    thread.join(a);                         // 第14行
+    thread.join(b);                         // 第15行
+    return 0;                               // 第16行
+}
+</code></pre></div>
+
+<h3>选中任务与恢复执行</h3>
+<p><code>ndb</code>先停在第11行。输入<code>b 6</code>在第6行设置断点，再用<code>c</code>继续运行。等<code>a</code>命中断点，输入<code>threads</code>列出任务，然后用<code>t 0</code>选中主任务。</p>
+<div class="codehilite"><pre><span></span><code><span class="go">Stopped: sample.main (sample.n:11)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b 6</span>
+<span class="go">Breakpoint 1 at run (sample.n:6)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, run (sample.n:6)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  parked-join  sample.main (sample.n:14)</span>
+<span class="go">* 1  runnable@0  run (sample.n:6)</span>
+<span class="go">  2  runnable  run (sample.n:0)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">t 0</span>
+<span class="go">* 0  parked-join  sample.main (sample.n:14)</span>
+</code></pre></div>
+
+<p>任务<code>a</code>明明停在断点处，为什么还显示<code>runnable</code>？调度器记录的是任务有没有被<code>join</code>等操作阻塞，调试器还要记录任务是否因断点或单步而暂停。因此，即使任务标为<code>runnable</code>，也不能据此断定它此刻正在执行字节码。</p>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th><code>threads</code>显示的状态</th>
+<th>暂停时的实际情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>main</code></td>
+<td><code>parked-join</code></td>
+<td>停在第14行，等待<code>a</code>结束</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td><code>runnable@0</code></td>
+<td>命中断点，载体线程0仍持有它的栈帧</td>
+</tr>
+<tr>
+<td><code>b</code></td>
+<td><code>runnable</code></td>
+<td>已在就绪队列中，还没执行第一条语句，所以行号显示为0</td>
+</tr>
+</tbody>
+</table>
+<p>星号<code>*</code>标出调试器当前选中的任务。执行<code>t 0</code>后，星号从<code>a</code>移到<code>main</code>，现在可以查看<code>main</code>的调用栈和变量。此时<code>main</code>仍在等<code>a</code>，载体线程0仍停在<code>a</code>的调试回调里。</p>
+<h3>继续与单步</h3>
+<p>第一次实验在<code>t 0</code>之后输入<code>c</code>（继续），再次暂停后用<code>threads</code>查看任务状态，再输入<code>c</code>让程序结束。第二次重新启动<code>ndb</code>，重复前面的命令直到<code>t 0</code>，这次改用<code>n</code>（单步越过），暂停后再看<code>threads</code>。</p>
+<table>
+<thead>
+<tr>
+<th>恢复命令</th>
+<th>下一次暂停</th>
+<th>此时另一个任务的状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>c</code></td>
+<td><code>b</code>在第6行命中断点</td>
+<td><code>main</code>已就绪，仍在第14行</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td><code>main</code>单步到第15行</td>
+<td><code>b</code>已就绪，还没开始执行</td>
+</tr>
+</tbody>
+</table>
+<p>两次实验中，恢复执行后最先运行的都是<code>a</code>。载体线程从调试回调返回时，接着执行的是<code>a</code>刚才停下的那条语句。即使选中<code>main</code>并发出<code>n</code>，也只是指定了由<code>main</code>完成这一步。要等<code>a</code>跑完，<code>main</code>才会被唤醒。</p>
+<p>两次实验的差别出现在接下来的分派。<code>b</code>早已入队，刚被唤醒的<code>main</code>排在它后面。输入<code>c</code>时，调度器按本例的队列顺序取出<code>b</code>。输入<code>n</code>时，调度器发现单步目标<code>main</code>已经就绪，便越过<code>b</code>取出<code>main</code>。</p>
+<p><img alt="继续执行时b先命中断点，单步时main先停在第15行" src="/assets/img/debugger-concurrency-impl-5/17d7086165af.png#pic_center" /></p>
+<h3>单步被断点打断</h3>
+<p>接着第二次实验，确认<code>main</code>停在第15行，再按一次<code>n</code>。下一行是<code>return 0;</code>，调试器却又显示了第6行。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">n</span>
+<span class="go">Breakpoint 1, run (sample.n:6)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  parked-join  sample.main (sample.n:15)</span>
+<span class="go">  1  finished</span>
+<span class="go">* 2  runnable@0  run (sample.n:6)</span>
+</code></pre></div>
+
+<p>这次<code>main</code>执行了<code>thread.join(b)</code>，必须等待<code>b</code>结束。调度器因此允许<code>b</code>运行，而第6行的断点对两个工作任务都生效。输出中的<code>Breakpoint 1</code>是断点编号，星号旁的<code>2</code>是任务编号。此时<code>b</code>命中了断点，<code>main</code>还没走完这一步。</p>
+<p>调试器现在选中了<code>b</code>。重新选中<code>main</code>，再发一次单步命令，等<code>b</code>结束，就能回到第16行。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">t 0</span>
+<span class="go">* 0  parked-join  sample.main (sample.n:15)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">n</span>
+<span class="go">Stopped: sample.main (sample.n:16)</span>
+</code></pre></div>
+
+<h2>小结</h2>
+<p>回到开头的例子。A命中断点时，暂停策略决定B是否也要停下。对B执行单步时，调度锁定的设置决定A有没有机会释放锁。至于这一步何时完成，调试器跟踪的是B的执行进度。</p>
+<p>在虚拟机里，选中哪个任务、让哪个任务完成单步、哪个任务先运行，也要分开看。实验里选中<code>main</code>后发出<code>n</code>，<code>main</code>成了单步目标，先运行的却是<code>a</code>。如果单步意外停在另一个任务上，先看暂停原因和任务编号，再查原任务正在等谁。若问题只在单步时出现，可以在目标行设断点，改用“继续”，对比两次的调度顺序。</p>
+<h2>术语表</h2>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>英文或缩写</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>暂停范围</td>
+<td>—</td>
+<td>一次调试事件发生时，哪些线程要停下来</td>
+</tr>
+<tr>
+<td>恢复范围</td>
+<td>—</td>
+<td>发出继续或单步命令后，哪些线程获准运行</td>
+</tr>
+<tr>
+<td>全停模式</td>
+<td>all-stop</td>
+<td>一个线程因断点停下，同进程的其他线程一起暂停</td>
+</tr>
+<tr>
+<td>非全停模式</td>
+<td>non-stop</td>
+<td>断点命中后可只暂停命中的线程，其他线程可继续运行</td>
+</tr>
+<tr>
+<td>调度锁定</td>
+<td>scheduler-locking</td>
+<td>GDB选项，决定单步或继续运行时允许哪些线程执行</td>
+</tr>
+<tr>
+<td>暂停策略</td>
+<td>suspend policy</td>
+<td>JDI中每个事件请求自带的选项，决定事件发生时暂停哪些线程，取值为<code>SUSPEND_ALL</code>、<code>SUSPEND_EVENT_THREAD</code>或<code>SUSPEND_NONE</code></td>
+</tr>
+<tr>
+<td>载体线程</td>
+<td>carrier thread</td>
+<td>虚拟机用来执行任务的操作系统线程，一条载体同一时刻只执行一个任务</td>
+</tr>
+<tr>
+<td>任务</td>
+<td>task</td>
+<td>虚拟机调度的单位，由一条载体线程执行</td>
+</tr>
+<tr>
+<td>上下文编号</td>
+<td>context id</td>
+<td>虚拟机中标识任务的编号，调试器用它区分不同任务</td>
+</tr>
+<tr>
+<td>暂停计数</td>
+<td>pause count</td>
+<td>记录仍处于调试暂停中的载体线程数，归零后解除调试暂停对新分派的限制</td>
+</tr>
+<tr>
+<td>就绪队列</td>
+<td>ready queue</td>
+<td>调度器用来保存等待分派的可运行任务</td>
+</tr>
+<tr>
+<td>等待队列</td>
+<td>wait queue</td>
+<td>存放已经命中、还没轮到处理调试命令的任务编号</td>
+</tr>
+<tr>
+<td>断点表</td>
+<td>breakpoint table</td>
+<td>记录已设断点的表，各载体线程在状态锁保护下检查它</td>
+</tr>
+<tr>
+<td>单步进入、越过、跳出</td>
+<td>step in / over / out</td>
+<td>在NLang中，结合任务编号与栈深度判断单步是否完成</td>
+</tr>
+<tr>
+<td>单步目标</td>
+<td>step target</td>
+<td>发起单步命令时选中的任务，只有它能完成这次单步</td>
+</tr>
+<tr>
+<td>可运行</td>
+<td>runnable</td>
+<td>任务没有因等待而挂起，可能已在载体上，也可能仍在排队</td>
+</tr>
+<tr>
+<td>parked-join</td>
+<td>—</td>
+<td><code>ndb</code>列出的任务状态，表示任务在<code>join</code>处等待另一个任务结束</td>
+</tr>
+</tbody>
+</table>
+<h2>参考</h2>
+<h3>外部文档</h3>
+<ul>
+<li>GDB的<a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/All_002dStop-Mode.html">全停模式与调度锁定</a>和<a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Non_002dStop-Mode.html">非全停模式</a></li>
+<li>Java调试接口的<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/request/EventRequest.html">事件暂停策略</a>、<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/event/EventSet.html">事件集</a>、<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/event/EventQueue.html">事件队列</a>与<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/request/StepRequest.html">单步请求</a></li>
+</ul>
+<h3>本项目源码与测试</h3>
+<ul>
+<li>NLang的<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/DebugSessionController.cpp">暂停与单步判定</a>、<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmScheduler.cpp">任务分派</a></li>
+<li>NLang双载体测试：<a href="https://github.com/dliting/nlang/blob/v0.13.22/tests/test_vm/test_debugger_k7.cpp">test_debugger_k7.cpp</a>，见<code>second_freezer_queues_and_keeps_its_hit</code></li>
+</ul>
+<h3>并发语言实现系列</h3>
+<ul>
+<li><a href="https://blog.csdn.net/DLite/article/details/169451720">并发语言实现（一）：并发模型的选择</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/169552814">并发语言实现（二）：锁与原子操作</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/169618102">并发语言实现（三）：通道</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/169735225">并发语言实现（四）：Future/Promise与多路等待</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/169837599">并发语言实现（五）：定时器与调度器</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/169937936">并发语言实现（六）：GC与多核</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/170124784">并发语言实现（七）：并发与本地调用</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/170183969">并发语言实现（八）：并发与嵌入语言</a></li>
+</ul>
+<h3>调试器实现系列</h3>
+<ul>
+<li><a href="https://blog.csdn.net/DLite/article/details/172114827">调试器实现（一）：断点停在哪里</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/172712334">调试器实现（二）：断点的解析与绑定</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/172766867">调试器实现（三）：断点处的变量检查</a></li>
+<li><a href="https://blog.csdn.net/DLite/article/details/172875716">调试器实现（四）：并发调试中的线程与调用栈</a></li>
+</ul>
+<p>文中示例与描述对应NLang 0.13.22。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
