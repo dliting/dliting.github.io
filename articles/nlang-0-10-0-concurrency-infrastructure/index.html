@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.10.0: Concurrency Infrastructure · DLite's Blog</title>
+<meta name="description" content="NLang 0.10.0: Concurrency Infrastructure">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-27 · NLang</p>
+      <h1>NLang 0.10.0: Concurrency Infrastructure</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-27. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Most people who have written interpreters know: the hard part of coroutines/virtual threads is never wrapping a <code>yield</code> — it is whether you can safely freeze and resume the entire call stack at an arbitrary execution point. NLang 0.10.0 replaced its underlying recursive interpreter with an on-heap frame-stack machine, and delivered virtual threads, a Mutex, and a Channel — a complete set of concurrency primitives.</p>
+<p>This release&rsquo;s through-line is concurrency: the language gained virtual threads, <code>Mutex</code>, and <code>Channel&lt;T&gt;</code>. To support these capabilities, the execution engine was rewritten from a recursive interpreter into a frame-stack machine. The preceding 0.9.1 through 0.9.9 did the groundwork: the <code>nlang</code> script runner went live, the embedding entry points were completed, and a batch of semantic problems that used to blow up at runtime got intercepted at compile time.</p>
+<p>This post first explains why concurrency justified touching the execution engine, then looks at the new language capabilities, then dissects the internals of the concurrency primitives, and finally walks through the 0.9.x releases.</p>
+<h3>Why concurrency justified rewriting the execution engine</h3>
+<p>Most scripting languages implement the interpreted language&rsquo;s function calls via the host language&rsquo;s recursion: each interpreted call makes the interpreter recurse once more. Earlier NLang did the same — the interpreted call stack sat directly on top of the C++ call stack. That is simple and fast, but the price is that execution state is locked inside the C++ stack — a C++ stack cannot be moved, copied, or serialized as a whole, so the interpreter can only maneuver at function-call boundaries; it cannot stop in the middle of an instruction.</p>
+<p>Concurrency demands stopping at arbitrary points: <code>sleep</code> may fire three levels deep in nested calls, and the context that called it must yield, freeze in place, and later resume precisely from that same instruction. For that, the call stack itself must be movable data.</p>
+<p>Three proven approaches exist: give each coroutine its own C stack (the Lua-coroutine route); make the stack a copyable, growable structure that the runtime relocates (Go goroutines); or compile each function into a resumable state machine, eliminating the call stack entirely (Python generators). All three roads work, each with its own tax: stack-boundary handling, stack-copy overhead, or per-call state-machine overhead.</p>
+<p>NLang took a fourth route, closer to the textbook model: the interpreter no longer recurses; a dispatch loop drives an explicit chain of frames. Every call frame stores locals, the instruction pointer, and the <code>try</code>/<code>catch</code>/<code>finally</code> handler chain — all on the heap. Suspending a context means moving its frame chain from the run queue to a wait queue; the whole call stack freezes as-is, with no stack copying and no state machines; on resume, the dispatch loop continues from the frozen frame&rsquo;s instruction pointer. Even exception state survives: sleep inside a <code>catch</code> block, and a bare <code>throw;</code> afterwards still re-raises normally.</p>
+<p>That is what the &ldquo;virtual&rdquo; in &ldquo;virtual thread&rdquo; means: an NLang context is not bound to an OS thread; many contexts share one OS thread (the carrier) to run. CPython 3.11 moved frame objects onto the heap and reduced C-stack recursion — the same underlying idea; frames-on-the-heap is becoming consensus among interpreter builders.</p>
+<h3>The scheduler: determinism first</h3>
+<p>With freezable contexts, a scheduler had to come with them. The 0.10.0 scheduler makes a deliberate trade-off.</p>
+<p>Scheduling is FIFO round-robin: contexts queue up, and each context checks its quota only when it reaches a loop back-edge (an instruction jumping back to the loop head); only when the quota is spent and other contexts are waiting does it yield. With a single running context, the execution path is identical to the old version — the scheduler effectively stays out of the way.</p>
+<p>Why not preemptive time slices? Timed preemption makes the interleaving order of contexts effectively random: a concurrency bug reproducible today may vanish on the next run. Quota-based scheduling pins the scheduling points to loop back-edges and explicit suspension points, so the same input produces exactly the same interleaving every run — concurrency defects reproduce reliably. For a language aimed at teaching and research, this property matters more than throughput.</p>
+<p>A few more scheduling rules: when multiple contexts sleep, they queue by wake time; when <code>main</code> blocks and no other context can make progress, the virtual machine reports a deadlock outright instead of hanging; after <code>main</code> returns, contexts still blocked in waits are simply discarded.</p>
+<h3>Writing concurrency: thread, Mutex, Channel</h3>
+<p>The <code>thread</code> namespace needs no import (<code>thread</code> is a reserved package name). <code>thread.spawn(f)</code> takes a zero-argument <code>func&lt;void&gt;</code> delegate and returns a <code>Thread</code> object; <code>thread.join(t)</code> blocks the current context until the target thread ends — if the target threw, join re-raises the original exception to the caller, waking every context waiting on that thread. The supporting cast: <code>thread.yield</code>, <code>thread.id</code> (<code>main</code>&rsquo;s id is 0), and <code>thread.sleep(ms)</code>; <code>sleep(0)</code> equals an explicit yield.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Worker {
+    public int n;
+    public int total;
+    public void run() {
+        for (int i = 0; i &lt; n; i = i + 1) {
+            total = total + i;
+        }
+    }
+}
+
+int main() {
+    Worker w = Worker();
+    w.n = 1000;
+    Thread t = thread.spawn(w.run);
+    thread.sleep(5);
+    thread.join(t);
+    io.print(&quot;total: ${w.total}&quot;);
+    return 0;
+}
+</code></pre></div>
+
+<p><code>Mutex</code> is non-reentrant; waiters queue FIFO, and <code>tryLock</code> never blocks. Unlocking a mutex you do not own raises a clear runtime error — not undefined behavior.</p>
+<p><code>Channel&lt;T&gt;</code> uses an unbounded buffer: <code>send</code> never blocks; <code>recv</code> on an empty channel suspends until a value arrives or the channel closes; <code>close</code> is idempotent, and takes effect only after draining the remaining buffered values. Once the buffer is drained, receiving a reference-type element yields <code>null</code>; value types have no null, and recv then raises a runtime error.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+int main() {
+    Channel&lt;string&gt; c = {};
+    c.send(&quot;hello&quot;);
+    c.close();
+    io.print(c.recv());       // hello
+    io.print(&quot;${c.recv()}&quot;);  // null: closed and drained
+    return 0;
+}
+</code></pre></div>
+
+<p>The rule that close drains the buffer first is practical: close itself becomes a broadcast stop signal — all receivers stuck in recv wake up together and wrap up, with no extra stop flag needed. It is also the classic use of channels in the CSP model.</p>
+<h3>Inside the concurrency primitives</h3>
+<p><strong>How suspension happens.</strong>
+When interfaces like <code>sleep</code>, <code>join</code>, <code>lock</code>, or <code>recv</code> need to block, the virtual machine raises an internal signal; the execution loop catches it, stores the current context&rsquo;s complete call stack, and switches to the next ready context. Instruction position, locals, and exception context all live in the frame stack — this suspension machinery needed no extra instructions in the instruction set. When the blocked logic completes, the wake resumes from the instruction right after the call; the upper layers never notice a switch happened. Java 21&rsquo;s Loom virtual threads likewise move their call stacks onto the heap to mount and unmount them — the same family of ideas.</p>
+<p><strong>Mutex: a lock is fundamentally just a simple data structure.</strong>
+NLang&rsquo;s <code>Mutex</code> has exactly two fields inside: an owner flag and a wait queue. <code>lock()</code> on a free mutex marks the owner; if the mutex is taken (including by the current context itself — that&rsquo;s where non-reentrance comes from), the caller joins the queue and suspends. <code>unlock()</code>, when waiters exist, hands the lock directly to the context at the head of the queue and wakes it — hand-off and wake-up in one step, with no window where the lock is free but waiters are still queued.</p>
+<p>Unlike locks in other languages — pthread&rsquo;s mutex, std::mutex, JVM&rsquo;s synchronized — which must handle genuine parallel contention across cores with CAS atomic instructions and kernel wait queues, at high cost and complexity, NLang&rsquo;s scheduler runs a single context at a time and switches only at explicit suspension points. Mutual exclusion degenerates into simple bookkeeping: no atomic instructions, no kernel descent. Much like Node.js&rsquo;s single-threaded event loop, the lock here protects not parallel execution but the interleaving of state across suspension points.</p>
+<p><strong>Channel: send hands off directly to a waiting receiver.</strong>
+<code>Channel&lt;T&gt;</code> is a buffer plus a wait queue. On send, it first checks whether a receiver is already blocked in recv: if so, the value is handed straight to the receiver, bypassing the buffer; otherwise it goes into the buffer. A woken receiver gets the value directly, saving the copy of a push into and pop out of the buffer — Go channels implement the same fast path. close wakes all waiters; the buffered values are consumed first, and only then does recv return null — semantics kept consistent with Go.</p>
+<p><strong>sleep and join.</strong>
+<code>sleep</code> just writes an expiry time into the timer table. The carrier thread does not doze off at the first sight of sleep: only when no context can make progress does the carrier sleep until the nearest expiry; the timer mostly decides wake ordering. A <code>Thread</code> object stores just a number; <code>join</code> on an already-finished target returns immediately, and if the target threw, join re-raises the exception as-is. Blocked call stacks stay marked live in the GC, so no matter how long the target blocks, the machinery holds.</p>
+<h3>0.9.x: moving contracts to compile time</h3>
+<p>0.9.1 through 0.9.9 carried no heavyweight features, but the direction was uniform: catch at compile time what used to surface only at runtime.</p>
+<p><strong>Virtual dispatch checked by signature (0.9.4, 0.9.7).</strong>
+Virtual-method and interface dispatch used to match by name alone. In old versions, a subclass could define a same-named method with a different signature, and neither the compiler nor the runtime complained — <code>f(5)</code> would misroute to <code>f(string)</code>, and the parameter reads would be garbage. From 0.9.4, a signature mismatch is a compile error, and interface-implementation completeness is checked at class definition. 0.9.7 tightened interface members further: interface members are <code>public</code> by default — an interface is an outward contract, there are no private members; explicit <code>private</code>, <code>static</code>, or <code>const</code> all fail to compile. The general lesson: whenever dispatch is a by-name lookup, the signature is part of the contract and should be enforced by the compiler.</p>
+<p><strong>Default-argument completion (0.9.6, 0.9.8).</strong>
+Constructors and <code>super()</code> calls gained default parameters. Default expressions are evaluated at the call site, so constructor defaults cannot touch <code>this</code> — the object isn&rsquo;t built yet. 0.9.8 fixed a subtle bug: a default expression containing nested calls allocated temporary argument slots in the caller&rsquo;s frame, but the frame-size calculation didn&rsquo;t account for those temporaries — they would overwrite the outer arguments. Frame size must cover the worst-case temporary-slot depth of the expression — an easy detail for a compiler to miss.</p>
+<p><strong>Cross-module parity (0.9.5).</strong>
+Named arguments, function values, and complex default arguments can now cross <code>.ncu</code> module boundaries. Default parameters are serialized into the module file as an expression subset, still evaluated at each call site — semantically identical to inlining the source directly. The <code>.ncu</code> version moved to 2.3; old modules need recompiling.</p>
+<p><strong>Shift operators (0.9.9).</strong>
+<code>&lt;&lt;</code> and <code>&gt;&gt;</code> now support all integer types. The result type follows the left operand, per the Java/C# rules; <code>&gt;&gt;</code> performs arithmetic shift on signed and logical shift on unsigned. A shift outside <code>[0, width)</code> raises a clear runtime error — in C this is undefined behavior where different compilers give different answers; NLang pins it down.</p>
+<p><strong>Script runner and embedding entries (0.9.1–0.9.3).</strong>
+<code>nlang script.n</code> and <code>nlang -c "..."</code> run source directly; top-level statements are wrapped into <code>main()</code> automatically, the process exit code maps to the top-level return value, no intermediate artifacts needed — usage close to Python. The embedding API gained <code>runSource</code>/<code>runFile</code>, letting hosts compile and execute dynamic scripts directly; 0.9.3 fixed a memory leak of syntax nodes when one process compiled scripts repeatedly.</p>
+<h3>Getting and updating</h3>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>The installers for 0.9.1 through 0.9.9 are on the same releases page.</p>
+<h3>Closing</h3>
+<p>The concurrency model of 0.10.0 is deliberately conservative: a single carrier, deterministic scheduling. What that buys: concurrent programs are as reproducible and debuggable as sequential code. What it costs: no use of multiple cores — for now. Parallelism is the next step, and this deterministic semantics is precisely the foundation that will keep things debuggable after parallelism arrives.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

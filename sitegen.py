@@ -155,8 +155,8 @@ def load_content():
         if not os.path.isdir(d):
             continue
         for fn in sorted(os.listdir(d)):
-            if not fn.endswith(".md"):
-                continue
+            if not fn.endswith(".md") or fn.startswith("_"):
+                continue  # _ 前缀 = 系列级辅助文件（如 _glossary-*.md），非内容
             raw = io.open(os.path.join(d, fn), encoding="utf-8").read()
             m = re.match(r"^---\n(.*?)\n---\n(.*)$", raw, re.S)
             if not m:

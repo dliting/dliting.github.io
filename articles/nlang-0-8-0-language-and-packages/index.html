@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.8.0: Language Polish and the Package System · DLite's Blog</title>
+<meta name="description" content="NLang 0.8.0: Language Polish and the Package System">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-08 · NLang</p>
+      <h1>NLang 0.8.0: Language Polish and the Package System</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/167270908" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-08. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/167270908" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Over recent rounds of iteration from v0.5.0 to v0.8.0, NLang delivered no flashy feature pile-ups — everything focused on language polish and the extension mechanism, across four core directions: type safety, runtime performance, engineering workflow, and interaction experience. From restructuring the underlying types of strings and arrays, to complete end-to-end UTF-8 support, to a brand-new package management system and upgraded interactive-program capabilities, the classic shortcomings of a statically typed scripting language were filled in one by one.</p>
+<p>This post walks through the core upgrades of these major versions and introduces NLang&rsquo;s recent evolution.</p>
+<h2>1. Strings became GC-managed immutable objects (v0.7.3)</h2>
+<p>In older versions, NLang&rsquo;s string concatenation had an obvious performance flaw: loop-driven concatenation caused severe performance degradation and memory accumulation. v0.7.3 rebuilt the underlying string mechanism from the ground up, defining runtime strings as GC-managed immutable objects, greatly improving the behavior of long-running programs.</p>
+<p>The most visible gain is concatenation performance: the old <code>s = s + x</code> logic copied the entire old string each time, so repeated concatenation in a loop cost O(n) each round; the new version adopts a transparent concat-node mechanism — concatenation becomes an O(1) lightweight write, and content is flattened only once, on first read, thoroughly dissolving the loop-concatenation bottleneck.</p>
+<p>A short-string interning policy was added at the same time: strings of 40 bytes or shorter are automatically cached and reused, and equality checks (<code>==</code>) between interned strings compare handles directly, with no character-by-character comparison — a big win for string-heavy hot paths, and an end to unbounded memory growth in long-running programs.</p>
+<h2>2. Arrays became first-class type entities (v0.7.3)</h2>
+<p>Previously, an NLang array was merely an &ldquo;element type + a flag&rdquo; attached form, not an independent type — the type system was untidy, and the classic covariance safety hole was wide open. v0.7.3 promoted arrays to first-class citizens of the type system, closing the static-typing safety gap.</p>
+<p>For each element type, the new version generates a unique dedicated type token at compile time, shared across variable declarations, assignments, and parameter passing — type confusion is eliminated outright. The most crucial fix closes the array covariance hole: in the old days, <code>Base[] ba = da</code> — assigning a derived-class array into a base-class array — compiled and ran fine, letting derived objects silently occupy base-class slots and planting hidden type-safety landmines. That spelling is now a compile error; the risk is eliminated at the syntax level.</p>
+<p>On the usability side, the bar for using arrays dropped sharply: foreach loops now recognize array expressions directly — container subscripts, method return values, directly initialized arrays, and more — without needing a local variable to receive them first; the code reads more simply and naturally.</p>
+<h2>3. The complete set of scalar primitive types (v0.7.5)</h2>
+<p>v0.7.5 is the key completion release for NLang&rsquo;s base type system, formally delivering all 12 scalar primitive types: byte, ubyte, short, ushort, int, uint, long, ulong, float, double, bool, and char — all governed by a single unified registry, making the type system regular and consistent.</p>
+<p>To sharpen the rigor of static typing, several core syntax rules were tightened so that type errors surface at compile time:</p>
+<ul>
+<li><strong>Strict literal value ranges</strong>: numeric literals match their type by value range automatically; oversized values default to long, and assignments beyond the variable&rsquo;s range fail outright (e.g. <code>byte b = 1000</code> does not compile), eliminating implicit numeric overflow.</li>
+<li><strong>Strict boolean checking</strong>: all comparison operators and logical predicates must return bool; <code>if</code>, <code>while</code>, <code>&amp;&amp;</code>, <code>||</code> and the other logical contexts accept only pure boolean expressions. The old loosely typed <code>if (count)</code> is no longer accepted — you must write <code>if (count != 0)</code>, making the intent explicit.</li>
+<li><strong>Normalized float literals</strong>: unsuffixed decimal literals are uniformly double; <code>1.5f</code> remains float — no implicit floating-point type confusion.</li>
+<li><strong>Unicode characters</strong>: the char type maps natively to a Unicode code point, supports <code>\uXXXX</code> literals, and comes with byte access, code-point iteration, and character parsing — a natural fit for multilingual scenarios.</li>
+<li><strong>Controlled implicit conversion</strong>: implicit conversions that lose precision emit a compile warning proactively, and can be turned off globally with <code>ncc --no-warn</code>; explicit <code>as</code> casts produce no warning — safety and flexibility both served.</li>
+</ul>
+<p>The point of all this is not syntactic discipline for its own sake, but pulling the hazards that used to surface at runtime forward to the compile stage — putting the stability advantages of a statically typed language to real use.</p>
+<h2>4. End-to-end UTF-8, no mojibake (v0.7.6)</h2>
+<p>The most common pain of cross-platform scripting languages is encoding chaos: non-English systems, Chinese file paths, command-line arguments, and console output are all easy places for encoding to break. v0.7.6 wired UTF-8 through the entire chain, solving the mojibake problem at the root.</p>
+<p>The four core command-line tools — ncc, nvm, ndb, ndisasm — now embed a UTF-8 manifest and switch the process and console to the UTF-8 code page at startup; no more manual <code>chcp 65001</code>. Chinese arguments, Chinese paths, and terminal output stay intact end to end.</p>
+<p>The compiler also validates .n sources strictly as UTF-8: it recognizes and skips a UTF-8 BOM, rejects illegal bytes, gives a clear diagnostic for UTF-16-encoded files, and normalizes all line endings to LF, guaranteeing consistent cross-system builds.</p>
+<p>Beyond that, this release improved the debugger&rsquo;s variable display: a local variable now appears only after execution has passed its declaration line — matching GDB and mainstream IDE conventions — so scope display is far more precise.</p>
+<h2>5. The new package management system (v0.8.0)</h2>
+<p>v0.8.0 is the milestone release for NLang&rsquo;s engineering workflow: package management, artifact packaging, and module linking were all rebuilt, replacing the older scattered module handling with a standardized project system.</p>
+<h3>1. Package definition rules</h3>
+<p>NLang redefined the core logic of packages: a single .n file is a package; no manual package declaration, and the package name is determined entirely by the file&rsquo;s path relative to the project search root. The rules are minimal and uniform:</p>
+<div class="codehilite"><pre><span></span><code>stdlib/io.n → package name io
+-I rootdir/vendor/graphics.n → package name vendor.graphics
+</code></pre></div>
+
+<p>All code references and type references go through package-qualified names, so bare-name collisions are impossible. Within one build, duplicate package names are a compile error, with the conflicting paths called out. Meanwhile the old reserved system names — io, math, fs — are all released; projects can use those directory names freely.</p>
+<h3>2. Standardized artifacts</h3>
+<p>The old .nmod module format is retired, replaced by a unified artifact spec centered on &ldquo;translation units&rdquo;:</p>
+<ul>
+<li><strong>Single-file compilation</strong>: produces just one .ncu image for the entry unit — lightweight, nothing extraneous;</li>
+<li><strong>Project compilation</strong>: automatically packs a .npkg program archive containing all compilation units, the entry record, and FNV-1a checksums, guaranteeing artifact integrity and consistency.</li>
+</ul>
+<p>The core optimization: library code no longer gets baked into program artifacts — a program contains only its own units, drastically shrinking artifacts. Old v1.x image files are invalidated across the board, forcing a recompile to guarantee compatibility.</p>
+<h3>3. Dynamic linking at load time</h3>
+<p>The old versions relied on the compiler to merge all modules at build time; v0.8.0 moved module linking to the load stage. nvm, ncc, and ndb walk the search paths at startup, resolve all dependent units, verify versions and checksums, and then stitch the complete runtime module together in memory.</p>
+<p>The standard library is fully adapted to this mechanism: it lives on the search path as stdlib.npkg, indistinguishable from any third-party library, and native functions support lazy DLL loading. Diagnostics were upgraded too: on load or link failure, the tool prints all missing modules and every directory searched, ending blind guessing; with <code>--verbose/-v</code>, it prints the full import search path — a big step up for troubleshooting.</p>
+<h2>6. Better interactive programs (v0.8.0)</h2>
+<p>NLang&rsquo;s IO used to be bare-bones — basic line reading only — which made smooth interactive programs hard to write. v0.8.0 delivered a complete IO method set and rebuilt the IDE terminal.</p>
+<h3>1. A complete IO system</h3>
+<p>Several groups of native IO methods were added, covering a full range of interactive scenarios:</p>
+<ul>
+<li><code>io.write</code>: standard output without a newline — fits command-line prompt patterns;</li>
+<li><code>io.eprint</code>: standard error output, purpose-built for exception reporting;</li>
+<li><code>hasInput</code>, <code>readToken</code>, <code>readChar</code> and friends, plus wrappers for numeric and boolean reads, covering the full range of input needs.</li>
+</ul>
+<p>Input semantics follow mainstream conventions: line reading returns an empty string at EOF; numeric and token reads throw IOException on failure; line reading and token reading can be mixed; and the semantics align with C++ cin, so developers need zero relearning.</p>
+<h3>2. The rebuilt IDE terminal</h3>
+<p>nide threw out the old run-output panel and replaced it with an embedded system terminal based on libvterm + PTY (ConPTY on Windows), natively supporting interactive runs and debug sessions. The same terminal serves both running and debugging, with live input, Ctrl+C interrupts, paste, scrollback history, and full UTF-8 for Chinese input and output.</p>
+<p>Terminal ergonomics were upgraded as well: full support for Windows Terminal copy/paste shortcuts and the right-click menu; Ctrl+wheel zooms the terminal font, with the size persisted independently of the editor font. Debug sessions accept single-line input delivery and keep 50 lines of session history — interactive-program debugging is no longer constrained.</p>
+<h3>3. Console interaction</h3>
+<p>The nvm interactive console gained a smart prompt: when a program blocks waiting for input, a <code>&gt;</code> prompt appears automatically, in line with mainstream REPLs such as Python and SQLite. Under pipes and redirection, byte-stream exactness is strictly preserved, so scripted automation is unaffected.</p>
+<h2>7. Other detail iterations</h2>
+<p>Beyond the headline upgrades, these releases carried a pile of detail work, further improving the developer experience and engineering stability:</p>
+<ul>
+<li><strong>Bilingual documentation (v0.7.0)</strong>: the manual, README, and changelog went fully bilingual; nide supports switching UI language, so Chinese developers need no translation tools.</li>
+<li><strong>Tighter error checks</strong>: assigning to a method-call result (<code>obj.f() = v</code>) is now an error, catching silently dead code that old versions accepted — fewer latent bugs.</li>
+<li><strong>Debugger normalization</strong>: breakpoints, stack backtraces, and disassembly all use package-qualified names, giving precise debug info that fits multi-module projects.</li>
+<li><strong>IDE editing upgrades</strong>: go-to-definition works via F12, F6, and Ctrl+click, with multi-level package-name resolution; import statements jump straight to source. Editor font size supports custom scaling with persistence.</li>
+<li><strong>Official examples</strong>: a new library-development example, libdemo, walks through the full compile-import-link flow of a library, lowering the barrier to entry.</li>
+<li><strong>Documentation</strong>: a new &ldquo;Libraries and Integration&rdquo; chapter, with the artifacts/modules/compilation tutorials fully rewritten — rounding out the documentation set.</li>
+</ul>
+<h2>8. Getting and updating</h2>
+<p>All NLang versions are open-source and published, with a Windows installer and a no-install zip ready to download:</p>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">https://github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">https://github.com/dliting/nlang/releases</a></li>
+</ul>
+<h2>9. Summary</h2>
+<p>From v0.5.0 to v0.8.0, NLang&rsquo;s iteration logic is plain to see: solidify the underlying type system, standardize the engineering machinery, complete the interaction story, and polish the developer experience. NLang today is no longer just a scripting utility; it is steadily becoming a scripting solution with complete type safety, standardized package management, and smooth interactive debugging.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang v0.5.0: Debugger Support · DLite's Blog</title>
+<meta name="description" content="NLang v0.5.0: Debugger Support">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-09-10 · NLang</p>
+      <h1>NLang v0.5.0: Debugger Support</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/164818503" target="_blank" rel="noopener">CSDN</a>
+      on 2026-09-10. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/164818503" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>From 0.1.0 to 0.5.0, NLang spent this stretch of time doing basically one thing: debugging support.</p>
+<h2>1. The ndb command-line debugger (0.4.0)</h2>
+<p>First came the command-line ndb (0.4.0). You run <code>ndb app.nmod</code>, and the command style is copied from gdb:</p>
+<ul>
+<li>breakpoints can be set by <code>file:line</code>, by line, or by function name; <code>i b</code> lists them, <code>d</code> deletes;</li>
+<li><code>c</code> continues; <code>s/n/f</code> are the three step commands; <code>bt</code> prints the call stack; <code>frame n</code> switches frames;</li>
+<li><code>info locals</code> and <code>p name</code> inspect variables; <code>l</code> is the source window; <code>x</code> disassembles the current frame;</li>
+<li><code>catch on</code> stops at the point where an exception is thrown, with the stack and locals still alive.</li>
+</ul>
+<p>The initial-stop behavior matches gdb&rsquo;s <code>start</code>; ndb&rsquo;s exit code is the exit code of the program being debugged. The bytecode format changed once in this cycle, so old .nmod files need recompiling.</p>
+<h2>2. Integrated debugging in the nide IDE (0.5.0)</h2>
+<p>Then 0.5.0 brought debugging into nide. Press F5 and you&rsquo;re debugging — it builds first, then runs to the first breakpoint; F5 again continues. F9 or a click on the gutter beside a line number sets a breakpoint; F10/F11/Shift+F11 do the three step commands.</p>
+<p>While stopped, the &ldquo;Debug&rdquo; tab of the output pane shows the session state, the call stack, and the current frame&rsquo;s locals; clicking a frame jumps to the corresponding line.</p>
+<p>Shift+F5 terminates at any moment, including inside infinite loops and native calls — that&rsquo;s a hard guarantee: it kills the process outright.</p>
+<h2>3. Architecture</h2>
+<p>A side note on the architecture: nide does not link against the virtual machine. It runs <code>ndb --machine</code> as a subprocess, and the two sides talk over a very small line-based protocol.</p>
+<p>The embedding side also gained an IHostIo interface, letting the host take over program output and declare that there is no standard input (in which case <code>io.readLine</code> throws an IOException instead of trying to read the host&rsquo;s stream).</p>
+<h2>4. Implementation route: how it differs from gdb</h2>
+<p>The implementation route diverges quite a bit from C debuggers.</p>
+<p>gdb-style debuggers are external processes that take no part in program execution: they set breakpoints through the OS&rsquo;s debug interface by rewriting machine code (on x86, replacing the first byte of an instruction with INT3), single-step using the CPU trap flag, and recover variable names and line numbers from a separate debug-information section such as DWARF.</p>
+<p>NLang&rsquo;s approach is closer to the Java and JavaScript debuggers — debugging support lives inside the virtual machine:</p>
+<ul>
+<li>the interpreter has a line-number checkpoint before every statement; a breakpoint is just a table lookup at a checkpoint;</li>
+<li>on a hit, the callback doesn&rsquo;t return, and the program freezes on the spot;</li>
+<li>single-stepping doesn&rsquo;t use the CPU trap either — it records the stack depth and waits for the next checkpoint to arrive.</li>
+</ul>
+<p>The call stack and local variables are already in the VM&rsquo;s hands (compiled into the .nmod along with the bytecode), so no separate debug-info file is needed. The little line protocol between nide and ndb plays, structurally, the same role as JDWP or the Chrome DevTools Protocol.</p>
+<h2>5. Other changes</h2>
+<p>The language itself saw only one semantic change during this period: from 0.3.0, <code>&amp;&amp;</code> and <code>||</code> short-circuit (previously both sides were evaluated).</p>
+<p>The IDE also gained a &ldquo;recent files&rdquo; menu, and the repository&rsquo;s version numbers are now all derived from a single VERSION file at the root.</p>
+<h2>6. Downloads</h2>
+<p>As always, the Windows installer and the no-install zip are up on GitHub Releases:</p>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">https://github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">https://github.com/dliting/nlang/releases</a></li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

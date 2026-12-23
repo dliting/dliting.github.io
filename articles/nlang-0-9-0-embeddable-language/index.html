@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.9.0: Becoming an Embeddable Language · DLite's Blog</title>
+<meta name="description" content="NLang 0.9.0: Becoming an Embeddable Language">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-13 · NLang</p>
+      <h1>NLang 0.9.0: Becoming an Embeddable Language</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/167811737" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-13. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/167811737" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>NLang 0.9.0 is out. Together with the earlier 0.8.1 through 0.8.5, this round of iteration had one main theme: taking NLang from &ldquo;a scripting language that runs well on its own&rdquo; to &ldquo;a scripting language that can live inside a C++ program&rdquo;. 0.9.0 removed the new keyword and tightened naming rules; 0.8.2 delivered the in-process embedding API; 0.8.5 completed the exception boundary; the remaining versions focused on syntax fill-ins and developer-experience polish. Let&rsquo;s walk through it by theme.</p>
+<h2>1. Object creation no longer needs new (v0.9.0)</h2>
+<p>NLang&rsquo;s class instances are all managed uniformly by the garbage collector; when creating an object there is simply no &ldquo;which allocation strategy?&rdquo; question to answer. new carries no type information and changes no semantics; there is no place in the language that needs it to distinguish &ldquo;creation&rdquo; from &ldquo;invocation&rdquo; — its entire reason to exist was making you type four extra keys. Swift, Go, Kotlin, and Python all made the same trade long ago; NLang is simply following suit.</p>
+<p>With new removed, it reverts to an ordinary identifier, and object creation is carried by a set of more direct forms, several of which the old versions never had:</p>
+<ul>
+<li><strong>Constructor calls</strong>: <code>Point(2, 3)</code> can appear in any expression position; across modules, write <code>shapes.Point(2, 3)</code>;</li>
+<li><strong>Direct-initialization declarations</strong>: <code>Point p(2, 3);</code> — declare and construct in one, following the C++ spelling;</li>
+<li><strong>Brace initialization</strong>: <code>Point{x: 2, y: 3}</code> — classes and structs without constructors are assembled by field name after the type name;</li>
+<li><strong>Array creation expressions</strong>: <code>int[3]</code>, <code>Foo[n]</code> — the length may be a runtime value;</li>
+<li><strong>Fixed-length array declarations</strong>: <code>int a[3];</code> zero-initializes the elements; <code>string s[n];</code> accepts a runtime length; <code>int b[100] = [7, 8];</code> supports partial initialization — the first two get values, the remaining 98 are dutifully zeroed;</li>
+<li><strong>Literals inferred from the target type</strong>: <code>int[] a = {1, 2};</code>, <code>List&lt;int&gt; l = [3, 4];</code>, <code>Dict&lt;string, int&gt; d = {"a": 5};</code> — the bracket or brace spelling works with the target type to determine the container kind; empty containers are uniformly <code>{}</code>.</li>
+</ul>
+<p>The old spelling is not demoted to a warning — it is a compile error, no transition period.</p>
+<h2>2. Variable names may not reuse type names (v0.9.0)</h2>
+<p>The motive for this restriction is thoroughly pragmatic: such declarations used to pass name resolution, and everything after that was luck — at best a wildly unrelated compile error, at worst a crash at runtime after a clean compile.</p>
+<h2>3. Runtime errors that can be caught and located (v0.8.5)</h2>
+<p>Previously, a failed <code>as</code> downcast surfaced as an internal virtual-machine error; try/catch at the NLang level could only stare helplessly. 0.8.5 turned it into the built-in InvalidCastException: catchable, with a readable message field, and constructible and throwable by user code — and, per 0.9.0&rsquo;s rule, constructing it requires no new. Failed casts now flow through the normal exception-handling path.</p>
+<p>Locating errors got more direct, too. <code>(file:line)</code> references in nide&rsquo;s terminal output support Ctrl+click to jump to source; a new &ldquo;Runtime Errors&rdquo; tab lists every error and backtrace line from the run; double-clicking any of them jumps to the source. The backtrace itself was fixed as well: each frame now carries the real compile-time source file path, so multi-file projects are finally spared from staring at the same filename on every frame; an uncaught user throw at the top level now reports the exception&rsquo;s own message instead of a fixed &ldquo;userthrow&rdquo; text.</p>
+<p>Additionally, <code>ncc --no-debug-info</code> strips per-statement debug information to shrink artifacts — the cost being that backtraces show <code>(file: ?)</code>, and breakpoints and stepping become unavailable. A good fit for release builds, and for any situation where you&rsquo;d rather not put your line numbers on display.</p>
+<h2>4. Compound assignment to subscripts (v0.8.4)</h2>
+<p>Compound assignments with a subscript on the left — <code>arr[i] += v</code> and friends — arrived in 0.8.4. All three containers (arrays, List, Dict) support the five operations <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>, <code>%=</code>; members as base expressions (<code>h.a[i] += v</code>) and nested subscripts (<code>m[i][j] += v</code>) work as well, with the base and index guaranteed to be evaluated exactly once; for&rsquo;s update clause also accepts spellings like <code>i += 1</code>.</p>
+<p>This release also fixed a compiler crash in Release builds: chaining a call onto a built-in method&rsquo;s return value — <code>a.length().toString()</code>, say — would crash ncc on the spot.</p>
+<h2>5. Language details normalized (v0.8.3)</h2>
+<p>Two spellings were unified.</p>
+<p><strong>Array length moved from a property to a method</strong>: write <code>arr.length()</code>, consistent with <code>string.length()</code> and the built-in containers; the property form <code>arr.length</code> is a compile error, no grace period.</p>
+<p><strong>Function types now use the lowercase func keyword</strong>: the only spelling is <code>func&lt;Return, Params...&gt;</code>; the old <code>Func&lt;...&gt;</code> spelling is a compile error, and Func reverts to an ordinary identifier; List and Dict keep their capitalized class names.</p>
+<h2>6. The C++ embedding API (v0.8.2)</h2>
+<p>This is the infrastructure of this round&rsquo;s &ldquo;embeddable language&rdquo; theme. <code>nlang::Interpreter</code> lets a host program load and run compiled .ncu/.npkg artifacts in-process; register host functions for scripts to call back; read and write data through typed value and container proxies (while a proxy is held, the underlying object is guaranteed a place in the GC root set — it cannot be collected mid-flight); uncaught exceptions in the script propagate as C++ exceptions; and script output can be redirected wholesale. The user manual gained an &ldquo;Embedding NLang&rdquo; chapter, and examples/embed_host is a minimal working host — copy it and it runs.</p>
+<h2>7. Getting and updating</h2>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>The 0.8.1 through 0.8.5 releases are on the same releases page.</p>
+<h2>8. Summary</h2>
+<p>From 0.8.1 to 0.9.0, NLang&rsquo;s iteration has stayed on one through-line: lighter creation syntax, stricter naming rules, a more complete exception boundary, and a host interface in place. The language&rsquo;s positioning has not changed — a statically typed scripting language for embedding and automation. What has changed is that the foundations under that positioning have, over these releases, been laid slab by slab.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
