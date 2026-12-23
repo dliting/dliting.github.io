@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precompiled Headers: Efficiency or Cohesion? · DLite's Blog</title>
+<meta name="description" content="Precompiled Headers: Efficiency or Cohesion?">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2010-11-18 · C/C++ Programming</p>
+      <h1>Precompiled Headers: Efficiency or Cohesion?</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/6018523" target="_blank" rel="noopener">CSDN</a>
+      on 2010-11-18. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/6018523" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>When working on projects with Visual C++, a common way to speed up the compilation of C/C++ headers is to gather the frequently used headers into a single header file, designate it as the precompiled header, and have the rest of the program include that precompiled header directly — compilation gets faster as a result.</p>
+<p>However, if the precompiled header is used carelessly, it has at least two drawbacks:</p>
+<ol>
+<li><strong>Coupling between modules increases: headers that are not needed get pulled in anyway.</strong> This is because a precompiled header typically aggregates many different headers — whether or not your module uses them.</li>
+<li><strong>It entangles program logic with compilation mechanics.</strong> First, a header is usually a module&rsquo;s external interface, so which headers a file includes should reflect logical dependencies in the program, not compilation dependencies. Second, since VC precompiled headers are conventionally named with a <code>pch</code> suffix, this further violates the &ldquo;single responsibility&rdquo; principle of module design. Such a header reflects compilation-optimization dependencies more than program-logic dependencies.</li>
+</ol>
+<p>That said, not every compiler mixes precompilation with program logic the way VC does. GCC&rsquo;s precompiled-header mechanism, for instance, is decoupled from the way headers are included. With GCC we precompile exactly the headers we care about; if the program includes one of those headers, the precompiled form is picked up automatically; if not precompiled, the program simply compiles the header the conventional way. Borland&rsquo;s C++ and Delphi compilers presumably use a precompilation mechanism similar to GCC&rsquo;s, but go further: virtually every header is compiled only once, precompilation happens automatically, and builds are faster still.</p>
+<p>To avoid the usage limitations of VC-style precompiled headers, I suggest the following programming principles for large projects:</p>
+<ol>
+<li>Do not use a precompiled header for includes internal to a module; between modules, a precompiled header is fine.</li>
+<li>Headers included across modules should not carry a <code>pch</code> suffix; their names should reflect the meaning of the module itself — modeled on the design and naming of <code>windows.h</code>.</li>
+</ol>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

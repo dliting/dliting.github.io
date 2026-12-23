@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Don't Include Files Inside a Namespace Definition · DLite's Blog</title>
+<meta name="description" content="Don't Include Files Inside a Namespace Definition">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2011-06-17 · C/C++ Programming</p>
+      <h1>Don't Include Files Inside a Namespace Definition</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/6552748" target="_blank" rel="noopener">CSDN</a>
+      on 2011-06-17. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/6552748" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Today, while writing a C++ program, I hit a bug caused by including a file inside a namespace; it took quite a while to track down, so I am recording it here.</p>
+<p>The simplified program fragment is below, where a.h and a.inl are the header file and the inline-function definition file respectively.</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// a.h</span>
+<span class="k">namespace</span><span class="w"> </span><span class="nn">myns</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="nf">foo</span><span class="p">();</span>
+<span class="w">    </span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;a.inl&quot;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="c1">// a.inl</span>
+<span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">myns::foo</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">bar</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>After compiling, the function <code>foo()</code> ends up with two different declarations:</p>
+<ol>
+<li><code>myns::foo();</code></li>
+<li><code>myns::myns::foo();</code></li>
+</ol>
+<p>and the first one has no definition, which leads to a link failure.</p>
+<p>The reason is that a.inl is included inside <code>namespace myns { ... }</code>, while the definition in a.inl itself carries the <code>myns::foo()</code> prefix — so the function actually defined becomes <code>myns::myns::foo()</code>, which does not match the <code>myns::foo()</code> declared in the header.</p>
+<p>One workaround is to drop the namespace prefix from the definitions in a.inl, but that makes the definition ambiguous, since it then relies on an implicit namespace.</p>
+<p>So the best rule is: within the scope of a namespace definition, do not include other files. If an include is needed, put it outside the namespace.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

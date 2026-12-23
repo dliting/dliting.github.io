@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compiling Static Constants · DLite's Blog</title>
+<meta name="description" content="Compiling Static Constants">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2014-03-04 · Compilers</p>
+      <h1>Compiling Static Constants</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/20451219" target="_blank" rel="noopener">CSDN</a>
+      on 2014-03-04. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/20451219" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>I have recently been designing a scripting language with C#-like syntax; we call it the N language, or nlang for short. There are several points to note about compiling and initializing static constants, which I record in this post. For brevity, &ldquo;constant&rdquo; below means &ldquo;static constant&rdquo;.</p>
+<p>First, consider several forms of static constant definitions that nlang supports:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">BASE_FACT</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="mf">3.1415927</span><span class="p">;</span><span class="w">           </span><span class="c1">// 1</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">SCALE_IN_FACT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">2.53</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">BASE_FACT</span><span class="p">;</span><span class="w">    </span><span class="c1">// 2</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">uint</span><span class="w">  </span><span class="n">MAX_CONN</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="n">getConfigConn</span><span class="p">();</span><span class="w">     </span><span class="c1">// 3</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Bar</span><span class="w">   </span><span class="n">MY_BAR</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;a bar&quot;</span><span class="p">};</span><span class="w">        </span><span class="c1">// 4</span>
+</code></pre></div>
+
+<p>For expression 1, handling is trivial: at compile time, simply substitute the literal constant.</p>
+<p>For expression 2, it seems the value could be fixed at compile time, but in fact it cannot. Suppose the language supports dynamic linking, expression 1 lives in module A, and expression 2 lives in module B. If expression 1 changes and module A is recompiled on its own, then without recompiling module B we cannot guarantee that expression 2 is updated correctly. In this situation, the value of the constant expression can only be determined at link time.</p>
+<p>For expression 3, which depends on runtime configuration, the value must obviously be determined at runtime.</p>
+<p>Expression 4 is an object constant; to initialize its RTTI information, its value must also be determined at runtime.</p>
+<p>To support the features above, we need to answer these questions:</p>
+<ul>
+<li>How do we handle constant definitions that depend on other, non-literal constants?</li>
+<li>How do we handle constants that depend on functions?</li>
+<li>How do we handle object constants?</li>
+</ul>
+<p>While solving these problems we must also keep the language simple, avoiding overly complicated rules; and performance cannot be neglected either.</p>
+<p>Below are the rules and methods finally adopted.</p>
+<p>First, we define the compile-time <strong>determining transformations</strong>:</p>
+<ol>
+<li>identity;</li>
+<li>the built-in functions corresponding to primitive-type operators (<code>+ - * /</code> etc.).<sup>[1]</sup></li>
+</ol>
+<p>Second, we define compile-time <strong>determinability</strong>:</p>
+<ol>
+<li>Primitive-type literal constants can be determined directly at compile time.</li>
+</ol>
+<p>For example:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">A</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="p">;</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="n">KITTY_NAME</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Tommy&quot;</span><span class="p">;</span>
+</code></pre></div>
+
+<ol start="2">
+<li>A determining transformation applied to literal constants can be determined directly at compile time.</li>
+</ol>
+<p>For example:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1234</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5678</span><span class="p">;</span><span class="w">  </span><span class="c1">// integer addition is a determining transformation</span>
+</code></pre></div>
+
+<ol start="3">
+<li>A determining transformation applied to a constant already determined within the same compilation unit can be determined directly at compile time.</li>
+</ol>
+<p>For example:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">  </span><span class="c1">// Y is compile-time determinable, because X is already determined in the same compilation unit</span>
+</code></pre></div>
+
+<p>Then, for other non-literal constants of simple type — constants depending on functions, say — two cases are distinguished:</p>
+<ol>
+<li>If the dependency can itself be determined at compile time, compute and determine the value at compile time.</li>
+<li>If it cannot, determine the value uniformly at module-load time.<sup>[2]</sup></li>
+</ol>
+<p>The dependency determination above proceeds recursively, and a circular dependency is reported as a compile error.</p>
+<p>Finally, object constants, since they need their RTTI information set up, are determined uniformly at module-load time.</p>
+<p>Notes:</p>
+<p>[1] When further optimizing later, we can relax this along the lines of the C language. For example, some built-in functions — <code>cos()</code> and the like — could also qualify as determining transformations, or this could be generalized through Annotation support.</p>
+<p>[2] Determination at module-load time happens after dynamic linking and before the user&rsquo;s module-initialization function runs. Before this processing, all undetermined static values are initialized to their defaults.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Master-Node Election Algorithm for Clusters · DLite's Blog</title>
+<meta name="description" content="A Master-Node Election Algorithm for Clusters">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2012-10-12 · Distributed Systems</p>
+      <h1>A Master-Node Election Algorithm for Clusters</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">CSDN</a>
+      on 2012-10-12. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Most mainstream distributed-cluster consistency schemes absorb ideas from the PAXOS algorithm. Implementing Leslie Lamport&rsquo;s paper to the letter, however, is fairly complicated, so most real systems adopt some PAXOS variant. Lamport&rsquo;s key contribution was to formalize the distributed-consistency problem and prove it, providing theoretical guidance.</p>
+<p>To simplify implementations, common distributed systems either adopt a Master-Slaves structure or use some randomized algorithm to avoid breaking consistency. The classic Ethernet CSMA/CD scheme, for example, is in effect a randomized algorithm for a distributed-consistency problem. In general, a cluster with a Master has a simpler structure. Below is an election algorithm for the Master node that I worked out; besides PAXOS, it also borrows from the design of the OSPF protocol.</p>
+<h2>Definitions</h2>
+<ul>
+<li>Every server has an &ldquo;identity–epoch&rdquo; pair: <code>(id, epoch)</code>.</li>
+<li>The id is a numeric identifier assigned uniformly when the node is launched. The epoch is the version of the cluster data; every modification of cluster data increments the epoch by 1.</li>
+<li>On establishing a connection with each node, one first obtains the peer&rsquo;s <code>(id, epoch, master_id)</code>.</li>
+<li>When a node starts, its epoch is set to 0, and master_id and candidate_id are both set to an invalid value.</li>
+</ul>
+<h2>Algorithm</h2>
+<p>On establishing a connection with each node, one first obtains the peer&rsquo;s <code>(id, epoch)</code>.</p>
+<p><strong>I. Start the election timeout timer.</strong></p>
+<p>If a timer is already running, restart it. If time t elapses, go to V.</p>
+<p><strong>II. Master discovery.</strong></p>
+<p>If a live Master is found within the timeout, cancel the timer and go to VI.</p>
+<p><strong>III. Update the Candidate.</strong></p>
+<p>Among all nodes, mark the node whose <code>(id, epoch)</code> satisfies the Master candidacy criteria as the Candidate. If the Candidate changes, go to I.</p>
+<p><strong>IV. Candidacy phase.</strong></p>
+<p>Wait for the candidacy timer to expire; if any node joins or leaves during the wait, go to II.</p>
+<p><strong>V. Marking phase.</strong></p>
+<p>Mark the Candidate as the Master.</p>
+<p><strong>VI. Master election complete.</strong></p>
+<p>The timeout t exists to prevent election thrashing when several servers start simultaneously. Steps II and IV also serve to handle node crashes.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

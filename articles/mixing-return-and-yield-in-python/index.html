@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Don't Mix return and yield in the Same Python Function · DLite's Blog</title>
+<meta name="description" content="Don't Mix return and yield in the Same Python Function">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2024-04-30 · Python Programming</p>
+      <h1>Don't Mix return and yield in the Same Python Function</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/138349330" target="_blank" rel="noopener">CSDN</a>
+      on 2024-04-30. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/138349330" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Today I had a Python program that, simplified, looked roughly like this:</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">do_something</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;do_something() is called&quot;</span><span class="p">)</span>
+    <span class="n">some_list</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">123</span><span class="p">,</span> <span class="mi">500</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">some_list</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">item</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">do_something</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="mi">0</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">bar</span><span class="p">():</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="n">foo</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Results type: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">results</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">results</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+
+<span class="n">bar</span><span class="p">()</span>
+</code></pre></div>
+
+<p>The output was:</p>
+<div class="codehilite"><pre><span></span><code>Results type: &lt;class &#39;generator&#39;&gt;
+r = 0.240407787079716
+</code></pre></div>
+
+<p>As you can see, <code>do_something()</code> was never called at all.</p>
+<p>The root cause: mixing return and yield in the same function does lead to unintuitive behavior. In <code>foo()</code>, when r &gt; 0.1, it looks as though <code>do_something()</code>&rsquo;s iterator is being returned — but because foo contains a yield statement, the entire function is treated as a generator function. The caller of <code>foo()</code> therefore receives a generator object (a generator whose every element is itself a generator, not the expected numbers) rather than directly receiving the iterator returned by <code>do_something()</code>. This can cause the caller to run into unexpected behavior when processing the return value.</p>
+<p>So the right practice is to use either return or yield uniformly within a function, never mixing the two.</p>
+<p>If you settle on yield, the caller must iterate, like this:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">do_something</span><span class="p">():</span>
+            <span class="k">yield</span> <span class="n">item</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="mi">0</span>
+</code></pre></div>
+
+<p>If you settle on return, wrapping the yield statement in a return-like form to reduce code duplication is a nice idea. Here&rsquo;s how:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">yield_once</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+    <span class="k">yield</span> <span class="n">value</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">do_something</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">yield_once</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>Both revisions above produce the expected result:</p>
+<div class="codehilite"><pre><span></span><code>r = 0.8093101114456676
+Results type: &lt;class &#39;generator&#39;&gt;
+do_something() is called
+1
+123
+500
+2
+</code></pre></div>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

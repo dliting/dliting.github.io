@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes on Calling Between LLVM IR and C/C++ Functions · DLite's Blog</title>
+<meta name="description" content="Notes on Calling Between LLVM IR and C/C++ Functions">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2015-03-07 · Compilers</p>
+      <h1>Notes on Calling Between LLVM IR and C/C++ Functions</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/44118865" target="_blank" rel="noopener">CSDN</a>
+      on 2015-03-07. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/44118865" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>The following discussion is aimed primarily at LLVM 3.6.</p>
+<h2>1. Calling LLVM IR functions from C/C++</h2>
+<p>There are two main approaches.</p>
+<p><strong>1. Call through <code>llvm::ExecutionEngine::runFunction()</code>.</strong></p>
+<p>The problem: calling an <code>llvm::Function</code> directly is possible, but LLVM does not currently implement parameter passing for it — only the interface is provided — so we can only call functions with no parameters.</p>
+<p><strong>2. Use <code>llvm::ExecutionEngine::getPointerToFunction()</code> to JIT-compile to native code and obtain a <code>void *</code> pointing to the C function.</strong> This can then be cast to a suitable C/C++ function pointer and called.</p>
+<p>The problem: LLVM compiles the instructions into ELF format rather than COFF, so loading them on Windows fails with the error <code>Incompatible object format</code>.</p>
+<p>The fix is to append &ldquo;-elf&rdquo; to the system triple. See the <a href="http://comments.gmane.org/gmane.comp.compilers.llvm.devel/82330">LLVM devel mailing-list discussion</a>.</p>
+<h2>2. Calling C/C++ functions from LLVM IR</h2>
+<p>There are three main approaches.</p>
+<p><strong>1. Declare the callee as a dynamically linked exported function; LLVM resolves and calls it automatically at execution time.</strong></p>
+<p>This is the official, &ldquo;standard&rdquo; way.</p>
+<p>The problem: functions in Windows executables are generally not exported, so they cannot be resolved through this mechanism.</p>
+<p>The workaround is to register functions explicitly via <code>llvm::sys::DynamicLibrary::AddSymbol()</code>. When LLVM looks up an external function, it first searches the functions registered through AddSymbol, and only then falls back to system calls to look up symbols in the executable or in dynamic-link libraries.</p>
+<p><strong>2. Use <code>llvm::ExecutionEngine::addGlobalMapping()</code> to register the C/C++ function pointer as a global variable inside LLVM.</strong></p>
+<p>The advantage: the callee does not need to be declared as a DLL-exported function; knowing the function pointer is enough.</p>
+<p>The problem: MCJIT&rsquo;s support for addGlobalMapping is incomplete, and at runtime it errors out. See the <a href="http://llvm.1065342.n5.nabble.com/Weird-problems-on-calling-an-external-function-from-MCJIT-on-Windows-mingw-td67478.html">related discussion on nabble</a>.</p>
+<p>The workaround is the same as in 1: use AddSymbol().</p>
+<p><strong>3. Resolve functions directly through a custom memory allocator.</strong></p>
+<p>The principle is similar to addGlobalMapping; I have not verified this approach, but it would be worth experimenting with when time permits.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

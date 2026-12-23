@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An LNK2005 Error Caused by Inheriting from std::string · DLite's Blog</title>
+<meta name="description" content="An LNK2005 Error Caused by Inheriting from std::string">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2013-12-12 · C/C++ Programming</p>
+      <h1>An LNK2005 Error Caused by Inheriting from std::string</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/17285269" target="_blank" rel="noopener">CSDN</a>
+      on 2013-12-12. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/17285269" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Recently, while building a project with VS2012, I found that the link stage when building a DLL or EXE reported an LNK2005 error:</p>
+<div class="codehilite"><pre><span></span><code>error LNK2005: &quot;public: __thiscall std::basic_string&lt;char,struct std::char_traits&lt;char&gt;,class std::allocator&lt;char&gt; &gt;::~basic_string&lt;char,struct std::char_traits&lt;char&gt;,class std::allocator&lt;char&gt; &gt;(void)&quot; (??1?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@QAE@XZ) already defined in xyz.obj
+</code></pre></div>
+
+<p>After investigation I confirmed there were no duplicate type definitions and that the runtime-library settings were consistent (all /MTd or all /MDd). With no time to dig into the root cause, I merely scraped through the build by adding the /force option.</p>
+<p>Today I searched online and found others had hit similar problems: the cause was that an imported DLL defined classes derived from <code>std::string</code> (see the <a href="http://social.msdn.microsoft.com/Forums/vstudio/en-US/9ec13f84-0396-4078-be2c-2448dc4eef8b/lnk-2005-error-with-dll-in-msvc-10-class-derived-from-stdstring?forum=vcgeneral">MSDN forum discussion</a>).</p>
+<p>And sure enough, one of the libraries we were using had a class derived from <code>std::basic_string&lt;&gt;</code>.</p>
+<p>The Microsoft engineer&rsquo;s advice for this problem was to replace inheritance with composition — without explaining the underlying cause of the link error.</p>
+<p>Following that advice, I reimplemented the class by composing <code>basic_string</code> instead, and the problem indeed went away.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
