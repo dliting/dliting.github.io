@@ -32,7 +32,7 @@ The send logic contains a **direct handoff** fast path — data passed straight 
 
 ### 2. Who sleeps in the wait queue
 
-In an M:N runtime, what gets hung up on a channel wait is a virtual thread or goroutine, not a carrier thread (see [Part 1](https://blog.csdn.net/DLite/article/details/169451720)). A `recv` on an empty channel stores the goroutine's state into a `recvq` node, and the carrier thread goes off to run something else. This is the machine-level reality of the "blocking-straight-line" style from Part 1 — synchronous-looking code whose suspension and yielding happen automatically underneath.
+In an M:N runtime, what gets suspended on a channel wait is a virtual thread or goroutine, not a carrier thread (see [Part 1](https://blog.csdn.net/DLite/article/details/169451720)). A `recv` on an empty channel stores the goroutine's state into a `recvq` node, and the carrier thread goes off to run something else. This is the machine-level reality of the "blocking-straight-line" style from Part 1 — synchronous-looking code whose suspension and yielding happen automatically underneath.
 
 ### 3. Dialects of the same structure
 
@@ -52,7 +52,7 @@ Channel-closing logic is where business code most easily steps on a rake. Go's c
 
 ### 5. NLang's `Channel<T>`: the same skeleton, different flesh
 
-First, what the user holds. Creation's capacity argument distinguishes the two modes. `Channel<int> a = {};` is an unbounded channel: `send` never suspends, at the price of no backpressure — a producer outrunning a consumer grows the buffer without limit, and memory is the only brake. `Channel<int> b = Channel(8);` is bounded: a full buffer makes `send` queue for a free slot.
+First, what the user holds. The capacity argument at creation distinguishes the two modes. `Channel<int> a = {};` is an unbounded channel: `send` never suspends, at the price of no backpressure — a producer outrunning a consumer grows the buffer without limit, and memory is the only brake. `Channel<int> b = Channel(8);` is bounded: a full buffer makes `send` queue for a free slot.
 
 Beyond that, three methods. `send(v)` puts a value in; `recv()` takes one out, suspending when the channel is empty; `close()` announces the end of sending, and may be called repeatedly. Post-close behavior is worth memorizing: values already buffered will still be drained by `recv`; after draining, `recv` — and any `send` after close — throws `ChannelClosedException`. It is a catchable exception: wrapping the receive loop in `try`/`catch` makes for a graceful shutdown. The channel is a built-in class — use it directly, no import.
 
@@ -95,7 +95,7 @@ Under virtual threads, channel correctness usually hinges on the wakeup logic. A
 
 #### Reading supplement: quick glossary (appendix | not needed for the main line; skip freely if you have the background)
 
-> Only the minimal definitions needed for this post; not a textbook. Dig deeper with OS references.
+> Only the minimal definitions needed for this post; not a textbook. Dig deeper in the relevant references.
 
 1. **Direct handoff**: the special fast path of channel send/receive — sender and waiting receiver pass data directly, bypassing the buffer.
 2. **M:N scheduling**: the model where many virtual threads multiplex a few OS carrier threads; see Part 1.

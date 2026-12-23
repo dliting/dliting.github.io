@@ -25,7 +25,7 @@ Cross-core atomicity is underwritten by the CPU's cache-coherence protocol. The 
 
 ### 2. The slow path: cheap sleep, and no starvation
 
-Contention means putting an execution flow to sleep. Issuing system calls for every sleep is expensive, so Linux handles this with `futex` — a user-kernel hybrid lock mechanism where most logic runs in user mode, entering the kernel only to sleep and to be woken. The wait queue hangs directly off the memory word associated with the lock; the kernel steps in only when actual sleeping or waking is needed, and the overwhelming majority of fast-path logic stays in user mode. What this design saves is precisely the cost of bouncing between user mode and kernel mode. Application code runs in user mode; the OS kernel manages hardware resources; entering the kernel requires a system call — and that is the main cost of sleeping. Windows' counterpart is `WaitOnAddress`, the same design idea.
+Contention means putting an execution flow to sleep. Issuing system calls for every sleep is expensive, so Linux handles this with `futex` — a user-kernel hybrid lock mechanism where most logic runs in user mode, entering the kernel only to sleep and to be woken. The wait queue hangs directly off the memory word associated with the lock; the kernel steps in only when actual sleeping or waking is needed, and the overwhelming majority of fast-path logic stays in user mode. What this design saves is precisely the cost of bouncing between user mode and kernel mode. Application code runs in user mode; the OS kernel manages hardware resources; entering the kernel requires a system call — and that is the main cost of sleeping. Windows' counterpart is `WaitOnAddress`, much the same design idea.
 
 Before actually sleeping in the kernel, there is one more trick: spin first — do not sleep immediately, but retry the lock in a tight loop. Go's `sync.Mutex` in normal mode has the waiting goroutine do a short spin, betting that the holder will release soon. Only if the retries still fail does it join the wait queue.
 
@@ -39,21 +39,21 @@ Early JDKs also had biased locking — betting that most locks are repeatedly ac
 
 The M:N scheduling model — M virtual threads multiplexed onto N carrier threads, the carrier threads being the OS threads that actually execute code — runs into a core decision here (see [Part 1](https://blog.csdn.net/DLite/article/details/169451720)). When a lock is contended, should we park the virtual thread, or just block the underlying carrier?
 
-Blocking the carrier outright is the simplest to implement, but the price is steep: with many virtual threads fighting over one lock, the entire carrier pool clogs, and the process loses all scheduling capacity. Go and Loom both do interception instead: on contention, the object being parked — suspending the execution flow in place (see [Part 1](https://blog.csdn.net/DLite/article/details/169451720)) — is the virtual thread; its execution context goes into the scheduling structure, and the carrier moves on to other work. When the lock is released, only the corresponding virtual thread is woken.
+Blocking the carrier outright is the simplest to implement, but the price is steep: with many virtual threads fighting over one lock, the entire carrier pool clogs, and the process loses all scheduling capacity. Go and Loom both do interception instead: on contention, the object being **parked — suspending the execution flow in place (see [Part 1](https://blog.csdn.net/DLite/article/details/169451720))** — is the virtual thread; its execution context goes into the scheduling structure, and the carrier moves on to other work. When the lock is released, only the corresponding virtual thread is woken.
 
-Loom has a well-known historical pinning gap. In JDK 21, `synchronized` blocks and JNI native calls are not intercepted: a virtual thread waiting inside them pins its carrier along with it. JDK 24's JEP 491 completes the interception of the `synchronized` path. Go's cgo has the same phenomenon: a goroutine entering C code blocks its carrier with it. NLang's FFI faces exactly the same problem — a wait the scheduler cannot observe can only sleep the carrier as well.
+Loom has a historical pinning gap. In JDK 21, `synchronized` blocks and JNI native calls are not intercepted: a virtual thread waiting inside them pins its carrier along with it. JDK 24's JEP 491 completes the interception of the `synchronized` path. Go's cgo has the same phenomenon: a goroutine entering C code blocks its carrier with it. NLang's FFI faces exactly the same problem — a wait the scheduler cannot observe can only sleep the carrier as well.
 
 ### 4. When you don't need a lock
 
 Does maintaining a global counter really require locking? Not necessarily. The update logic for a single memory word can be done with a CAS retry loop: read the old value, compute the new state, attempt the CAS write, and on failure start over. Java's `AtomicInteger`, Go's `sync/atomic`, and Rust's `AtomicUsize` are all written this way.
 
-But the approach has a limited domain: it protects a single update of a single word. Logic that reads-modifies-writes multiple fields, or critical sections containing real business logic, must be guarded by a lock.
+But the approach has limited applicability: it protects a single update of a single word. Read-modify-write logic that touches multiple fields, or critical sections containing complex business logic, must be guarded by a lock.
 
 A money transfer is the classic example: you must first check account A's balance, then modify both A and B. CAS protects a single field; between the check and the write, other flows can still touch A's data — this scenario requires a lock. The core test: can the critical-section logic collapse into a single CAS on a single word?
 
 ### 5. NLang's implementation: from single carrier to domain locks
 
-#### The primitives and locks in users' hands
+#### Synchronization primitives and locks in users' hands
 
 First, distinguish two classes of lock objects to avoid confusion later. One class faces application developers — the four primitives introduced below, created and called by business code. The other class protects the virtual machine's internal runtime storage. The NLang VM uses the general concurrency engineering pattern of **splitting locks by storage domain**, carving its state into five independent storage domains; this post calls the locks in that pattern **domain locks** for short. **Today the NLang VM's internal storage is protected primarily by these domain locks, plus a small amount of auxiliary concurrency logic.**
 
@@ -92,7 +92,7 @@ MutexSlot {
 
 The queue is a `std::deque`: waiters enqueue at the tail, hand-off pops from the head — cheap at both ends, never moving existing elements. A `std::vector` would need to shift the whole array on every pop from the front. Safe mutation of these two fields is guaranteed by the VM's domain lock. The `Mutex` itself is only the data record being mutated — it carries no locking capability of its own. The side table of synchronization primitives is protected by one of the five domain locks; the full breakdown comes below.
 
-Two layers of sleep logic must be distinguished here. When a business lock makes you wait, the virtual thread merely parks — no OS sleep is triggered; the task hangs on the side table's wait queue, and the carrier goes off to schedule other tasks. futex's role shifts accordingly: above it was the kernel-mutex slow path; in interception mode the lock wait stays entirely in user mode, and futex is needed only when the whole carrier pool idles, to let the OS threads sleep. NLang actually uses the C++ standard condition variable for that logic. When carriers sleep and wake belongs to the scheduler; later posts cover it.
+Two layers of sleep logic must be distinguished here. When a business lock makes you wait, the virtual thread merely parks — no OS sleep is triggered; the task hangs on the side table's wait queue, and the carrier goes off to schedule other tasks. futex's role shifts accordingly: above it was the kernel-mutex slow path; in interception mode the lock wait stays entirely in user mode, and futex is needed only when the whole carrier pool idles, to let the OS threads sleep. NLang actually uses the C++ standard condition variable for that logic. How carriers sleep and wake belongs to the scheduler; later posts cover it.
 
 Here comes a seemingly contradictory point: even the fast path of a user lock must take a domain lock. The domain lock is itself an ordinary lock — uncontended, it too runs the atomic fast path — and its critical section contains only a few memory accesses that almost never contend. Layering an extra lock-free CAS on top brings no gain, only implementation complexity. So the implementation chooses simplicity: no explicit CAS here. The trade-off is real, though: every lock, semaphore, channel, and atomic-integer operation in the process funnels through this one domain lock. Single-threaded or compute-heavy workloads never feel the contention; under many carriers hammering the primitives, this lock becomes the bottleneck. Some scalability is traded for maintainability.
 
@@ -137,7 +137,7 @@ The early multi-carrier version used one global lock for all VM storage operatio
 
 - containers: List/Dict structure maintenance and element reads/writes
 - synchronization primitives: the side table and wait queues for mutexes, semaphores, channels, atomic integers
-- streams: byte-stream and file-stream state
+- streams: the read/write state of byte streams and file streams
 - string maintenance: lazy string concatenation, materialized on first access, plus the constant-string cache
 - growth: batch slot expansion by the allocator
 
@@ -172,7 +172,7 @@ You can see the lock implementation iterating with the runtime's capabilities. A
 
 ### 6. Closing
 
-A lock's performance bottleneck lives mostly in the contended slow path; on a 2026 desktop, the uncontended fast path costs only a few dozen CPU cycles. NLang's user-facing locks are built on the VM's internal domain locks: developers use the familiar `lock()`/`unlock()` interfaces, while wait queues, race windows, and deadlock-avoidance lock ordering are all managed by the runtime. When a carrier thread enters condition-variable sleep, and the full internal structure of a context, are covered in later posts.
+A lock's performance bottleneck lives mostly in the contended slow path; on a 2026 desktop, the uncontended fast path costs only a few dozen CPU cycles. NLang's user-facing locks are built on the VM's internal domain locks: developers use the familiar `lock()`/`unlock()` interfaces, while wait queues, race windows, and deadlock-avoidance lock ordering are all managed by the runtime. When a carrier thread enters condition-variable sleep — and the full internal structure of a context — will be covered in later posts.
 
 #### Reading supplement: quick glossary (appendix | not needed for the main line; skip freely if you have the background)
 

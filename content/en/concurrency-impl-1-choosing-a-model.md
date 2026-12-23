@@ -17,7 +17,7 @@ The everyday phenomena everyone knows — Go spinning up a million goroutines at
 
 For a language to support concurrency, the first question to answer is: where does a suspended execution context live — in a kernel stack, on a user stack, or in a state machine generated at compile time? This post first lays out the possible thread-model ratios, then walks through how the mainstream solutions — Go, Java, C#, Rust, Python, Node — handle the "suspended context" at the machine level, and finally explains NLang's own choice: it moves the call stack off the C++ stack onto the heap, restructuring the recursive interpreter into a frame-stack machine. The concrete primitives — locks, channels, Futures — are left for later posts in this series.
 
-### 1. What suspending a function actually means, at the machine level
+### 1. Suspending a function: what the machine actually has to save
 
 Two pieces of groundwork first. Program memory divides roughly into stack and heap: the **stack** is the call stack — every function call pushes a frame automatically, and the frame pops on return, its lifetime bound to the function; the **heap** is dynamically allocated memory whose lifetime is not tied to any single function — in C++ the developer manages it by hand, managed languages leave it to the garbage collector (GC). The recurring phrase "moving the call stack onto the heap" means exactly this: turning stack frames that would auto-destruct on function return into ordinary heap data that can be stored freely and collected normally by the GC.
 
@@ -31,9 +31,9 @@ main()             ← frame: locals + saved return address
     └─ g()         ← frame; SP points here, PC is executing an instruction inside g
 ```
 
-To suspend a function mid-execution, only three things need saving: the PC instruction position, the SP stack-top position, and a handful of in-use registers. The whole call chain and each level's locals can stay untouched. This operation — suspending an execution flow mid-stream and later resuming it in place — this series calls parking.
+To suspend a function mid-execution, only three things need saving: the PC instruction position, the SP stack-top position, and a handful of in-use registers. The whole call chain and each level's locals can stay untouched. This operation — suspending an execution flow mid-stream and later resuming it in place — is what this series calls parking.
 
-Every coroutine implementation stores these three pieces of state; the differences lie only in the storage scheme. On top of that stack two independent design choices: whether a coroutine carries its own full stack (stackful vs stackless), and whether scheduling switches happen when code yields voluntarily (cooperative) or when the runtime interrupts at will (preemptive).
+Every coroutine implementation stores these three pieces of state; the differences lie only in the storage scheme. On top of that come two independent design choices: whether a coroutine carries its own full stack (stackful vs stackless), and whether scheduling switches happen when code yields voluntarily (cooperative) or when the runtime interrupts at will (preemptive).
 
 The switching costs are typical 2026 desktop numbers: an OS thread switch must trap into the kernel, save and restore registers, and run through the kernel scheduler — microsecond-scale overhead. A pure user-mode coroutine keeps its state and registers in user-mode memory; a switch is just a few move instructions, well under a hundred nanoseconds. When people say coroutines are "light", the real reason is that the switch happens in user mode — no kernel descent.
 
@@ -45,7 +45,7 @@ Where the suspended state lives answers "can the state be moved?". There is also
 
 **N:1: all execution flows crowd onto one kernel thread.** The two classic pains: one execution flow enters a blocking system call, and the whole process stalls; and with a single kernel thread, multiple cores sit idle. What you get in exchange is that all switching stays in user mode — dirt cheap. The event loop is the modern shape of N:1: Node and asyncio dodge the first pain with the discipline of "all-non-blocking IO, never block the loop", and dodge the second by running multiple processes.
 
-**M:N: language-level execution flows multiplex a small pool of kernel threads.** Go's million-goroutine casualness and Loom's million virtual threads are both products of this cell: execution flows are cheap to create and cheap to switch, and multiple cores do real parallel work — the benefits of both sides. The cost is that the runtime must ship its own scheduler, and for a scheduler to intervene, the precondition is that the mid-execution state can be moved away wholesale — which brings us back to the three things from section 1. How to move them is what the next two sections split on: the stackful route moves the whole stack; the stackless route leaves no stack at all.
+**M:N: language-level execution flows multiplex a small pool of kernel threads.** Go's million-goroutine casualness and Loom's million virtual threads are both products of this category: execution flows are cheap to create and cheap to switch, and multiple cores do real parallel work — the benefits of both sides. The cost is that the runtime must ship its own scheduler, and for a scheduler to intervene, the precondition is that the mid-execution state can be moved away wholesale — which brings us back to the three things from section 1. How to move them is what the next two sections split on: the stackful route moves the whole stack; the stackless route leaves no stack at all.
 
 This dividing line also explains the carrier-pinning problem that recurs below. The carrier is the kernel thread that hosts a virtual thread: in 1:1 the scheduling authority is in the kernel, and any block has the kernel to fall back on; in M:N the scheduling authority is in the user-mode runtime, and the runtime must see every suspension — the one it cannot see (a native call, an un-instrumented block) pins the virtual thread together with its carrier, and no migration happens. Loom's `synchronized`, Go's cgo, and NLang's FFI are three versions of the same gap.
 
@@ -65,9 +65,9 @@ The cost comes from the same contiguous bare-stack design: the stack has a fixed
 
 **Java's virtual threads (Project Loom) go further: the stack is no longer one contiguous block.** A virtual thread's call stack is split into independent stack chunks that all live on the Java heap, managed by the GC. While mounted on a carrier thread, the chunks expand into a real stack; at a blocking point — `LockSupport.park`, socket IO — the chunks freeze back onto the heap, and the carrier thread goes off to run other virtual threads. That is also why creating a million virtual threads is easy and does not exhaust OS thread resources — the sleeping ones are just a pile of heap data. The costs are the copy overhead of freezing and thawing, plus two classic limitations: `synchronized` blocks and native JNI frames cannot be frozen and pin the carrier with them — JDK 21 still has this problem, with later versions improving it continuously. JEP 444 (JDK Enhancement Proposal) also explicitly declines time-slice preemption: yielding depends entirely on blocking points.
 
-**Erlang BEAM is the venerable count-the-steps preemption scheme.** Its processes are preemptible stackful coroutines; each process carries a small private heap, communicating by message passing with no shared memory by default. Scheduling counts reductions — bytecode execution steps — one per function or BIF call, and when the quota fills up the process is forced to yield; since OTP 19.2 the quota is 4000 reductions. No signals, no interrupts — just counting at the interpreter loop's safepoints. This design, straight out of the telephone-switching era, has never changed its idea, and is still elegantly simple.
+**Erlang BEAM is the venerable count-the-steps preemption scheme.** Its processes are preemptible stackful coroutines; each process carries a small private heap, communicating by message passing with no shared memory by default. Scheduling counts reductions — bytecode execution steps — one per function or BIF call, and when the quota fills up the process is forced to yield; since OTP 19.2 the quota is 4000 reductions. No signals, no interrupts — just counting at the interpreter loop's safepoints. This design, straight out of the telephone-switching era, has never changed its approach, and it is still simple.
 
-### 4. The stackless route: the compiler explodes a function into a state machine
+### 4. The stackless route: the compiler splits a function into a state machine
 
 A stackless coroutine has no independent call stack. Suspension comes from a compile-time transformation: at every `await` position, the function is sliced into segments and becomes an explicit state machine; locals that live across suspension points are promoted into fields of the state-machine object. C#'s `async` is the easiest example to read:
 
@@ -104,7 +104,7 @@ The second limit: the suspension points can only be where the compiler recognize
 
 Rust's async is the stackless, zero-cost version: an `async` block generates a state machine implementing `Future::poll(cx)`; an executor (Tokio) polls it forward repeatedly; on suspension a `Waker` callback is saved, to be re-triggered when ready. The state machine itself can live on the stack with no vtable overhead (it gets boxed when spawned onto a multi-threaded executor); the costs are that there is no preemption — long computations must yield voluntarily — and that the state machine is self-referential, requiring the `Pin` machinery for safety.
 
-Python `asyncio` is another instance of the same mechanism. `yield` is natively a hand-written suspension point: CPython's generator frames already live on the heap; `yield` saves state and returns, `send()` resumes; `async/await` is only a syntactic wrapper. The event loop single-threadedly polls an IO multiplexer and advances coroutines once IO is ready. The Python pitfall from the opening now explains itself: a single-threaded event loop has no preemption, so one blocking synchronous call freezes the whole loop.
+Python `asyncio` is another instance of the same mechanism. `yield` is natively a hand-written suspension point: CPython's generator frames already live on the heap; `yield` saves state and returns, `send()` resumes; `async/await` is only a syntactic wrapper. The event loop polls an IO multiplexer on a single thread and advances coroutines once IO is ready. The Python pitfall from the opening now explains itself: a single-threaded event loop has no preemption, so one blocking synchronous call freezes the whole loop.
 
 A side note: **interpreters are naturally suited to the heap-frame route.** Their call stack is a program-side data structure to begin with. Lua coroutines keep their call information on the heap per `lua_State`, at near-zero creation cost; CPython 3.11 also moved frame objects onto the heap. This conclusion gets used later.
 
@@ -119,7 +119,7 @@ Summing the four routes up side by side (switching costs again being typical 202
 | Where it can suspend | any blocking call | any call depth | only at `await` markers | manual before/after splitting |
 | Function coloring | none | none | present | present (callback boundary) |
 | Preemption | kernel preemption | safepoint/signal preemption | usually unsupported | none |
-| Switching cost | microseconds (kernel trap) | ~100 ns | nanoseconds (a return) | a function callback |
+| Switching cost | microseconds (kernel trap) | ~100 ns | nanoseconds (a return) | the overhead of a function callback |
 | Representative implementations | Python threading | Go, Loom, BEAM | C#, Rust async | Node, asyncio, Nginx |
 
 ### 5. NLang's choice: why, in the end, there is no await
@@ -136,7 +136,7 @@ The frame-stack machine is what finally shipped, but the selection process itsel
 
 The core conclusion: a bytecode interpretation loop is itself a state machine; a recursive interpreter merely hides the call stack on the C++ stack. Moving the call stack onto the heap — Lua, CPython's heap frames, Loom's stack chunks — is one and the same direction. Thus the architecture settled: a unified frame-stack substrate. Virtual threads = heap-frame contexts + quota-based preemptive scheduling; coroutine capability emerges naturally from blocking calls that park. Against section 2's taxonomy, this is M:N — and NLang does not issue a separate "coroutine" concept: M:N multiplexing itself is the coroutine effect, and every function is natively suspendable. The isolation rules, duplicate synchronization primitives, and cross-model deadlock risks that the dual model would have carried all vanish with the single model.
 
-### 6. The language surface: blocking code, straight-written, no coloring
+### 6. The language surface: blocking-straight-line code, no coloring
 
 The user-facing API shows no async markers:
 
@@ -162,7 +162,7 @@ int main() {
     int sum = 0;
     while (true) {
         try {
-            sum = sum + c.recv();     // suspends on the empty channel, no carrier occupied
+            sum = sum + c.recv();     // parks on the empty channel, no carrier occupied
         } catch (ChannelClosedException e) {
             break;                    // close doubles as the broadcast stop signal
         }
@@ -173,7 +173,7 @@ int main() {
 }
 ```
 
-`thread.spawn` dispatches on the passed function's return type: `func<void>` yields a `Thread`, `func<T>` yields a `Future<T>`; `get()` is a blocking fetch — it parks the current virtual thread, continues when ready, wakes all waiters together, and re-raises exceptions as-is. Under the hood a Future is "state + waiter list"; its internal structure is covered in a later post. `Mutex`, `ReentrantMutex`, `Semaphore`, and `AtomicInt` are built-in primitives; tools like `WaitGroup` are implemented in the standard library's `concurrent` package on top of the base primitives, without touching the VM core.
+`thread.spawn` dispatches on the passed function's return type: `func<void>` produces a `Thread`, `func<T>` produces a `Future<T>`; `get()` is a blocking fetch — it parks the current virtual thread, continues when ready, wakes all waiters together, and re-raises exceptions as-is. Under the hood a Future is "state + waiter list"; its internal structure is covered in a later post. `Mutex`, `ReentrantMutex`, `Semaphore`, and `AtomicInt` are built-in primitives; tools like `WaitGroup` are implemented in the standard library's `concurrent` package on top of the base primitives, without touching the VM core.
 
 This model naturally covers the single-threaded async scenario: by default a single carrier, with multiple tasks taking turns on timers, channels, and joins — the same problem space as the JS event loop, just written as sequential blocking code, no callbacks.
 
