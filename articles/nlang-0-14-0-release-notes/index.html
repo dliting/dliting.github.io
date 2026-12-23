@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.14.0 Released: Generics, Exceptions, and Debugging Polish · DLite's Blog</title>
+<meta name="description" content="NLang 0.14.0 Released: Generics, Exceptions, and Debugging Polish">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-25 · NLang</p>
+      <h1>NLang 0.14.0 Released: Generics, Exceptions, and Debugging Polish</h1>
+    </header>
+    
+    <p>The 0.13.1–0.14.0 stretch of NLang brings: generics completed with type-parameter constraints, method-level type parameters, and generic structs; function values that capture variables; exceptions gaining <code>defer</code> and <code>catch</code> matching discipline; debug location moving to an out-of-band line-number table; diagnostics that now nominate candidates for members you failed to write. On the library side: a worst-case-linear regex engine, the <code>.npkg</code> package archive, dotted submodules in the standard library, and a tensor SIMD kernel layer.</p>
+<p>This post walks each change by its underlying mechanism; the impact on existing code is concentrated in the upgrade notes at the end.</p>
+<h2>1. Generics: the middle road between erasure and generation</h2>
+<p>Generics have two mature approaches: Java-style type erasure, where one code body serves every instantiation — economical, but the runtime never knows the concrete type, and value types cannot specialize; and C++ templates, which generate code per instantiation — exact layouts, at the price of code bloat. NLang takes the middle: the function body is compiled once and shared, while layout and dispatch are synthesized at the instantiation point (see <a href="https://blog.csdn.net/DLite/article/details/170242246">Generic Implementation Insights (Part 1)</a>).</p>
+<p>0.14.0 fills in the three missing pieces: type-parameter constraints (0.13.19), method-level type parameters (0.13.20), and generic structs (0.13.21); instantiation info, <code>as</code> distinguishing instantiations, interfaces taking type parameters, and cross-module generics were already in place in the same wave.</p>
+<p><strong>Type-parameter constraints.</strong> A type parameter can declare an admission set after its name, spelled as either a family keyword (<code>number</code>, <code>ordered</code> — both thereby reserved words) or the name of a class or interface. The constraint is checked against the type argument at the instantiation point, and inside the function body it unlocks the corresponding operators and members. Without a constraint, writing <code>a + b</code> on a bare <code>T</code> is a compile error, and comparing requires an <code>as</code> to a concrete type first; with a constraint, the compiler remembers what <code>T</code> must be for you. The error lands at the position where the type argument is written, and tells you where the constraint was declared — matching C++20 concepts and Rust&rsquo;s trait bounds.</p>
+<div class="codehilite"><pre><span></span><code>class Sum&lt;T: number&gt; {
+    public T a;
+    public T b;
+    public Sum(T x, T y) { a = x; b = y; }
+    public T add() { return a + b; }
+}
+
+Sum&lt;string&gt; s = Sum&lt;string&gt;(&quot;a&quot;, &quot;b&quot;);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>sum.n(line 8, char 1): Error: the type argument &quot;string&quot; does not satisfy the constraint &quot;number&quot; of the type parameter &quot;T&quot; of &quot;Sum&quot; (the constraint is declared at sum.n:1).
+</code></pre></div>
+
+<p>Constraints can be written as <code>&amp;</code> conjunctions, with unsatisfied clauses reported one by one; the <code>ordered</code> family includes enums, compared by their underlying integers; the <code>number</code> family includes bitwise operations, and floating-point instantiations come without them, routed through a catchable error channel.</p>
+<p><strong>Method-level type parameters.</strong> Member methods and free functions alike can declare their own type parameters after their name, independent of the owning class. Out-of-bounds cases the compiler cannot intercept are backstopped by a runtime guard: before a literal takes part in an operation on <code>T</code>, the virtual machine first checks whether it is representable as this instantiation&rsquo;s kind; if not, it throws <code>DomainException</code>, and the addition never executes.</p>
+<p><strong>Generic structs.</strong> Value types can enter generics now:</p>
+<div class="codehilite"><pre><span></span><code>struct Pair&lt;K: ordered, V&gt; {
+    public K first;
+    public V second;
+    public Pair(K a, V b) { first = a; second = b; }
+}
+
+Pair&lt;string, int&gt; p = Pair&lt;string, int&gt;(&quot;answer&quot;, 42);
+// p.first &lt; &quot;b&quot; holds: K: ordered lets the string key use &lt;
+</code></pre></div>
+
+<p>Generic structs have no runtime shape of their own: each instantiation point synthesizes one concrete layout line from the type arguments, deduplicated by canonical spelling, so the same instantiation is the same line from any module. The constructor body is compiled once; field access resolves unit offsets through the layout table. 0.13.21 changed layouts to unit granularity: 8-byte kinds occupy two units, everything else one. Fields can only hold instantiations closed by the arguments — in <code>Pair&lt;T, int&gt;</code>, <code>T</code> still being open is rejected at the declaration site. The full mechanism is in <a href="https://blog.csdn.net/DLite/article/details/172810280">Generic Implementation Insights (Part 5)</a>.</p>
+<h2>2. Function values: lambda and shared capture</h2>
+<p><code>(x) -&gt; x + base</code> is NLang&rsquo;s way of writing a lambda (0.13.10); the type is <code>func&lt;Return, Params...&gt;</code>. Captured outer variables move to heap storage: the outer scope, the closure, and any other closure capturing the same variable all see the same variable. This is shared capture, not capture-by-copy — behavior close to JavaScript&rsquo;s, the opposite of C++&rsquo;s <code>[=]</code>.</p>
+<div class="codehilite"><pre><span></span><code>int base = 10;
+func&lt;int, int&gt; add = (x) -&gt; x + base;
+int r1 = add(5);            // 15
+base = 20;
+int r2 = add(5);            // 25, the closure sees the new value
+</code></pre></div>
+
+<p>Under the same theme there was also a subtraction: <code>out</code> parameters retired (0.13.9), replaced by <code>&amp;</code> reference parameters — writable on locals, parameters, returns, and in <code>foreach</code> positions.</p>
+<h2>3. Exception discipline: defer, catch alternatives, first-throw snapshot</h2>
+<p>Resource cleanup has three traditions: Java&rsquo;s try/finally, C++&rsquo;s RAII, and Go&rsquo;s defer. NLang takes the third (0.13.23): <code>defer call();</code> places the registration right beside the resource acquisition; the arguments are frozen at execution time, the calls run in reverse order at block exit — and they must run to completion on normal completion, <code>return</code>, <code>break</code>/<code>continue</code>, and on exceptions passing through. <code>catch</code> supports type alternatives and <code>when</code> filters: hitting any of the listed types claims the clause, with the parameter bound to the least common ancestor; <code>when</code> is evaluated after the type match, before unwinding.</p>
+<div class="codehilite"><pre><span></span><code>defer io.print(&quot;third&quot;);
+defer io.print(&quot;second&quot;);
+defer io.print(&quot;first&quot;);
+try {
+    throw ParseError(&quot;12x&quot;);
+} catch (DomainException | ParseError e) when (false) {
+    code = 1;
+} catch (Exception e) {
+    code = 2;
+}
+</code></pre></div>
+
+<p>This prints <code>code: 2</code>, followed by <code>first</code>, <code>second</code>, <code>third</code>: the first <code>catch</code> matched on type but was vetoed by <code>when (false)</code>, and the deferred calls ran in reverse order.</p>
+<p>An exception object takes its call-stack snapshot at first throw, and rethrows do not overwrite it: when the exception is reported several layers away, it says where it was thrown from, not where it was caught; the failure of a cross-context await reports the task&rsquo;s own stack. This matches the JVM&rsquo;s timing of filling in the stack trace at construction.</p>
+<p><strong>Unboxing failure became catchable.</strong> When <code>o as string</code> hits a type mismatch, what used to be a host-layer death is now a thrown <code>InvalidCastException</code>:</p>
+<div class="codehilite"><pre><span></span><code>Runtime error: InvalidCastException: NLang VM: invalid unbox - expected string, got int
+Backtrace:
+  at unbox.main (unbox.n:3)
+</code></pre></div>
+
+<p><strong>Dedicated exit code 101.</strong> Uncaught exceptions and runtime errors exit with 101 uniformly; <code>main</code>&rsquo;s <code>return 1;</code> is still 1 — scripts can tell &ldquo;I returned nonzero&rdquo; from &ldquo;I crashed&rdquo;.</p>
+<p><code>defer</code>&rsquo;s exactly-once was once breakable (fixed in 0.13.22): when a <code>return</code> crossed multiple <code>defer</code> regions and a deferred call threw midway, stale block markers stayed on the stack, the exception handler unwound only one level, and outer cleanup was silently skipped. The failure shape is &ldquo;executed too little&rdquo; — much harder to test than &ldquo;executed too much&rdquo;.</p>
+<h2>4. Debug location: the line-number table replaces anchor instructions</h2>
+<p>To answer &ldquo;which source line is this bytecode on&rdquo;, there are two mechanisms: put location info in the instruction stream, inserting a recording instruction before every statement, paying a decode tax on every execution; or put it out of band, with an offset-to-line table — the JVM&rsquo;s LineNumberTable and DWARF&rsquo;s <code>.debug_line</code> are of this kind. NLang used to be the first kind (the <code>OP_DebugInfo</code> anchor); since 0.13.22 it is the second.</p>
+<p>Every function carries, after its bytecode, an offset-sorted table of (offset, line) pairs; breakpoint binding, stepping, backtraces, and the <code>; line N</code> annotations in <code>ndisasm</code> all resolve through it.</p>
+<div class="codehilite"><pre><span></span><code>function loop.main (frameSize=104, params=0, returnType=i32, file=loop.n)
+  bytecode:
+    000e: const_i32 1 ; line 5
+    001c: var_local 96 ; line 5
+    0036: var_local 88 ; line 6
+    004e: var_local 96 ; line 5
+    0068: jump -&gt;001c
+</code></pre></div>
+
+<p><code>; line N</code> is the table&rsquo;s rendering, not an instruction. Source line 5 is the loop head: initialization, condition check, and increment each get an entry point, three positions all belonging to line 5, and the <code>jump -&gt;001c</code> back-edge also falls under that line. Set a breakpoint on line 5 and all three positions will stop.</p>
+<p>The checkpoint went from &ldquo;encountering an anchor instruction&rdquo; to an arrival check in the dispatch loop: in debug builds every landing offset walks the table, so loop back-edges and empty loop bodies are on par with ordinary statements; this variant engages only when the debug front end is present — normal runs pay nothing. The line-number field widened from 16 to 32 bits, so files beyond 65,535 lines no longer report wrong lines. <code>--no-debug-info</code> compiles unchanged instructions with an empty table; backtraces show <code>?</code>.</p>
+<p>Breakpoint resolution is covered in <a href="https://blog.csdn.net/DLite/article/details/172712334">Debugger Implementation (Part 2): Parsing and Binding Breakpoints</a>.</p>
+<h2>5. Diagnostics: nominating candidates for members you failed to write</h2>
+<p>When a name fails to resolve, saying just &ldquo;it doesn&rsquo;t exist&rdquo; is not enough — say &ldquo;where it is&rdquo;. Clang and rustc call this tradition &ldquo;did you mean&rdquo;. Two modules each have a <code>Holder</code>; <code>deepTotal</code> lives only on the submodule <code>tm.deep</code> copy, while the program reaches for the member through the root module&rsquo;s qualification:</p>
+<div class="codehilite"><pre><span></span><code>import tm;
+
+int main() {
+    int ok = tm.Holder.total;
+    return tm.Holder.deepTotal;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>member.n(line 5, char 22): Error: Cannot resolve the field: deepTotal.
+member.n(line 5, char 12): Error: (note: &quot;deepTotal&quot; is a member of type &#39;Holder&#39; in module &#39;tm.deep&#39;; write &#39;tm.deep.Holder.deepTotal&#39; and add &#39;import tm.deep;&#39; (or &#39;import tm.*&#39;);)
+</code></pre></div>
+
+<p>The note gives everything in one step: the correct spelling, plus the import to add. Candidates come only for members that a qualified spelling can genuinely reach — a class&rsquo;s static fields and static methods, enum constants, an interface&rsquo;s constants and static methods; types failing visibility, instance members, and constructors produce no candidates. There are two sources for candidates: with source at hand, scan the source; with only the artifact, enumerate the declaration surface — a <code>.npkg</code> package without sources can still be nominated.</p>
+<h2>6. Regex: a worst-case-linear engine</h2>
+<p>PCRE-style engines probe matching paths one by one; crafted inputs can degrade an ordinary pattern into exponential time — that is where ReDoS comes from. Google&rsquo;s RE2 switched to directly simulating the automaton, worst-case linear in input length, at the cost of rejecting back references and zero-width assertions. Go&rsquo;s regexp belongs to the same family, and NLang&rsquo;s <code>regex</code> package (0.13.7) follows this line, supporting named groups, lazy repetition, anchors, and replacement templates.</p>
+<p>Rejected constructs are not silently read as plain text; they throw at pattern-compile time, naming the reason and the byte offset:</p>
+<div class="codehilite"><pre><span></span><code>Regex re = Regex(&quot;(a)\\1&quot;);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>Runtime error: RegexException: regex: back references are not supported at byte 4 of pattern
+</code></pre></div>
+
+<p>The regex parser is itself written in NLang — in the intermediate frames of a backtrace you can see the standard library source <code>regex/parser.n</code>. Three guards — nesting depth, program size, repetition counts — keep hostile patterns from exhausting memory. The same release added the bitwise operators <code>&amp; ^ | ~</code> with compound assignment.</p>
+<h2>7. Library, distribution, and tooling</h2>
+<p><strong>The <code>.npkg</code> package archive (0.13.12).</strong> Third-party libraries ship as a single archive: the compiler resolves imports through the member table, and at runtime the units inside the archive are linked and loaded as images; native DLLs that come with an archive unpack into the user&rsquo;s package cache. The standard library itself splits into 13 domain packages.</p>
+<p><strong>Dotted submodules (0.13.18).</strong> Seven oversized source files were split into dotted multi-module packages, like <code>tensor.kernel</code> and <code>http.wire</code>; the language side gained package-level <code>protected</code> to match — sibling modules inside a package can reach each other, outsiders cannot. Some names changed spelling; see the upgrade notes.</p>
+<p><strong>A pure-source HTTP stack (0.13.5).</strong> HTTP/1.1 is written in NLang source on top of the <code>net</code> package — not a line of its own native code; the <code>web</code> service framework is built on it.</p>
+<p><strong>Tensor SIMD kernels (0.13.7).</strong> Behind the <code>tensor</code> package stand array operators and SIMD kernels dispatched by CPU tier. The MNIST multilayer-perceptron example was rewritten to the operator surface — not a single element-wise loop left in the training loop: end-to-end went from 9.60 seconds to 1.71; numpy is 0.96 on the same load.</p>
+<p><strong>NIDE navigation (0.14.0).</strong> F12 jumps to declaration, Shift+F12 lists references, F2 renames — provided the current file passes parsing and semantic checks on its own.</p>
+<p>0.14.0 also reviewed the merged-in dev-line code (0.13.18 through 0.13.24).</p>
+<h2>Upgrade notes</h2>
+<ol>
+<li>Rebuild everything: 0.14.0&rsquo;s artifact format is NCU 2.36; 2.35 and earlier images are rejected by the loader.</li>
+<li><code>out</code> parameters retired, replaced by <code>&amp;</code> reference parameters — writable on locals, parameters, returns, and in <code>foreach</code> positions.</li>
+<li>Some standard library names changed spelling: <code>tensor.add</code> became <code>tensor.kernel.add</code>, <code>http.HttpParser</code> became <code>http.wire.HttpParser</code>, and the HTTP client moved into <code>http.client</code>.</li>
+<li>Uncaught exceptions exit with 101; tests written against status 1 need updating. <code>main</code>&rsquo;s return value still passes through unchanged.</li>
+<li>Unboxing failure now throws a catchable <code>InvalidCastException</code> — code relying on the old crash behavior needs review; the class downcast of <code>null</code> remains a host-level failure.</li>
+<li>Struct layouts changed: 8-byte fields occupy two units. Structs persisted in fixed layouts or exchanged across processes must be recompiled on both ends.</li>
+<li>Patterns with back references or zero-width assertions throw <code>RegexException</code> at construction; to escape whole spans of text, use <code>regex.error.quoteMeta</code> — you will need <code>import regex.error;</code>.</li>
+<li><code>number</code>, <code>ordered</code>, and <code>typeName</code> are reserved words and cannot be used as identifiers.</li>
+</ol>
+<h2>Repository and downloads</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+<p>The above corresponds to NLang 0.14.0; earlier versions are on the releases page.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

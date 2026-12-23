@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Concurrent Language (Part 3): Channels · DLite's Blog</title>
+<meta name="description" content="Implementing a Concurrent Language (Part 3): Channels">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-31 · NLang</p>
+      <h1>Implementing a Concurrent Language (Part 3): Channels</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-31. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>In message-passing concurrency models, the channel is responsible for delivering data between execution units and for absorbing the waits caused by mismatched producer and consumer speeds. In actual implementations, the truly troublesome part is usually the latter: what to do with the buffer when the producer runs hot and the consumer cannot keep up; whether a wait should park a virtual thread or block a carrier outright; and once a channel closes, how to guarantee every waiting task is properly woken. Get these details wrong and you get the classic hard-to-reproduce bugs: memory that grows without bound, or tasks stuck forever.</p>
+<p><strong>Reading guide</strong>: this post is written for readers interested in the low-level mechanics of concurrency. You will get the best reading experience if you know the basics of threads, locks, and message passing; unfamiliar terms get short inline explanations, so newcomers can follow the main line too. A glossary sits in the appendix at the end — skip it freely if you have the background.</p>
+<p>Go channels have a fast path that is easy to miss: when a send happens to coincide with a waiting receiver, the data is copied directly from the sender&rsquo;s stack to the receiver&rsquo;s stack, bypassing the buffer entirely — which is also why passing a struct does not necessarily trigger a heap allocation. This post dissects the general implementation skeleton of channels, compares the differing approaches of Rust, Erlang, and C#, then walks through NLang&rsquo;s <code>Channel&lt;T&gt;</code> internals. M:N and carrier concepts are covered in <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>; the two-phase parking handshake in <a href="/articles/concurrency-impl-2-locks-and-atomics/">Part 2</a>.</p>
+<p>Under the hood, mainstream languages&rsquo; channels are all close cousins: basically one protection lock, one buffer, and two wait queues. Go, NLang, C#, and Rust all share this skeleton; the real differences live in the policy layer — buffering strategy, waiting semantics.</p>
+<h3>1. Go&rsquo;s hchan</h3>
+<p>The Go runtime&rsquo;s channel structure is called <code>hchan</code>; quite a few languages&rsquo; channel implementations borrow this layout. The structure holds the element type, the capacity, and a send queue <code>sendq</code> plus a receive queue <code>recvq</code>, all protected by one mutex.</p>
+<p>The ring buffer is a key component: at heart an array whose ends wrap, with read and write indices advancing cyclically — no bulk element shuffling. A zero-capacity unbuffered channel allocates none of this. Every <code>send</code>/<code>recv</code> runs under the lock through one decision tree:</p>
+<ul>
+<li><code>recv</code>: if the buffer has data, take one from the read index and advance it; if empty but <code>sendq</code> has a waiting sender, take the value it brought directly; if neither, put the current goroutine into <code>recvq</code> and wait.</li>
+<li><code>send</code>: if <code>recvq</code> has a waiter, skip the buffer, copy the value straight into the receiver&rsquo;s stack variable, and wake it; if no waiter and the buffer isn&rsquo;t full, write into the ring; if full, join <code>sendq</code> and wait.</li>
+</ul>
+<p>The send logic contains a <strong>direct handoff</strong> fast path — data passed straight between sender and receiver with no buffer stopover. The value is copied directly from the sender&rsquo;s stack to the receiver&rsquo;s stack, never touching the ring buffer, and never allocating on the heap. This is the key to Go channels passing large structs without creating heap pressure. The handoff done, the receiver is marked runnable — the data transfer and the task wakeup complete in a single round.</p>
+<h3>2. Who sleeps in the wait queue</h3>
+<p>In an M:N runtime, what gets hung up on a channel wait is a virtual thread or goroutine, not a carrier thread (see <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>). A <code>recv</code> on an empty channel stores the goroutine&rsquo;s state into a <code>recvq</code> node, and the carrier thread goes off to run something else. This is the machine-level reality of the &ldquo;blocking-straight-line&rdquo; style from Part 1 — synchronous-looking code whose suspension and yielding happen automatically underneath.</p>
+<h3>3. Dialects of the same structure</h3>
+<p>The Rust ecosystem has two mpsc (multi-producer single-consumer) channels, one from the standard library (std) and one from the async runtime tokio. The sending side is cloned to share; std&rsquo;s queue is unbounded and <code>send</code> returns immediately; tokio&rsquo;s is bounded, and on a full queue <code>send().await</code> suspends the task waiting for a free slot. On the receive side, std&rsquo;s <code>recv()</code> blocks the OS thread, while tokio&rsquo;s <code>recv().await</code> suspends the task. There is no built-in select; multi-way waiting is done by the <code>select!</code> macro stitching multiple <code>recv()</code>s together. The channel also carries ownership semantics: once a value enters the channel, the borrow checker (part of the Rust compiler) deems the sender unable to touch it — data races are ruled out at compile time.</p>
+<p>Erlang / Elixir have no independent channel object: every process carries its own mailbox. send is an O(1) asynchronous delivery — bounded execution time regardless of inbox size, never waiting for the receiver to be ready; the receiving side uses <code>receive ... after</code> for pattern matching and timeouts. The process itself plays the channel. Combined with the &ldquo;processes share no memory&rdquo; discipline, this mailbox machinery props up an entire telecom-grade fault-tolerant stack.</p>
+<p>C#&rsquo;s <code>System.Threading.Channels</code> offers an explicit producer-consumer queue, bounded (fixed buffer capacity) or unbounded (no cap), with the full-buffer policy configurable when bounded (wait, drop-oldest, drop-newest) — aimed at backpressure scenarios. Waiting goes through <code>await</code>, placing it in the stackless-coroutine family: same no-thread-taken suspension, but suspension points only at <code>await</code> — the coloring constraint from <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a> applies in full.</p>
+<p>JavaScript has no native channels; the community mostly simulates them with Promise queues — async iterators and assorted queue libraries. Under a single-threaded event loop there is no true concurrency, and a channel degenerates into a pure queuing protocol.</p>
+<p>For all the surface API differences, every implementation rests on the same two components: a buffer and wait queues. The real distinctions are in sync/async strategy, buffer bounds, ownership model, and how multi-way waiting is done.</p>
+<h3>4. close is a broadcast signal</h3>
+<p>Channel-closing logic is where business code most easily steps on a rake. Go&rsquo;s convention: only the sender closes. After closing, <code>recv</code> first drains the buffer, then returns the zero value (the type&rsquo;s default) together with an ok flag saying &ldquo;channel closed&rdquo;; sending on a closed channel triggers a panic outright (Go&rsquo;s runtime-crash mechanism, terminating the program). The runtime does not forbid the receiver from closing — it just means anyone still sending panics on the spot. What close actually does is wake everyone waiting on both queues, giving each the answer &ldquo;no more data is coming&rdquo;.</p>
+<h3>5. NLang&rsquo;s <code>Channel&lt;T&gt;</code>: the same skeleton, different flesh</h3>
+<p>First, what the user holds. Creation&rsquo;s capacity argument distinguishes the two modes. <code>Channel&lt;int&gt; a = {};</code> is an unbounded channel: <code>send</code> never suspends, at the price of no backpressure — a producer outrunning a consumer grows the buffer without limit, and memory is the only brake. <code>Channel&lt;int&gt; b = Channel(8);</code> is bounded: a full buffer makes <code>send</code> queue for a free slot.</p>
+<p>Beyond that, three methods. <code>send(v)</code> puts a value in; <code>recv()</code> takes one out, suspending when the channel is empty; <code>close()</code> announces the end of sending, and may be called repeatedly. Post-close behavior is worth memorizing: values already buffered will still be drained by <code>recv</code>; after draining, <code>recv</code> — and any <code>send</code> after close — throws <code>ChannelClosedException</code>. It is a catchable exception: wrapping the receive loop in <code>try</code>/<code>catch</code> makes for a graceful shutdown. The channel is a built-in class — use it directly, no import.</p>
+<div class="codehilite"><pre><span></span><code>Channel&lt;int&gt; ch = Channel(8);
+ch.send(42);            // suspends when the buffer is full, waiting for recv to free a slot
+int v = ch.recv();      // suspends when the channel is empty, waiting for send or close
+ch.close();             // broadcasts &quot;no more data&quot;
+</code></pre></div>
+
+<p>Landing these lines on the machine, the first question is where the state lives. NLang&rsquo;s channel object is likewise a shell: the instance carries a single hidden handle slot, and the real state lives in the <code>ChannelSlot</code> entry of the VM&rsquo;s side table (see <a href="/articles/concurrency-impl-2-locks-and-atomics/">Part 2</a>):</p>
+<div class="codehilite"><pre><span></span><code>ChannelSlot {
+    std::deque&lt;int32_t&gt; buffered;      // buffer: type-erased 4-byte heap handles; whatever T is, a handle is stored
+    std::deque&lt;ChannelWaiter&gt; waiters; // waiting receivers, each carrying a result pointer
+    std::deque&lt;PendingSend&gt; pending;   // senders queued on a full bounded buffer
+    bool closed;
+    int32_t capacity;                  // 0 = unbounded
+}
+</code></pre></div>
+
+<p>Compared with Go&rsquo;s implementation, NLang makes one different design decision here. What travels through a channel is not the raw value but a 4-byte heap handle — primitives are boxed first (NLang counts string as a primitive: int, float, string and the like are all wrapped as heap objects), and the handle points to the boxed object; class instances and arrays, being reference types, hand over the object handle directly. Direct handoff is therefore always the same <code>memcpy</code> — the handle in the sender&rsquo;s frame slot (the variable slot of the current function&rsquo;s frame) is written straight into the result location the waiting receiver registered in advance: 4 bytes, buffer uninvolved. Go avoids boxing by passing values directly; NLang adopts the uniform-handle scheme instead, so the handoff logic only ever moves fixed-size handles and the GC only ever chases handles, oblivious to the concrete type T — at the price of boxing primitives on entry to the channel.</p>
+<p>For the waiting and waking logic, NLang reuses directly the two-phase parking handshake protocol from <a href="/articles/concurrency-impl-2-locks-and-atomics/">Part 2</a>. The channel merely swaps the protocol&rsquo;s state tags, using <code>kValue</code> and <code>kClosed</code> to distinguish event types. A receiver that has not yet fallen asleep gets stamped <code>kValue</code>; at its recheck it picks up the result itself and runs on — not a single wakeup needed. The pending values in the <code>pending</code> queue need no special GC scanning, and this detail saves the root set some work. The root set is the set of starting points the GC scans — from these it discovers all live objects. When a sender parks, its whole call chain moves into the context; the value to be sent stays put in its own function-parameter slot, so scanning from the context covers it — naturally rooted.</p>
+<p>On close handling, the broad strokes stay consistent with Go: wake all waiting tasks and tell them no more data is coming. But NLang does something different in how the close signal is delivered. A design invariant always holds on the receive side, guaranteeing the behavior below cannot misfire. Waiters only exist when the buffer is empty (<code>recv</code> only sleeps on an empty channel, and a send facing a waiting receiver does a direct handoff — never parking in the buffer first), so every sleeping receiver gets the &ldquo;closed&rdquo; answer: those already asleep are woken and throw <code>ChannelClosedException</code> at their resume entry; those not yet asleep get the <code>kClosed</code> stamp and throw at their own recheck. Any values still in the buffer are drained by subsequent <code>recv</code> calls. On the send side, senders stuck in <code>pending</code> throw <code>ChannelClosedException</code> too: already-asleep senders are woken and throw; not-yet-asleep senders get the close stamp and throw at their recheck — their unsent values are simply never delivered. The exception objects are reused here, to avoid allocating one per waiter. The mechanics: all the sleeping receivers share one <code>ChannelClosedException</code> instance, and all the sleeping senders share another — one per camp, handed out to whoever wakes.</p>
+<p>Constructing the exception objects happens after releasing the sync-primitive domain lock. The reason is the domain-lock ordering constraint. Constructing a <code>ChannelClosedException</code> allocates memory, which requires the container domain lock; and the fixed acquisition order set in <a href="/articles/concurrency-impl-2-locks-and-atomics/">Part 2</a> is containers before sync primitives — holding the sync-primitive lock while reaching for the container lock would be terminated on the spot by the lock-order guard (the runtime mechanism checking lock acquisition order). At wakeup, the exception handle is stored into the woken context, and it is thrown at the resume entry — the program counter still sits at the <code>recv()</code> or <code>send()</code> call site. From the user&rsquo;s viewpoint, that call threw it itself.</p>
+<p>Go marks channel closure via a return value plus an ok flag, but that syntax is not easy to replicate in a strongly typed language. NLang therefore expresses closure with an exception, sparing the return value from carrying double meanings. A bounded channel with a full buffer suspends <code>send</code>, which applies natural backpressure to the producer (when consumption lags, the producer is forced to slow with it). The wakeup timing is equally direct: once a <code>recv</code> takes a value and frees a slot, the head-of-queue sender in <code>pending</code> is woken immediately, value handed straight over. In the pipeline example of <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>, the consumer exits its loop precisely by catching this exception: close is the &ldquo;end of stream&rdquo; broadcast.</p>
+<h3>6. Closing</h3>
+<p>Taken apart, the channel&rsquo;s underlying parts are not complicated: a buffer, two wait queues, and the direct-handoff fast path.</p>
+<p>The interesting part is that by changing only the buffering strategy and the close-signal handling, one and the same skeleton evolves into APIs with very different behavior. Go leans on direct value passing to dodge boxing overhead; NLang chooses the uniform handle model to simplify the handoff — both are weighing implementation complexity against runtime characteristics.</p>
+<p>Under virtual threads, channel correctness usually hinges on the wakeup logic. A sloppy close broadcast is a reliable way to breed permanently-stuck tasks — the kind of stealthy bug that is brutal to reproduce.</p>
+<h4>Reading supplement: quick glossary (appendix | not needed for the main line; skip freely if you have the background)</h4>
+<blockquote>
+<p>Only the minimal definitions needed for this post; not a textbook. Dig deeper with OS references.</p>
+</blockquote>
+<ol>
+<li><strong>Direct handoff</strong>: the special fast path of channel send/receive — sender and waiting receiver pass data directly, bypassing the buffer.</li>
+<li><strong>M:N scheduling</strong>: the model where many virtual threads multiplex a few OS carrier threads; see Part 1.</li>
+<li><strong>Two-phase parking handshake</strong>: for virtual-thread waits, distinguishing &ldquo;registered to wait&rdquo; from &ldquo;fully parked asleep&rdquo;, to close the wakeup race window; see Part 2.</li>
+<li><strong>Coloring constraint</strong>: the compile-time constraint of stackless coroutines — <code>await</code> only inside <code>async</code> functions, propagating along the call chain.</li>
+<li><strong>Backpressure</strong>: the protection mechanism that blocks the producer when it runs faster than the consumer, preventing unbounded queue growth.</li>
+<li><strong>Root set</strong>: the GC&rsquo;s set of scan starting points — all still-referenced objects are found from here.</li>
+<li><strong>panic</strong>: Go&rsquo;s runtime crash mechanism; on trigger, the program terminates immediately.</li>
+</ol>
+<p>This post reflects NLang 0.11.x and may change later.
+Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
+Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
