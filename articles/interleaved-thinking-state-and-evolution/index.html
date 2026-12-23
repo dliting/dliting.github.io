@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interleaved Thinking: Current State and Evolution · DLite's Blog</title>
+<meta name="description" content="Interleaved Thinking: Current State and Evolution">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-01-04 · Artificial Intelligence</p>
+      <h1>Interleaved Thinking: Current State and Evolution</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/156570419" target="_blank" rel="noopener">CSDN</a>
+      on 2026-01-04. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/156570419" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>As AI agents move from demos to real-world use, one question becomes central: &ldquo;how do we get a large model to think, act, and correct itself as it goes, the way humans do?&rdquo; Interleaved Thinking — a technique that lets a model loop dynamically between reasoning and tool calls — is evolving from a few vendors&rsquo; signature feature into a standard capability of high-performance agents. This post surveys how large models and deployment frameworks currently support the technique, and discusses the opportunities and challenges on the road to standardization.</p>
+<h2>1. Interleaved Thinking: redefining how agents think</h2>
+<p>The core of Interleaved Thinking is to break the model out of the traditional &ldquo;finish thinking completely, then act in a batch&rdquo; pattern and form a dynamic loop of &ldquo;think → act → observe → think again&rdquo;. This is closer to how humans solve complex problems — the way an engineer debugging code will &ldquo;reason a bit, change a few lines, run a test&rdquo; — letting the model keep intermediate reasoning state alive (hypotheses, questions, tentative conclusions) across long task chains and adjust strategy in real time from tool feedback.</p>
+<p>Compared with plain Chain-of-Thought (CoT) and simple tool calling, its core advantages show up on three fronts:</p>
+<ul>
+<li><strong>It fixes &ldquo;state drift&rdquo;</strong>: continuously carrying the reasoning context keeps multi-turn interactions on target and avoids plan fragmentation;</li>
+<li><strong>It improves self-correction</strong>: tool results feed back into the thinking immediately, so wrong assumptions get caught early and wasted actions are reduced;</li>
+<li><strong>It strengthens debuggability</strong>: a structured reasoning trace turns the agent&rsquo;s decision process from a black box into something you can inspect, trace problems in, and audit for compliance.</li>
+</ul>
+<p>Historically, the idea traces back to the 2022 ReAct framework, though in the early days the loop was mostly faked outside the model through prompt engineering. Today the technique is woven deep into the model&rsquo;s inference flow itself — a &ldquo;native thinking instinct&rdquo; — with greatly improved stability and efficiency.</p>
+<h2>2. The full-stack picture: models and frameworks evolving together</h2>
+<p>Deploying Interleaved Thinking takes coordination across the whole chain: large models, deployment frameworks, and application tooling. The industry has settled into a pattern of &ldquo;native model support + framework-level optimization + ecosystem adaptation&rdquo;.</p>
+<h3>1. Large models: from experimental to core capability</h3>
+<p>As of January 2026, the leading models have all made Interleaved Thinking a key development direction. Naming and implementation details differ, but the core logic is highly consistent:</p>
+<ul>
+<li><strong>Closed-source models</strong>: Anthropic Claude&rsquo;s Extended Thinking, Google Gemini&rsquo;s &ldquo;Thinking in Tool Use&rdquo;, and MiniMax M2&rsquo;s Interleaved Thinking all support seamless fusion of reasoning with tool calls, streaming natural-language thoughts and structured tool instructions together;</li>
+<li><strong>Open-source models</strong>: DeepSeek V3.2&rsquo;s &ldquo;Thinking in Tool-Use&rdquo;, Qwen3, and Llama 3.1 gain basic interleaved thinking through fine-tuning and work with the streaming tool-call mechanisms of the mainstream deployment frameworks.</li>
+</ul>
+<p>The shared breakthrough of these models is turning reasoning from an &ldquo;implicit black box&rdquo; into &ldquo;explicit structured output&rdquo; — returning reasoning details in a separate field, for instance, so developers can capture every step of the thought process and replay it in full across turns, forming the basis of the closed loop.</p>
+<h3>2. Deployment and application frameworks: from adaptation to optimization</h3>
+<p>If the model is the &ldquo;brain&rdquo; of Interleaved Thinking, the deployment framework is the &ldquo;neural system&rdquo; that keeps it running efficiently. The mainstream frameworks have taken differentiated paths:</p>
+<ul>
+<li><strong>Ollama (v0.8+)</strong>: its core advantage is simplicity — native streaming responses with tool calls, compatibility with mainstream open-source models, and basic interleaved thinking in a local deployment with minimal configuration; a good fit for rapid prototyping;</li>
+<li><strong>vLLM (v0.10+)</strong>: focused on high-performance inference, delivering low-latency streaming via PagedAttention with custom stop sequences and format constraints; it provides memory and throughput guarantees for high-concurrency scenarios, but you must build the state-management loop yourself;</li>
+<li><strong>LangChain (v0.2+)</strong>: parses streamed tool calls through ToolCallChunk and uses LangGraph&rsquo;s state machine to build a &ldquo;think–act–reflect&rdquo; loop, adapting to both mainstream closed- and open-source models; a complete real-time feedback loop still requires custom development on top.</li>
+</ul>
+<p>Notably, the framework layer&rsquo;s core value is lowering the barrier to entry. MiniMax&rsquo;s open-source Mini-Agent project, for example, packages Interleaved Thinking best practices into reusable code — a reference paradigm for &ldquo;how to organize the dialogue, keep the reasoning chain, and reuse intermediate conclusions&rdquo; — and has gathered 700+ stars.</p>
+<h2>3. Standardization: from fragments to a system, and the challenges</h2>
+<p>With Interleaved Thinking becoming an industry consensus, standardization is the key to cutting ecosystem collaboration costs. Unlike a single technical standard, it spans &ldquo;model output format, interaction flow, deployment protocol, and evaluation system&rdquo;, and today it is still at the &ldquo;de-facto standards sprouting + multiple paths being explored&rdquo; stage.</p>
+<h3>1. Existing attempts and their limits</h3>
+<p>Current standardization efforts cluster at three levels:</p>
+<ul>
+<li><strong>Model output format</strong>: several vendors adopt a &ldquo;content and reasoning separated&rdquo; design, returning the reasoning process in a dedicated field (reasoning_details, say) to keep it from mixing with the final reply; this format is gradually becoming a community default;</li>
+<li><strong>Interaction protocol adaptation</strong>: network protocols such as MCP (Model Context Protocol) have made progress standardizing tool-call metadata and streaming formats, cutting the cost of reusing tools across models — but they focus on network interaction and cannot cover needs like inter-process communication in local deployments;</li>
+<li><strong>Framework interface compatibility</strong>: platforms like LangChain and OpenRouter push for consistent tool-calling interfaces, so developers need not write model-specific adapters.</li>
+</ul>
+<p>These attempts still have clear limits: first, incomplete coverage — no protocol support for local deployment, edge computing, and other non-network scenarios; second, inconsistent formats — vendors still differ in reasoning-field naming and tool-call parameter shapes; third, no evaluation standard — there is no unified metric for how strong an implementation&rsquo;s Interleaved Thinking is.</p>
+<h3>2. What drives standardization, and what stands in the way</h3>
+<p>The core motive is the ecosystem&rsquo;s pressing need for coordination: for developers, a unified standard means lower learning and migration costs; for enterprises, standardized interfaces and flows are the precondition for deploying agents at scale; for the industry as a whole, a well-specified technical system accelerates interconnection across the tool ecosystem and spawns more innovation.</p>
+<p>But standardization faces multiple challenges:</p>
+<ul>
+<li><strong>Fast iteration vs. slow standards</strong>: Interleaved Thinking is still evolving quickly, with new thinking modes and interaction styles appearing constantly; freezing a standard too early could stifle innovation;</li>
+<li><strong>Commercial interests vs. ecosystem walls</strong>: major vendors lean toward promoting solutions that favor their own strengths and build differentiated ecosystems; a unified standard has to balance those interests;</li>
+<li><strong>Multi-scenario complexity</strong>: from high-concurrency cloud deployments to local edge devices, latency, footprint, and interaction needs differ enormously — hard to cover with one standard;</li>
+<li><strong>Security and compliance</strong>: different industries (finance, healthcare) impose different requirements on tool-call permissions, data privacy, and auditability; the standard must leave room for flexible extension.</li>
+</ul>
+<h3>3. Where standardization is likely headed</h3>
+<p>Judging from current exploration, Interleaved Thinking standardization will most likely follow a &ldquo;layered architecture + scenario extension&rdquo; path:</p>
+<ul>
+<li><strong>Core layer</strong>: unify the base data format and interaction flow of the reasoning chain — a minimal specification for &ldquo;thinking fragments, tool calls, feedback results&rdquo; that guarantees cross-platform compatibility;</li>
+<li><strong>Protocol layer</strong>: adaptive transport protocols for different scenarios — network calls, local IPC, edge-device interaction — e.g., extending MCP with a local-call subset;</li>
+<li><strong>Extension layer</strong>: allow vertical industries (healthcare, industrial) to define their own profiles on top of the core standard to meet compliance and domain needs;</li>
+<li><strong>Evaluation layer</strong>: build a unified set of capability-evaluation metrics covering reasoning coherence, self-correction ability, complex-task completion rate, and similar dimensions, to drive iterative improvement.</li>
+</ul>
+<h2>4. Summary and outlook</h2>
+<p>From proof of concept to industry consensus, the speed of Interleaved Thinking&rsquo;s rise confirms the market&rsquo;s hunger for &ldquo;agents that actually work&rdquo;. Today, large models have crossed from &ldquo;supporting&rdquo; to &ldquo;optimizing&rdquo; it, deployment frameworks are filling in performance and usability gaps, and ecosystem adaptation is steadily maturing — the technique is being upgraded from &ldquo;trick&rdquo; to &ldquo;infrastructure&rdquo;.</p>
+<p>Standardization still faces many challenges, but the &ldquo;build it in layers, refine it incrementally&rdquo; thinking is becoming clear. Over the next 1–2 years, as more vendors join the ecosystem and open-source projects push for uniform specs, Interleaved Thinking will keep lowering the barrier to adoption and push AI agents into scaled use in software engineering, data analysis, customer service, and beyond.</p>
+<p>For developers, the best strategy today is to follow the community&rsquo;s mainstream practice (structured reasoning output, streaming tool calls) and choose frameworks and models with strong compatibility; for enterprises, the move is to position your architecture ahead of the standardization trend now and avoid vendor lock-in. As the technology matures, Interleaved Thinking will finally give AI agents the genuine ability to &ldquo;solve complex problems autonomously&rdquo; — and become part of the digital economy&rsquo;s basic infrastructure.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

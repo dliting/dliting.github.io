@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run? · DLite's Blog</title>
+<meta name="description" content="A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run?">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-09-22 · Artificial Intelligence</p>
+      <h1>A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run?</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">CSDN</a>
+      on 2026-09-22. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>In parallel workflows, &ldquo;many branches converging into one&rdquo; is itself a clear business requirement — wait for every branch to finish, then run the next step. That is essential-level logic. But with LangGraph, developers often run into a phenomenon that topology alone cannot predict: when several predecessor nodes all point at the same join node, that node&rsquo;s execution count is neither always equal to the number of incoming edges, nor always the &ldquo;run once after all predecessors complete&rdquo; that one expects. That extra cognitive and debugging burden is accidental complexity.</p>
+<p>In software engineering, complexity comes in two kinds:</p>
+<ul>
+<li><strong>Essential complexity</strong>: the intrinsic difficulty of the problem domain — business logic, physical constraints, regulatory requirements, the entanglements of human society — which no tool or framework can ever eliminate.</li>
+<li><strong>Accidental complexity</strong>: the added burden that arises under a particular tech stack, programming paradigm, or toolchain; it is not inherent to the problem and can be continuously reduced with better abstractions and engineering.</li>
+</ul>
+<p>This post uses a complete, reproducible example — with the topology described below — to unpack the underlying scheduling mechanism behind the phenomenon, analyze its architectural root, and give concrete best-practice guidance.</p>
+<h2>1. Reproducing the problem: a complete runnable example</h2>
+<p>We define a state with an accumulating reducer and build a graph where three parallel paths eventually converge on node d. Here is the full runnable code, adapted from the official example:</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">operator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">TypedDict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">langgraph.graph</span><span class="w"> </span><span class="kn">import</span> <span class="n">END</span><span class="p">,</span> <span class="n">START</span><span class="p">,</span> <span class="n">StateGraph</span>
+
+<span class="c1"># define the state: nlist uses operator.add as its reducer, auto-appending list items</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">State</span><span class="p">(</span><span class="n">TypedDict</span><span class="p">):</span>
+    <span class="n">nlist</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">operator</span><span class="o">.</span><span class="n">add</span><span class="p">]</span>
+
+<span class="c1"># define the node handler functions</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">node_a</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;A&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;A&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_b</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;B&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;B&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_c</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;C&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;C&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_z</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;Z&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;Z&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_bb</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;BB&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;BB&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_cc</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;CC&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;CC&quot;</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">node_d</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">State</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Adding &#39;D&#39; to </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">&#39;nlist&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;D&quot;</span><span class="p">]}</span>
+
+<span class="c1"># build the graph</span>
+<span class="n">builder</span> <span class="o">=</span> <span class="n">StateGraph</span><span class="p">(</span><span class="n">State</span><span class="p">)</span>
+<span class="c1"># register all nodes</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">node_a</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">,</span> <span class="n">node_b</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;c&quot;</span><span class="p">,</span> <span class="n">node_c</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;z&quot;</span><span class="p">,</span> <span class="n">node_z</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;bb&quot;</span><span class="p">,</span> <span class="n">node_bb</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;cc&quot;</span><span class="p">,</span> <span class="n">node_cc</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">&quot;d&quot;</span><span class="p">,</span> <span class="n">node_d</span><span class="p">)</span>
+
+<span class="c1"># define edges: a fans out into three parallel branches converging on d</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="n">START</span><span class="p">,</span> <span class="s2">&quot;a&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;c&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="s2">&quot;z&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">,</span> <span class="s2">&quot;bb&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;c&quot;</span><span class="p">,</span> <span class="s2">&quot;cc&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;bb&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>  <span class="c1"># branch 1: bb -&gt; d</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;cc&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>  <span class="c1"># branch 2: cc -&gt; d</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;z&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>   <span class="c1"># branch 3: z -&gt; d</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;d&quot;</span><span class="p">,</span> <span class="n">END</span><span class="p">)</span>
+
+<span class="c1"># compile and run</span>
+<span class="n">graph</span> <span class="o">=</span> <span class="n">builder</span><span class="o">.</span><span class="n">compile</span><span class="p">()</span>
+<span class="n">initial_state</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;nlist&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;Initial String:&quot;</span><span class="p">]}</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">graph</span><span class="o">.</span><span class="n">invoke</span><span class="p">(</span><span class="n">initial_state</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Final result:&quot;</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
+</code></pre></div>
+
+<p>The topology the code builds: a fans out into three parallel paths b, c, z, which pass through bb and cc and converge at d.</p>
+<p><strong>The output</strong></p>
+<div class="codehilite"><pre><span></span><code>Adding &#39;A&#39; to [&#39;Initial String:&#39;]
+Adding &#39;B&#39; to [&#39;Initial String:&#39;, &#39;A&#39;]
+Adding &#39;C&#39; to [&#39;Initial String:&#39;, &#39;A&#39;]
+Adding &#39;Z&#39; to [&#39;Initial String:&#39;, &#39;A&#39;]
+Adding &#39;BB&#39; to [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;]
+Adding &#39;CC&#39; to [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;]
+Adding &#39;D&#39; to [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;]
+Adding &#39;D&#39; to [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;, &#39;BB&#39;, &#39;CC&#39;, &#39;D&#39;]
+
+Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;, &#39;BB&#39;, &#39;CC&#39;, &#39;D&#39;, &#39;D&#39;]}
+</code></pre></div>
+
+<p><strong>What we observe</strong></p>
+<p>Node d has 3 incoming edges. By two common engineering intuitions:</p>
+<ul>
+<li>If it is an AND-join (run after all predecessors finish): d should run once, and the final result should contain 1 D;</li>
+<li>If it is OR-triggered (fire on each edge arrival): d should run 3 times, and the final result should contain 3 Ds.</li>
+</ul>
+<p>The actual result: d ran twice, and 2 Ds appear. The execution count equals neither the in-degree nor the workflow-default expectation — it exhibits a runtime-scheduling-dependent nondeterminism.</p>
+<h2>2. Unpacking the execution mechanism: the superstep model</h2>
+<p>The root of the phenomenon is that LangGraph is built on the Pregel bulk-synchronous (&ldquo;superstep&rdquo;) execution model. The whole run proceeds in rounds; each round has three phases — readiness check, parallel execution, state merge — and the readiness check runs only once per round.</p>
+<p>Let&rsquo;s walk the example superstep by superstep:</p>
+<p><strong>Superstep 1: run node a</strong></p>
+<ul>
+<li>Ready nodes: only a (triggered by START)</li>
+<li>node_a runs, printing the A log line</li>
+<li>After the state merge: <code>['Initial String:', 'A']</code></li>
+</ul>
+<p><strong>Superstep 2: run b, c, z in parallel</strong></p>
+<ul>
+<li>Ready nodes: b, c, z (each triggered by one of a&rsquo;s outgoing edges)</li>
+<li>The three nodes run in parallel, printing the B, C, Z log lines</li>
+<li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z']</code></li>
+</ul>
+<p><strong>Superstep 3: run bb, cc, and d (d&rsquo;s 1st execution) in parallel</strong></p>
+<ul>
+<li>Ready nodes: bb (b finished), cc (c finished), d (z finished)</li>
+<li>The three nodes run in parallel:</li>
+<li>bb prints the BB log line</li>
+<li>cc prints the CC log line</li>
+<li>d executes for the 1st time, reading the current state (no BB or CC yet), printing the first D log line</li>
+<li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D']</code></li>
+</ul>
+<p><strong>Superstep 4: run d (d&rsquo;s 2nd execution)</strong></p>
+<ul>
+<li>Ready nodes: d (both bb and cc are done — two incoming edges ready at once)</li>
+<li>Multiple edges to the same node that become ready within one superstep trigger only one execution</li>
+<li>d executes for the 2nd time, reading the state that already includes BB, CC, and the first D, and prints the second D log line</li>
+<li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D', 'D']</code></li>
+</ul>
+<p><strong>Superstep 5: d → END; the run is over</strong></p>
+<p>So we see:</p>
+<ul>
+<li>Node z&rsquo;s path is shorter: it finished first and triggered d on its own;</li>
+<li>Nodes bb and cc finished within the same superstep and triggered d once, together;</li>
+<li>In total d ran 2 times, not 3.</li>
+</ul>
+<p>The execution count depends on how the predecessors&rsquo; completions batch across supersteps: if the three predecessors finish in three different supersteps, d fires 3 times; if all three finish in the same superstep, d fires once. Topology alone cannot tell you the count — that is exactly where the accidental complexity comes from.</p>
+<h2>3. The architectural analysis</h2>
+<p>The problem is not a flaw in the Pregel model itself; it is a cognitive cost created by the mismatch in LangGraph&rsquo;s packaging and semantic choices.</p>
+<h3>1. The Pregel model is internally consistent</h3>
+<p>As a graph-computation model, Pregel&rsquo;s native semantics are &ldquo;messages travel along edges; a node activates on message arrival; execution proceeds in supersteps&rdquo;. OR-triggering and bulk-synchronous scheduling are core features of that model — clear and efficient for graph traversal and message propagation. It never promised &ldquo;join-and-wait&rdquo; semantics for workflow scenarios.</p>
+<h3>2. A semantic mismatch: the default defies workflow convention</h3>
+<p>LangGraph positions itself as an agent and workflow orchestration framework. In mainstream workflow engines such as Airflow and Argo Workflows, a many-to-one node defaults to an AND-join — run the downstream node once, after all predecessors complete. That is the industry&rsquo;s common default.</p>
+<p>But LangGraph&rsquo;s <code>add_edge</code> inherits the graph-computation OR-trigger semantics by default, making the workflow-intuitive AND-join the special form you must write explicitly — a mismatch with developers&rsquo; default expectations.</p>
+<h3>3. A hidden mechanism: superstep scheduling is not surfaced</h3>
+<p>Superstep scheduling is the mechanism that decides the execution count, yet the framework does not expose it as part of the upper-level API. Developers see only the edge topology and cannot infer node execution counts from the code — giving the runtime behavior a hidden, accidental nondeterminism that adds debugging and maintenance cost.</p>
+<p>The official documentation&rsquo;s habit of describing state merging as &ldquo;reducer convergence&rdquo; makes things worse: it is easily misread as &ldquo;the node waits for all predecessors and then converges&rdquo;, amplifying the cognitive bias.</p>
+<h2>4. Engineering best practices</h2>
+<p>The core principle to avoid the problem: declare the join semantics explicitly; don&rsquo;t rely on the default. Pick the form matching your scenario and make the execution outcome deterministic.</p>
+<h3>1. AND-join: run once after all branches finish (recommended)</h3>
+<p>For the overwhelming majority of workflow/agent orchestration scenarios, this is the form that matches expectations. Write the several predecessor nodes as a list in a single edge, and the framework guarantees the downstream node fires once, only after all predecessors complete.</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># replace the three separate edges with a single edge in list form</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">([</span><span class="s2">&quot;bb&quot;</span><span class="p">,</span> <span class="s2">&quot;cc&quot;</span><span class="p">,</span> <span class="s2">&quot;z&quot;</span><span class="p">],</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>Run it after this change: node d executes exactly once, the final result contains exactly one D, and behavior matches intuition.</p>
+<h3>2. OR-trigger: fire on each branch arrival</h3>
+<p>If the business logic truly needs &ldquo;each arriving branch triggers the downstream once&rdquo;, implement it explicitly with conditional edges or messaging primitives, and add a comment stating the intent — so later maintainers don&rsquo;t misread it as an ordinary join.</p>
+<h2>5. Minimal side-by-side: the wrong form vs the right form</h2>
+<p>Below is the minimal diff over just the edge definitions; everything else stays the same.</p>
+<p><strong>Wrong: three separate edges (OR-trigger; the count is unpredictable)</strong></p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># three separate edges: OR-trigger semantics</span>
+<span class="c1"># the execution count depends on how predecessors batch across supersteps — could be 1, 2, or 3</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;bb&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;cc&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">&quot;z&quot;</span><span class="p">,</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p><strong>Right: one edge in list form (AND-join; the count is fixed)</strong></p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># one edge in list form: AND-join semantics</span>
+<span class="c1"># guarantees d runs exactly once after all predecessors finish — deterministic</span>
+<span class="n">builder</span><span class="o">.</span><span class="n">add_edge</span><span class="p">([</span><span class="s2">&quot;bb&quot;</span><span class="p">,</span> <span class="s2">&quot;cc&quot;</span><span class="p">,</span> <span class="s2">&quot;z&quot;</span><span class="p">],</span> <span class="s2">&quot;d&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p><strong>Points of comparison</strong></p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Wrong (separate edges)</th>
+<th>Right (list edge)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Semantics</td>
+<td>OR-trigger: any predecessor finishing fires the node</td>
+<td>AND-join: fires only after all predecessors finish</td>
+</tr>
+<tr>
+<td>Execution count</td>
+<td>1–N times, scheduling-dependent</td>
+<td>Exactly once</td>
+</tr>
+<tr>
+<td>Predictability</td>
+<td>Runtime-dependent; needs debugging</td>
+<td>Statically inferable</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Each branch arrival needs an independent response</td>
+<td>90% of workflow joins</td>
+</tr>
+</tbody>
+</table>
+<h2>6. Summary</h2>
+<p>LangGraph&rsquo;s Pregel-based architecture provides powerful parallel execution for graph-shaped flows, but it also exposes graph-computation semantics to the workflow world, bringing unintended cognitive costs. The unpredictable execution count of parallel join nodes is the textbook symptom of that semantic mismatch.</p>
+<p>In practice, prefer the list-form edge to declare AND-join semantics explicitly, keeping execution deterministic and maintainable. And it is fair to hope the framework later improves its default semantics — or at least documents this difference more prominently — so fewer developers step on the rake.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

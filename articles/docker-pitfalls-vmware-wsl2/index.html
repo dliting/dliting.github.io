@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avoiding Docker Deployment Pitfalls in VMware and WSL2 · DLite's Blog</title>
+<meta name="description" content="Avoiding Docker Deployment Pitfalls in VMware and WSL2">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-07-27 · Systems</p>
+      <h1>Avoiding Docker Deployment Pitfalls in VMware and WSL2</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">CSDN</a>
+      on 2026-07-27. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>With its &ldquo;build once, run anywhere&rdquo; promise, Docker has become the mainstream approach to packaging and delivering applications. In practice, though, when containers run in nested environments — a VMware virtual machine, or WSL2 with a natively installed Docker Engine — you often hit non-obvious adaptation problems. Their symptoms are highly deceptive, readily steering troubleshooting toward network faults, service failures, or missing dependencies, burning enormous amounts of debugging time.</p>
+<p>This post rounds up the common deployment traps in these two typical host environments, analyzing root causes and workable solutions across four dimensions — network addressing, storage compatibility, timezone consistency, and the release process — as a reference for containerized deployment across environments.</p>
+<h2>1. Network addressing gone wrong: host.docker.internal points to the wrong host</h2>
+<p><strong>Typical symptom</strong></p>
+<p>Inside a container, requests to services running on the Windows host via <code>host.docker.internal</code> keep getting connection refused; yet from the Linux host where Docker runs, accessing the Windows service directly by IP works fine.</p>
+<p><strong>Root cause</strong></p>
+<p>On Linux (including a Linux VM inside VMware, or a Docker Engine installed directly in WSL2), when you start a container with <code>--add-host=host.docker.internal:host-gateway</code>, the <code>host-gateway</code> keyword resolves only to the docker0 bridge gateway of the host running the Docker daemon (usually 172.17.0.1) — it cannot punch through to the Windows host above it.</p>
+<p>The network layering in such nested environments looks like this:</p>
+<div class="codehilite"><pre><span></span><code>Windows host → virtualization NAT network (VMware NAT / WSL NAT) → Linux host → Docker bridge → container
+</code></pre></div>
+
+<p>host-gateway can only locate the Linux host that Docker runs on, while what we actually need to reach is the Windows host at the very top; the two live in different network segments and naturally cannot talk.</p>
+<p><strong>Solutions by scenario</strong></p>
+<ol>
+<li><strong>VMware virtual machine scenario</strong></li>
+</ol>
+<p>In the VMware NAT network, the Windows host&rsquo;s gateway address is usually 192.168.x.1 — completely separate from the Docker bridge&rsquo;s 172.17.0.1.</p>
+<ul>
+<li>In the environment configuration file, replace host.docker.internal directly with the Windows host&rsquo;s actual IP on the VMware NAT network;</li>
+<li>No need to change the host-gateway configuration in the startup script — keep it for addressing services on the Linux-host side.</li>
+</ul>
+<ol start="2">
+<li><strong>WSL2 native Docker scenario</strong></li>
+</ol>
+<p>In the WSL NAT network, the Windows host&rsquo;s address corresponds to the current WSL default-route gateway (usually 172.x.x.1).</p>
+<ul>
+<li>Add environment-detection logic to the container startup script: check <code>/proc/version</code> to determine whether it is a WSL environment;</li>
+<li>If WSL is detected, automatically fetch the default route&rsquo;s gateway IP and substitute it for the host-gateway keyword, so host.docker.internal points at the Windows host correctly.</li>
+</ul>
+<p><strong>A note</strong>: Docker Desktop for Windows/Mac natively supports host-gateway pointing straight at the host machine; this problem arises only when Docker Engine is installed manually inside a Linux VM or WSL2.</p>
+<h2>2. Storage compatibility quirks: database failures across filesystems</h2>
+<p><strong>Typical symptom</strong></p>
+<p>The container crashes and exits immediately after starting; the logs show SQLite disk I/O errors complaining that WAL mode cannot be set, and the container enters an infinite restart loop.</p>
+<p><strong>Root cause</strong></p>
+<p>This problem concentrates in WSL2 environments. WSL2 accesses Windows&rsquo; native NTFS filesystem through the 9p protocol (the <code>/mnt/c</code>, <code>/mnt/d</code> mount paths), while SQLite&rsquo;s WAL (write-ahead logging) mode depends on mmap memory mapping and shared-memory mechanisms — operations the 9p protocol does not support.</p>
+<p>If the container&rsquo;s data directory is bind-mounted to a Windows filesystem path, the database files end up on a 9p mount point, and enabling WAL mode will inevitably trigger I/O errors.</p>
+<p><strong>Solutions</strong></p>
+<ul>
+<li><strong>Quick fix</strong>: mount the data directory separately on WSL&rsquo;s native ext4 filesystem (a dedicated data directory under the user&rsquo;s home directory, say). Only the data directory needs the native filesystem; the project code can stay on the Windows partition.</li>
+<li><strong>Long-term</strong>: migrate the whole project onto the WSL native filesystem, eliminating 9p compatibility issues entirely. The cost: Windows-side IDEs and tools must reach project files through the WSL network path.</li>
+</ul>
+<h2>3. Timezone skew: business-logic failures from an 8-hour gap</h2>
+<p><strong>Typical symptom</strong></p>
+<p>The container runs normally, but business data loading keeps failing; calls to the external data service always return empty results, and the service&rsquo;s health endpoint goes unresponsive for long stretches.</p>
+<p><strong>Root cause</strong></p>
+<p>Docker containers default to the UTC timezone. If business code generates query parameters in local time while the external service it depends on stores and processes data in Beijing time (UTC+8), an 8-hour window skew appears — the container&rsquo;s query range completely misses the time interval where valid data lives, so empty results come back naturally.</p>
+<p>Problems of this kind are extremely well camouflaged, easily misdiagnosed as &ldquo;the service has no data&rdquo;, &ldquo;interface failure&rdquo;, or &ldquo;permission problems&rdquo;, and carry a very high troubleshooting cost.</p>
+<p><strong>Solution</strong></p>
+<p>Configure the timezone fully at image-build time. Three conditions must all be met — leave out any one and it fails:</p>
+<ol>
+<li>Install the tzdata package, providing the full timezone data files;</li>
+<li>Set the timezone environment variable via <code>ENV TZ=Asia/Shanghai</code>, for the system libc to read;</li>
+<li>Create a symlink pointing <code>/etc/localtime</code> at the corresponding timezone file, as the fallback for applications that ignore the environment variable.</li>
+</ol>
+<h2>4. Release-process hazards: configuration overrides and missing assets</h2>
+<h3>Trap 1: environment configuration overwritten by the release package</h3>
+<p><strong>Symptom</strong>: after deploying an update, a previously healthy service starts failing to connect; inspection shows the environment configuration was reset to defaults.</p>
+<p><strong>Root cause</strong>: environment-specific configuration files (an env file holding addresses and credentials, say) were added to the version-control ignore list, but the file still exists locally on the dev machine. If the packaging step doesn&rsquo;t exclude it, the local default config gets baked into the release package and overwrites the customized configuration on the target environment at deployment.</p>
+<p><strong>Solutions</strong>:</p>
+<ul>
+<li>When building the release package, explicitly exclude environment-specific content such as per-environment config files and runtime state files;</li>
+<li>Use a standardized build script and add a guard to the deployment logic: configuration files already present on the target environment must not be overwritten by the new package.</li>
+</ul>
+<h3>Trap 2: missing static assets disabling feature routes</h3>
+<p><strong>Symptom</strong>: the health check passes, but hitting a specific feature path returns 404 — that feature is unavailable.</p>
+<p><strong>Root cause</strong>: some business routes check, at service startup, whether their static-asset directory exists, and register the route only if the assets are complete. If the release package omits that directory, the route never gets loaded, and requests naturally 404.</p>
+<p><strong>Solutions</strong>:</p>
+<ul>
+<li>Make sure the release package contains the complete runtime static assets, and verify the key asset directories after deployment;</li>
+<li>After asset updates, restart the container so the service re-detects and re-registers the corresponding routes.</li>
+</ul>
+<h2>5. Post-deployment verification and operations advice</h2>
+<p>A container that starts successfully is not the same as a service that works. After deployment, run a standardized verification pass to catch hidden problems early:</p>
+<ul>
+<li><strong>Network connectivity check</strong>: from inside the container, test access to the external dependency services and confirm HTTP status codes are normal, ruling out addressing and connectivity issues;</li>
+<li><strong>Core endpoint check</strong>: hit the health-check endpoint and the core business endpoints, confirming responses match expectations;</li>
+<li><strong>Basic configuration check</strong>: verify in-container basics such as timezone and the data directory&rsquo;s mount type;</li>
+<li><strong>Log inspection</strong>: after startup, scan the container logs for errors or abnormal loop behavior.</li>
+</ul>
+<p>For remote deployments, an automation tool that supports both SSH command execution and file transfer improves deployment efficiency and operational consistency.</p>
+<h2>Closing remarks</h2>
+<p>Docker&rsquo;s containerized packaging masks a great deal of application-level run-time variation, but the underlying host environment&rsquo;s network architecture, filesystems, and system configuration still materially affect how containers run. In nested virtualization scenarios such as VMware VMs and WSL2, stacked network layers, filesystem protocol translation, and differing system defaults all create invisible traps.</p>
+<p>Assess the host environment&rsquo;s characteristics thoroughly before deploying, and adapt network, storage, and timezone accordingly; isolate environment configuration and verify asset completeness in the release process; and run the standardized verification steps after deployment. Only then can Docker&rsquo;s delivery advantages truly pay off, with fewer unexpected failures.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

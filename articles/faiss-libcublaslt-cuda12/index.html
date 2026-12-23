@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+ · DLite's Blog</title>
+<meta name="description" content="Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-08-03 · Artificial Intelligence</p>
+      <h1>Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">CSDN</a>
+      on 2026-08-03. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>For large-scale vector retrieval, FAISS is widely deployed for its efficient GPU acceleration. But as the CUDA toolchain iterates, the symbol-linkage relationships between some dependency libraries change, often triggering runtime load failures. This post walks through troubleshooting a FAISS GPU startup failure on CUDA 12.5+, and a general fix that adds zero extra dependencies.</p>
+<h2>The symptom</h2>
+<p>On CUDA 12.5 and later, after installing <code>faiss-gpu-cu12</code> via pip, a plain <code>import faiss</code> throws a dynamic-linking error like this:</p>
+<div class="codehilite"><pre><span></span><code>OSError: /path/to/nvidia/cublas/lib/libcublas.so.12: undefined symbol: cublasLtGetEnvironmentMode, version libcublasLt.so.12
+</code></pre></div>
+
+<p>The complaint is that libcublas.so.12 cannot find the symbol <code>cublasLtGetEnvironmentMode</code>. That symbol is actually defined in libcublasLt.so.12, and starting with CUDA 12.5, libcublas.so.12 gained a hard dependency on it. The crux: when the dynamic linker loads libcublas.so.12, its dependency libcublasLt.so.12 has not yet been loaded into the global symbol table — so the symbol resolution fails.</p>
+<h2>Root cause, in depth</h2>
+<p>Starting from the Python import path, the library load chain looks like this:</p>
+<div class="codehilite"><pre><span></span><code>import faiss
+  → faiss.loader._load_shared_library()
+    → ctypes.CDLL(&quot;libfaiss.so&quot;, mode=RTLD_GLOBAL)
+      → libfaiss.so implicitly links libcublas.so.12
+        → libcublas.so.12 needs cublasLtGetEnvironmentMode (from libcublasLt.so.12)
+          → libcublasLt.so.12 not loaded beforehand → undefined symbol
+</code></pre></div>
+
+<p>The essence of the problem is a mismatch between Python ctypes&rsquo; loading mechanism and the system dynamic linker:</p>
+<ul>
+<li>Python&rsquo;s <code>ctypes.CDLL</code> calls dlopen directly to load the named shared library; it does not run the system ld&rsquo;s full dependency-resolution flow.</li>
+<li>libcublas.so.12&rsquo;s ELF does declare its dependency on libcublasLt.so.12 through a NEEDED entry, but that automatic resolution only works when the dependency lives in the system default search paths (such as /usr/lib, or paths in LD_LIBRARY_PATH).</li>
+<li>The pip-installed nvidia-cublas-cu12 package puts its library files under the Python site-packages directory, which is not in the dynamic linker&rsquo;s default search path by default — so when libcublas.so.12 loads, it cannot automatically find and load libcublasLt.so.12, and the symbol goes missing.</li>
+</ul>
+<h2>The fix: explicitly preload the dependency</h2>
+<p>Since the root cause is dependency load order and symbol visibility, the most direct fix is: before importing FAISS, proactively preload libcublasLt.so.12 into the process in global-symbol mode. Then when libcublas.so.12 loads later, it finds the symbol in the global symbol table right away.</p>
+<h3>Implementation</h3>
+<p>We can package this as a general preload function that automatically locates the pip-installed cuBLAS library path and performs the preload:</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">ctypes</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">preload_cublaslt</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Preload libcublasLt.so.12 into the global symbol table,</span>
+<span class="sd">    fixing the symbol-resolution failure when faiss-gpu loads on CUDA 12.5+.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># locate the library path inside the nvidia-cublas-cu12 package</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">nvidia.cublas.lib</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cublas_pkg</span>
+        <span class="n">lib_dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">cublas_pkg</span><span class="o">.</span><span class="vm">__file__</span><span class="p">)</span>
+        <span class="n">cublaslt_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lib_dir</span><span class="p">,</span> <span class="s2">&quot;libcublasLt.so.12&quot;</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">cublaslt_path</span><span class="p">):</span>
+            <span class="c1"># load with RTLD_GLOBAL so the symbols are visible to all later libraries</span>
+            <span class="n">ctypes</span><span class="o">.</span><span class="n">CDLL</span><span class="p">(</span><span class="n">cublaslt_path</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="n">ctypes</span><span class="o">.</span><span class="n">RTLD_GLOBAL</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">&quot;libcublasLt.so.12 not found at: </span><span class="si">%s</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">cublaslt_path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ImportError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">&quot;libcublasLt preload skipped: </span><span class="si">%s</span><span class="s2">&quot;</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+
+<span class="c1"># the key: run the preload before importing faiss</span>
+<span class="n">preload_cublaslt</span><span class="p">()</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">faiss</span>
+</code></pre></div>
+
+<h3>Why it works</h3>
+<ul>
+<li><strong>Preload order</strong>: load the depended-on libcublasLt.so.12 before the dependent libcublas.so.12 — matching the ordering that dynamic-link symbol resolution requires.</li>
+<li><strong>The RTLD_GLOBAL flag</strong>: a shared library loaded in this mode has its symbols merged into the process&rsquo;s global symbol table, where every subsequently loaded library can reference them — a clean fix for cross-library symbol visibility.</li>
+<li><strong>Fault tolerance</strong>: the function catches exceptions and only logs a warning on unsupported environments or when the library is absent, so the main flow is never disturbed.</li>
+</ul>
+<h2>Verifying the fix</h2>
+<p>A quick command-line check shows the before and after:</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># before the fix: a direct import errors out</span>
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import faiss&quot;</span>
+<span class="c1"># OSError: undefined symbol: cublasLtGetEnvironmentMode</span>
+
+<span class="c1"># after the fix: preload first, then import — runs cleanly</span>
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;from xxx import preload_cublaslt; preload_cublaslt(); import faiss; print(&#39;FAISS load OK&#39;)&quot;</span>
+<span class="c1"># FAISS load OK</span>
+</code></pre></div>
+
+<h2>Caveats and boundaries</h2>
+<p><strong>The reach of global symbols</strong>: RTLD_GLOBAL exposes the library&rsquo;s symbols process-wide, which in theory could collide with symbols from other libraries loaded later. But libcublasLt is NVIDIA&rsquo;s official standard library with well-namespaced, unique symbols; in typical AI/vector-retrieval projects no conflict arises.</p>
+<p><strong>Version upgrades</strong>: on a future major bump such as CUDA 13, the libcublasLt.so major version (libcublasLt.so.13) and the directory layout of the nvidia.cublas.lib package may change; re-verify the preload logic after upgrading CUDA dependencies.</p>
+<h2>Advantages of this approach</h2>
+<p>No downgrading of FAISS or CUDA, no extra system-level CUDA packages, no environment-variable changes — just a preload step at the application-code level. Zero extra dependencies, zero deployment cost.</p>
+<h2>Summary</h2>
+<p>The problem in essence is a dynamic-link ordering issue: Python&rsquo;s ctypes loading mechanism meets pip-distributed CUDA libraries living outside the default search paths. By explicitly preloading the dependency library and enabling global symbol visibility, we can make FAISS GPU work on CUDA 12.5+ at very low cost.</p>
+<p>Shared-library symbol-resolution issues of this kind are not rare in GPU-accelerated components; the core debugging thread always runs through &ldquo;dependency chain → load order → symbol visibility → library search paths&rdquo;. I hope the investigation and fix documented here help developers hitting similar CUDA library-loading problems.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
