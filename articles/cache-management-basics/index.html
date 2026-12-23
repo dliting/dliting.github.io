@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basic Problems in Cache Management · DLite's Blog</title>
+<meta name="description" content="Basic Problems in Cache Management">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2009-07-22 · Concurrency</p>
+      <h1>Basic Problems in Cache Management</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/4371758" target="_blank" rel="noopener">CSDN</a>
+      on 2009-07-22. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/4371758" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>A cache is, in essence, the same piece of data stored in more than one place. Examples abound:</p>
+<ul>
+<li>the CPU cache between the processor and memory;</li>
+<li>data mapped simultaneously into the address spaces of two processes — shared memory being the typical case;</li>
+<li>the same business data living both in a database and in memory, as in O-R mapping;</li>
+<li>data held on two servers at once — cluster-wide configuration information being the classic example.</li>
+</ul>
+<h2>1. Simple Problems That Can Arise When a Cache Is Accessed</h2>
+<h3>1. Consistency of data shared between processes/threads within the same storage space</h3>
+<p>For example, suppose a data structure representing a name is shared by two threads, A and B:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">struct</span><span class="w"> </span><span class="nc">name</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">first</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">last</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>Suppose thread A wants to modify the name. The steps are:</p>
+<ol>
+<li>modify name.first;</li>
+<li>modify name.last.</li>
+</ol>
+<p>If thread B reads name between step 1 and step 2, it will end up with a &ldquo;first name&rdquo; and a &ldquo;last name&rdquo; that do not match each other.</p>
+<h3>2. Consistency of data across different storage spaces</h3>
+<p>Take the same data as above, but this time assume one copy lives in memory and another in the database. If thread A wants to modify the name, the steps are:</p>
+<ol>
+<li>modify the name data in memory;</li>
+<li>save the data to the database (i.e., modify the name data in the database).</li>
+</ol>
+<p>Again, if between step 1 and step 2 thread B first reads name from the database and then compares it with name in memory, it will discover the inconsistency.</p>
+<p>Although both of the problems above appear to be consistency issues caused by different storage spaces (different regions of memory; memory versus database), they are actually different in nature: problem 1 is a consistency problem between two pieces of related data, whereas problem 2 is a consistency problem of the same piece of data across different storage spaces.</p>
+<h2>2. Lines of Attack</h2>
+<h3>1. The Copy-on-Write approach</h3>
+<p>For data shared by multiple threads, if one thread wants to modify the data, the steps are:</p>
+<ol>
+<li>make a copy of the data D to be modified, as thread-private data D′;</li>
+<li>apply the desired modifications to D′;</li>
+<li>check whether D has not been modified by any other thread between step 1 and now. If it has not, replace D with D′; otherwise start over from step 1.</li>
+</ol>
+<p>Step 3 is really a CAS (Compare-and-Set) process and must be an atomic operation. The procedure above is usually written as a loop:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="nb">true</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">D</span><span class="err">&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">copy</span><span class="p">(</span><span class="n">D</span><span class="p">);</span>
+<span class="w">    </span><span class="n">modify</span><span class="p">(</span><span class="n">D</span><span class="err">&#39;</span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">CAS</span><span class="p">(</span><span class="o">!</span><span class="n">modified</span><span class="p">(</span><span class="n">D</span><span class="p">),</span><span class="w"> </span><span class="n">D</span><span class="err">&#39;</span><span class="p">))</span>
+<span class="w">        </span><span class="k">break</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>2. The locking approach</h3>
+<p>For data shared by multiple threads, if one thread wants to modify the data, the steps are:</p>
+<ol>
+<li>acquire an exclusive (X) lock on the data D, preventing other threads from accessing it;</li>
+<li>modify the data D;</li>
+<li>release the lock on the data D.</li>
+</ol>
+<p>Approach 1 is what is known as a lock-free structure; compared with approach 2 it offers somewhat higher concurrency performance, but at the price of correspondingly higher complexity. Moreover, approach 1 can usually also be simulated with a locking mechanism, just with the lock held for a very short time; this is usually called a spin lock.</p>
+<p>The two approaches share a common root: both guarantee that the shared data cannot be accessed by other threads until its modification is complete.</p>
+<h2>3. Slightly More Complex Cache-Management Problems</h2>
+<h3>1. Consistency of hierarchically structured data</h3>
+<p>In the data structures below, struct name is a member of struct person:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">struct</span><span class="w"> </span><span class="nc">name</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">first</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">last</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">struct</span><span class="w"> </span><span class="nc">person</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">id</span><span class="p">;</span>
+<span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">name</span><span class="w"> </span><span class="n">full_name</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>If we update person&rsquo;s data under a lock, we have to consider whether person.full_name should be locked as well.</p>
+<h3>2. When to write cached data back</h3>
+<p>For some piece of information that must be stored in two storage media, we must consider when to synchronize the data between the two stores: synchronizing between memory and the database; between memory and disk; between the CPU and memory.</p>
+<h3>3. Transparency of the buffering</h3>
+<p>Here two questions must be considered first.</p>
+<p><strong>1) Does introducing the buffering mechanism, compared with having no buffer, require exposing more interfaces to the outside?</strong></p>
+<p>Consider the effect that a lock mechanism introduced for consistency has on the programming interface. The most straightforward scheme requires the programmer to perform explicit &ldquo;lock/unlock&rdquo; operations:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">lock</span><span class="p">(</span><span class="n">d</span><span class="p">);</span>
+<span class="o">*</span><span class="n">d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">new_value</span><span class="p">;</span>
+<span class="n">unlock</span><span class="p">(</span><span class="n">d</span><span class="p">);</span>
+</code></pre></div>
+
+<p>The alternative is not to expose the locking to the outside at all, and let the framework do it internally:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">change</span><span class="p">(</span><span class="n">data</span><span class="o">*</span><span class="w"> </span><span class="n">d</span><span class="p">,</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="n">new_value</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">lock</span><span class="p">(</span><span class="n">d</span><span class="p">);</span>
+<span class="w">    </span><span class="o">*</span><span class="n">d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">new_value</span><span class="p">;</span>
+<span class="w">    </span><span class="n">unlock</span><span class="p">(</span><span class="n">d</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>Although the latter scheme looks more advanced, for fairly complex data structures it requires the data being modified to implement a deep-copy interface.</p>
+<p><strong>2) Must the data be synchronized on every modification?</strong></p>
+<p>For a fairly complex data structure, we often modify only part of it at a time. For example:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">name</span><span class="p">.</span><span class="n">first</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Tom&quot;</span><span class="p">;</span>
+<span class="cm">/* do some other work */</span>
+<span class="cm">/* … */</span>
+<span class="n">name</span><span class="p">.</span><span class="n">last</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Smith&quot;</span><span class="p">;</span>
+</code></pre></div>
+
+<p>Sometimes, if every partial modification triggers a synchronization, writing the data in scattered pieces is not only more cumbersome, but also less efficient than writing in batches. Letting the buffer-management mechanism decide when to write the data may be both convenient and efficient. But this raises new problems too: on the one hand it is more complicated to implement; on the other hand, if the system crashes, data still sitting in the buffer unwritten may be lost.</p>
+<p>And that leads to further mechanisms: write-back, write-through, write-ahead logging, checkpoints, and other such new concepts and techniques.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

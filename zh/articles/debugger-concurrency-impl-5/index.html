@@ -5,24 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>调试器实现（五）：并发调试中的暂停与单步 · DLite 的技术博客</title>
 <meta name="description" content="调试器实现（五）：并发调试中的暂停与单步">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
-    <a class="brand" href="/"><a href="/">DLite 的技术博客</a></a>
-    <nav>
-      <a href="/">首页</a><a href="/articles/">归档</a>
-      <a href="/en/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a>
-    </nav>
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">归档</a> · 2026-12-23 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-23 · 编译技术</p>
       <h1>调试器实现（五）：并发调试中的暂停与单步</h1>
     </header>
     <p>一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？</p>

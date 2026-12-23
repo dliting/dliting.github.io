@@ -4,6 +4,10 @@ title: 调试器实现（五）：并发调试中的暂停与单步
 date: 2026-12-23
 series: 编译技术
 lang: zh
+source:
+  site: CSDN
+  url: https://blog.csdn.net/DLite/article/details/172909473
+  date: 2026-12-23
 ---
 
 一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？

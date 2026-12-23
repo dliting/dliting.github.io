@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fault Tolerance in Distributed Systems (Part 1): An Introduction · DLite's Blog</title>
+<meta name="description" content="Fault Tolerance in Distributed Systems (Part 1): An Introduction">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2007-11-25 · Distributed Systems</p>
+      <h1>Fault Tolerance in Distributed Systems (Part 1): An Introduction</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/3026719" target="_blank" rel="noopener">CSDN</a>
+      on 2007-11-25. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/3026719" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>This series of posts is drawn from my notes on studying fault tolerance in distributed systems. Comments and discussion on these topics are welcome.</p>
+<p>You can reach me at DLite@163.com.</p>
+<hr />
+<p>One important goal in distributed system design is to build the system in such a way that it can automatically recover from partial failures without seriously affecting overall performance. In particular, when a failure occurs, a distributed system should continue to operate in an acceptable manner while it recovers. In other words, it should tolerate faults and be able, up to a point, to keep operating when errors occur.</p>
+<h2>1. Some Requirements for System Fault Tolerance</h2>
+<h3>(1) Availability</h3>
+<p>Availability says something about whether the system can work correctly at a given moment.</p>
+<h3>(2) Reliability</h3>
+<p>Reliability means the system can run continuously without failure. In contrast to availability, reliability is defined in terms of a time interval rather than any given instant. If a system crashes for 1 ms every hour, its availability is still better than 99.9999%, yet the system is highly unreliable. Conversely, a system that never crashes but is taken down for two weeks every August is highly reliable, yet only 98% available. The two properties are clearly not the same.</p>
+<h3>(3) Safety</h3>
+<p>Safety means the system operates correctly even in the face of an accidental failure, without causing any disasters.</p>
+<h3>(4) Maintainability</h3>
+<p>Maintainability measures how easily a failed system can be brought back into service.</p>
+<h2>2. A Classification of Failures</h2>
+<p>Failures are generally divided into transient, intermittent, and permanent ones.</p>
+<p>The typical failures in a distributed system are shown in the table below:</p>
+<table>
+<thead>
+<tr>
+<th>Failure type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Crash failure</td>
+<td>The server halts, but it was working correctly up to the moment it stopped</td>
+</tr>
+<tr>
+<td>Omission failure</td>
+<td>Receive failure: the server cannot respond to an incoming request</td>
+</tr>
+<tr>
+<td></td>
+<td>Send failure: the server cannot receive incoming messages</td>
+</tr>
+<tr>
+<td>Timing failure</td>
+<td>The server cannot send messages; the server&rsquo;s response arrives outside the specified interval</td>
+</tr>
+<tr>
+<td>Response failure</td>
+<td>Value failure: the server&rsquo;s response is incorrect — the value in the response is wrong</td>
+</tr>
+<tr>
+<td></td>
+<td>State-transition failure: the server deviates from the correct flow of control</td>
+</tr>
+<tr>
+<td>Arbitrary failure</td>
+<td>The server may produce arbitrary responses at arbitrary times</td>
+</tr>
+</tbody>
+</table>
+<p>Of these, arbitrary failures are the most severe; they are also known as Byzantine failures. When a Byzantine failure occurs, the server may produce output it has never produced before, yet the error cannot be detected. Worse still, a failed server may even collude with other servers to produce deliberately wrong results. The notorious Windows &ldquo;blue screen&rdquo; was designed to avoid exactly this kind of situation as far as possible. This is also why safety is considered an important requirement whenever people talk about dependable systems.</p>
+<p>The term &ldquo;Byzantine&rdquo; refers to the Byzantine Empire, which existed from 320 to 1453 in the Balkans and in what is now Turkey, and where endless plotting and lying went on among the ruling class. The Byzantine-failure problem was first analyzed by Pease et al. (1980) and Lamport et al. (1982).</p>
+<p>Arbitrary failures are closely related to crash failures. A typical example of a crash failure is an operating-system crash, for which there is only one remedy: reboot. Contrary to what one might expect, PCs suffer crash failures so often that designers eventually moved the reset button from the back of the case to the front.</p>
+<h2>3. Masking Failures with Redundancy</h2>
+<p>If the system is fault tolerant, the best it can do is to hide the occurrence of the failure from other processes. The key technique is to mask failures with redundancy. Three possibilities exist: information redundancy, time redundancy, and physical redundancy.</p>
+<p>With information redundancy, extra bits are added so that garbled bits can be restored. For example, Hamming codes can be added to transmitted data so that noise picked up on the transmission line can be recovered from.</p>
+<p>With time redundancy, an action is performed, and then, if need be, performed again. Transactions are an example of this approach: if a transaction aborts, it can harmlessly be executed again. Time redundancy is especially useful when errors are transient or intermittent. The retransmission mechanism of TCP/IP is another example.</p>
+<p>With physical redundancy, extra equipment or processes are added, making it possible for the system as a whole to tolerate the failure or malfunction of some of its components. Physical redundancy can be applied in hardware or in software. One well-known design is TMR (Triple Modular Redundancy). In a TMR system, every component in a critical module is replicated three times, and majority voting ensures that the system keeps operating correctly even when a single component inside one of the modules fails.</p>
+<p><strong>References</strong></p>
+<p>Andrew S. Tanenbaum, Maarten van Steen, <em>Distributed Systems: Principles and Paradigms</em> (Chinese edition, translated by Yang Jianfeng et al.), 2004, Tsinghua University Press.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

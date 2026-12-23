@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Never Call Virtual Functions in a Constructor · DLite's Blog</title>
+<meta name="description" content="Never Call Virtual Functions in a Constructor">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2009-11-03 · Java</p>
+      <h1>Never Call Virtual Functions in a Constructor</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/4762187" target="_blank" rel="noopener">CSDN</a>
+      on 2009-11-03. English translation published on this site 2026-12-23.
+      <a href="https://blog.csdn.net/DLite/article/details/4762187" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>For a class hierarchy with inheritance, Java specifies the order in which member initialization (of non-static members) and constructors are executed:</p>
+<ol>
+<li>initialize the parent&rsquo;s non-static members;</li>
+<li>run the parent&rsquo;s constructor;</li>
+<li>initialize the child&rsquo;s non-static members;</li>
+<li>run the child&rsquo;s constructor.</li>
+</ol>
+<p>So we seem able to sum up a simple rule: for one and the same object, its non-static members are initialized before the constructor runs.</p>
+<p>Yet the output of the code below does not match that expectation.</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">public</span><span class="w"> </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">class</span> <span class="nc">Base</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="nf">Base</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">doSomething</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">protected</span><span class="w"> </span><span class="kd">abstract</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">doSomething</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">Derived</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Base</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">varChild</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;CHILD&quot;</span><span class="p">;</span>
+
+<span class="w">    </span><span class="n">Derived</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">super</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="nd">@Override</span>
+<span class="w">    </span><span class="kd">protected</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">doSomething</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">System</span><span class="p">.</span><span class="na">out</span><span class="p">.</span><span class="na">println</span><span class="p">(</span><span class="s">&quot;variable in derived: &quot;</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">varChild</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="kd">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">args</span><span class="o">[]</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">new</span><span class="w"> </span><span class="n">Derived</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The output is:</p>
+<div class="codehilite"><pre><span></span><code>variable in derived: null
+</code></pre></div>
+
+<p>not:</p>
+<div class="codehilite"><pre><span></span><code>variable in derived: CHILD
+</code></pre></div>
+
+<p>Here is why.</p>
+<p>When the language was designed, &ldquo;calling a virtual function from a constructor&rdquo; was a dilemma:</p>
+<ul>
+<li>If the parent&rsquo;s version is called, that somewhat violates the definition of a virtual function.</li>
+<li>If the child&rsquo;s version is called, problems can arise: constructing a child object begins with the parent&rsquo;s constructor, and at that moment the child class has not been fully constructed — its members are not yet initialized — so calling into the child is clearly unsafe.</li>
+</ul>
+<p>C++ chose the first option; Java chose the second.</p>
+<p>Hence Scott Meyers&rsquo; advice in Effective C++, Item 9: Never call virtual functions during construction or destruction.</p>
+<p>For more discussion, see this article (in Chinese):</p>
+<p>http://www.crazyjava.org/Article/java/102.html</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
