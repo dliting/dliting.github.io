@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Pi Harness on a Non-System Drive in Windows · DLite's Blog</title>
+<meta name="description" content="Installing Pi Harness on a Non-System Drive in Windows">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-24 · Artificial Intelligence</p>
+      <h1>Installing Pi Harness on a Non-System Drive in Windows</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/168976659" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-24. <a href="https://blog.csdn.net/DLite/article/details/168976659" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Pi is an AI coding agent harness from pi.dev that by default puts its CLI, cache, harness packages, and session data all under the user directory on the C: drive. This post moves the entire program and its data to the D: drive (or any other data drive) so the system disk stays free; Node.js + npm is assumed to be preinstalled on the machine.</p>
+<h2>1. How it works</h2>
+<p>Pi has two separate pieces, each with its own location control:</p>
+<ul>
+<li><strong>The Pi CLI itself</strong>: an npm global package whose install location is controlled by npm&rsquo;s <code>prefix</code> setting (<code>pi.cmd</code>, dependency packages).</li>
+<li><strong>The agent runtime data directory</strong>: holds harness packages, session records, configuration files, API keys, cache, and the auto-downloaded fd/ripgrep; controlled by the environment variable <code>PI_CODING_AGENT_DIR</code>. Left unset, it defaults to <code>C:\Users\&lt;username&gt;\.pi\agent</code>.</li>
+</ul>
+<p><strong>Key point</strong>: the two directories are independent. Changing only the npm prefix moves the program, while the data cache still writes to C: — you must set <code>PI_CODING_AGENT_DIR</code> as well.</p>
+<h2>2. Prerequisites</h2>
+<ul>
+<li>Windows 10 / Windows 11</li>
+<li>Node.js + npm installed, verifiable with <code>npm -v</code></li>
+<li>Optional: winget (Windows&rsquo; built-in package manager, used to install fd and ripgrep automatically and fix the download timeouts at Pi startup)</li>
+<li>Permissions: a standard user account is enough; no administrator rights needed</li>
+</ul>
+<h2>3. The recommended route: a one-shot PowerShell script</h2>
+<p>Script features:</p>
+<ul>
+<li>Prompts for custom paths interactively, with plain Enter accepting the default</li>
+<li>Sets the npm global prefix automatically</li>
+<li>Persists <code>PI_CODING_AGENT_DIR</code> as a user environment variable</li>
+<li>Adds the CLI directory to the user PATH automatically</li>
+<li>Detects winget and, when present, silently installs fd and ripgrep (avoiding startup timeouts)</li>
+<li>Pure-English script, no Chinese mojibake problems</li>
+</ul>
+<p>Create a new file in Notepad, paste the code below, and save it as <code>install-pi.ps1</code> with UTF-8 encoding:</p>
+<div class="codehilite"><pre><span></span><code><span class="cm">&lt;#</span>
+<span class="sd">.SYNOPSIS</span>
+<span class="cm">Install Pi (pi.dev harness) to non-system disk, support custom path input</span>
+<span class="cm">#&gt;</span>
+
+<span class="nb">Write-Host</span> <span class="s2">&quot;===== Pi (pi.dev) Custom Install Script =====&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;Info:&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;  - CLI: npm global directory&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;  - Agent data: harness packages, sessions, cache, config&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;  - Will set user env, add PATH, install fd and ripgrep</span><span class="se">`n</span><span class="s2">&quot;</span>
+
+<span class="c"># Input path with default</span>
+<span class="nv">$defaultNpmPrefix</span> <span class="p">=</span> <span class="s2">&quot;d:\tools\pi&quot;</span>
+<span class="nv">$inputNpmPrefix</span> <span class="p">=</span> <span class="nb">Read-Host</span> <span class="n">-Prompt</span> <span class="s2">&quot;Enter pi CLI install path [default: $defaultNpmPrefix]&quot;</span>
+<span class="k">if</span> <span class="p">(</span><span class="no">[string]</span><span class="p">::</span><span class="n">IsNullOrWhiteSpace</span><span class="p">(</span><span class="nv">$inputNpmPrefix</span><span class="p">))</span> <span class="p">{</span>
+    <span class="nv">$NpmGlobalPrefix</span> <span class="p">=</span> <span class="nv">$defaultNpmPrefix</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nv">$NpmGlobalPrefix</span> <span class="p">=</span> <span class="nv">$inputNpmPrefix</span><span class="p">.</span><span class="n">Trim</span><span class="p">()</span>
+<span class="p">}</span>
+
+<span class="nv">$defaultAgentDir</span> <span class="p">=</span> <span class="s2">&quot;d:\tools\pi\agent&quot;</span>
+<span class="nv">$inputAgentDir</span> <span class="p">=</span> <span class="nb">Read-Host</span> <span class="n">-Prompt</span> <span class="s2">&quot;Enter pi Agent data path [default: $defaultAgentDir]&quot;</span>
+<span class="k">if</span> <span class="p">(</span><span class="no">[string]</span><span class="p">::</span><span class="n">IsNullOrWhiteSpace</span><span class="p">(</span><span class="nv">$inputAgentDir</span><span class="p">))</span> <span class="p">{</span>
+    <span class="nv">$PiAgentDir</span> <span class="p">=</span> <span class="nv">$defaultAgentDir</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nv">$PiAgentDir</span> <span class="p">=</span> <span class="nv">$inputAgentDir</span><span class="p">.</span><span class="n">Trim</span><span class="p">()</span>
+<span class="p">}</span>
+
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">Confirm settings:&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;  CLI Path:        $NpmGlobalPrefix&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;  Agent Data Path: $PiAgentDir&quot;</span>
+<span class="nv">$confirm</span> <span class="p">=</span> <span class="nb">Read-Host</span> <span class="n">-Prompt</span> <span class="s2">&quot;Continue? (Y/n)&quot;</span>
+<span class="k">if</span> <span class="p">(</span><span class="nv">$confirm</span> <span class="n">-notin</span> <span class="p">@(</span><span class="s2">&quot;Y&quot;</span><span class="p">,</span><span class="s2">&quot;y&quot;</span><span class="p">,</span><span class="s2">&quot;&quot;</span><span class="p">,</span><span class="s2">&quot;yes&quot;</span><span class="p">))</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;Cancelled.&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+    <span class="n">exit</span> <span class="n">0</span>
+<span class="p">}</span>
+
+<span class="c"># Create folders</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">[1] Create directories&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Path</span> <span class="nv">$NpmGlobalPrefix</span> <span class="n">-Force</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<span class="nb">New-Item</span> <span class="n">-ItemType</span> <span class="n">Directory</span> <span class="n">-Path</span> <span class="nv">$PiAgentDir</span> <span class="n">-Force</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;[+] Directories ready&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Green</span>
+
+<span class="c"># Set npm global prefix</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">[2] Set npm global prefix&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">npm</span> <span class="n">config</span> <span class="nb">set </span><span class="n">prefix</span> <span class="s2">&quot;$NpmGlobalPrefix&quot;</span>
+
+<span class="c"># Persist PI_CODING_AGENT_DIR user env variable</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">[3] Set PI_CODING_AGENT_DIR environment variable&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="no">[Environment]</span><span class="p">::</span><span class="n">SetEnvironmentVariable</span><span class="p">(</span><span class="s2">&quot;PI_CODING_AGENT_DIR&quot;</span><span class="p">,</span> <span class="s2">&quot;$PiAgentDir&quot;</span><span class="p">,</span> <span class="s2">&quot;User&quot;</span><span class="p">)</span>
+
+<span class="c"># Add to PATH</span>
+<span class="nv">$userPath</span> <span class="p">=</span> <span class="no">[Environment]</span><span class="p">::</span><span class="n">GetEnvironmentVariable</span><span class="p">(</span><span class="s2">&quot;PATH&quot;</span><span class="p">,</span> <span class="s2">&quot;User&quot;</span><span class="p">)</span>
+<span class="k">if</span> <span class="p">(</span><span class="nv">$userPath</span> <span class="o">-notmatch</span> <span class="no">[regex]</span><span class="p">::</span><span class="n">Escape</span><span class="p">(</span><span class="nv">$NpmGlobalPrefix</span><span class="p">))</span> <span class="p">{</span>
+    <span class="nv">$newPath</span> <span class="p">=</span> <span class="s2">&quot;$userPath;$NpmGlobalPrefix&quot;</span>
+    <span class="no">[Environment]</span><span class="p">::</span><span class="n">SetEnvironmentVariable</span><span class="p">(</span><span class="s2">&quot;PATH&quot;</span><span class="p">,</span> <span class="nv">$newPath</span><span class="p">,</span> <span class="s2">&quot;User&quot;</span><span class="p">)</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;[+] Added to user PATH&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Green</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;[=] Path already in PATH, skip&quot;</span>
+<span class="p">}</span>
+
+<span class="c"># Install fd and ripgrep via winget</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">[4] Try install fd and ripgrep&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="k">if</span> <span class="p">(</span><span class="nb">Get-Command</span> <span class="n">winget</span> <span class="n">-ErrorAction</span> <span class="n">SilentlyContinue</span><span class="p">)</span> <span class="p">{</span>
+    <span class="n">winget</span> <span class="n">install</span> <span class="p">-</span><span class="n">-id</span> <span class="n">BurntSushi</span><span class="p">.</span><span class="n">ripgrep</span><span class="p">.</span><span class="n">MSVC</span> <span class="p">-</span><span class="n">-silent</span> <span class="p">-</span><span class="n">-accept-package-agreements</span> <span class="p">-</span><span class="n">-accept-source-agreements</span>
+    <span class="n">winget</span> <span class="n">install</span> <span class="p">-</span><span class="n">-id</span> <span class="n">sharkdp</span><span class="p">.</span><span class="n">fd</span> <span class="p">-</span><span class="n">-silent</span> <span class="p">-</span><span class="n">-accept-package-agreements</span> <span class="p">-</span><span class="n">-accept-source-agreements</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;[!] winget not found, skip fd/ripgrep install&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+<span class="p">}</span>
+
+<span class="c"># Install pi</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">[5] Install @earendil-works/pi-coding-agent&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">npm</span> <span class="n">install</span> <span class="n">-g</span> <span class="p">-</span><span class="n">-ignore-scripts</span> <span class="nv">@earendil</span><span class="n">-works</span><span class="p">/</span><span class="n">pi-coding-agent</span>
+
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">✅ Script finished!&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Green</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;-----------------------------------------&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;CLI Path:        $NpmGlobalPrefix&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;Agent Data Path: $PiAgentDir&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;-----------------------------------------&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;⚠️ Important: Close ALL PowerShell windows and open new terminal!&quot;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;Verify commands:&quot;</span>
+<span class="nb">Write-Host</span> <span class="s1">&#39;    $env:PI_CODING_AGENT_DIR&#39;</span>
+<span class="nb">Write-Host</span> <span class="s1">&#39;    where.exe pi&#39;</span>
+<span class="nb">Write-Host</span> <span class="s1">&#39;    rg --version&#39;</span>
+<span class="nb">Write-Host</span> <span class="s1">&#39;    fd --version&#39;</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">&quot;</span>
+</code></pre></div>
+
+<h2>4. Running the script (dealing with PowerShell&rsquo;s execution policy)</h2>
+<p>Windows&rsquo; default policy forbids running ps1 files directly; choose either approach:</p>
+<p><strong>Approach 1: temporary bypass (one run only, recommended for test machines)</strong></p>
+<div class="codehilite"><pre><span></span><code><span class="n">PowerShell</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">C</span><span class="p">:\</span><span class="n">scripts</span><span class="p">\</span><span class="nb">install-pi</span><span class="p">.</span><span class="n">ps1</span>
+</code></pre></div>
+
+<p><strong>Approach 2: permanently allow script execution for the current user (the common choice)</strong></p>
+<div class="codehilite"><pre><span></span><code><span class="nb">Set-ExecutionPolicy</span> <span class="n">RemoteSigned</span> <span class="n">-Scope</span> <span class="n">CurrentUser</span>
+</code></pre></div>
+
+<p>Type Y to confirm, and afterwards you can run <code>.\install-pi.ps1</code> directly.</p>
+<p>After the script starts:</p>
+<ul>
+<li>Enter the CLI directory, or press Enter to accept the default <code>d:\tools\pi</code></li>
+<li>Enter the data directory, or press Enter to accept the default <code>d:\tools\pi\agent</code></li>
+<li>Confirm with Y to begin the automatic install</li>
+</ul>
+<h2>5. Verifying the installation (must be a fresh PowerShell window)</h2>
+<p>Environment variables are not refreshed in existing terminals — close every window and open a new one!</p>
+<div class="codehilite"><pre><span></span><code><span class="c"># Check that the agent data directory took effect; it should print the path you set</span>
+<span class="nv">$env:PI_CODING_AGENT_DIR</span>
+
+<span class="c"># Check where the pi command lives; it should point to the D drive</span>
+<span class="n">where</span><span class="p">.</span><span class="n">exe</span> <span class="n">pi</span>
+
+<span class="c"># Check that fd and ripgrep installed successfully</span>
+<span class="n">rg</span> <span class="p">-</span><span class="n">-version</span>
+<span class="n">fd</span> <span class="p">-</span><span class="n">-version</span>
+</code></pre></div>
+
+<p>Once verification passes, run <code>pi</code> to start it.</p>
+<p>Supplement: <code>pi install -l</code> is a project-local install — the harness packages land in the current project&rsquo;s <code>.pi</code> directory and are not governed by the global <code>PI_CODING_AGENT_DIR</code>.</p>
+<h2>6. Uninstall and cleanup script (uninstall-pi.ps1)</h2>
+<div class="codehilite"><pre><span></span><code><span class="nb">Write-Host</span> <span class="s2">&quot;Uninstall Pi and clean env&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">npm</span> <span class="n">uninstall</span> <span class="n">-g</span> <span class="nv">@earendil</span><span class="n">-works</span><span class="p">/</span><span class="n">pi-coding-agent</span>
+<span class="no">[Environment]</span><span class="p">::</span><span class="n">SetEnvironmentVariable</span><span class="p">(</span><span class="s2">&quot;PI_CODING_AGENT_DIR&quot;</span><span class="p">,</span> <span class="nv">$null</span><span class="p">,</span> <span class="s2">&quot;User&quot;</span><span class="p">)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;✅ Clean done. Please manually delete your pi folders.&quot;</span>
+</code></pre></div>
+
+<p>After running the uninstall script, just delete the <code>d:\tools\pi</code> and <code>d:\tools\pi\agent</code> folders by hand.</p>
+<h2>7. Common pitfalls</h2>
+<ul>
+<li><strong>The script fails to parse with mojibake</strong>: the file wasn&rsquo;t saved as UTF-8; pick UTF-8 in Notepad&rsquo;s Save As dialog.</li>
+<li><strong>fd / ripgrep timeout</strong>: winget isn&rsquo;t present, so the script skips them automatically; the core of Pi works fine, just with slower file searching.</li>
+<li><strong><code>$env:PI_CODING_AGENT_DIR</code> is empty</strong>: the terminal wasn&rsquo;t restarted, or the variable was written to the system variables instead of the user variables.</li>
+<li><strong>The pi command can&rsquo;t be found</strong>: the PATH hasn&rsquo;t refreshed; check the script&rsquo;s output hints and open a new terminal.</li>
+<li><strong>Don&rsquo;t mix them up</strong>: <code>PI_NPM_INSTALL_PREFIX</code> is exclusive to the official install.ps1 script and does nothing in manual npm install mode — use <code>npm config set prefix</code> instead.</li>
+</ul>
+<h2>8. Manual step-by-step (if you don&rsquo;t want the script)</h2>
+<div class="codehilite"><pre><span></span><code><span class="c"># 1. Set the npm global directory</span>
+<span class="n">npm</span> <span class="n">config</span> <span class="nb">set </span><span class="n">prefix</span> <span class="s2">&quot;d:\tools\pi&quot;</span>
+<span class="c"># 2. Add user variable PI_CODING_AGENT_DIR = d:\tools\pi\agent in the environment settings</span>
+<span class="c"># 3. Add d:\tools\pi to the user PATH</span>
+<span class="c"># 4. Install</span>
+<span class="n">npm</span> <span class="n">install</span> <span class="n">-g</span> <span class="p">-</span><span class="n">-ignore-scripts</span> <span class="nv">@earendil</span><span class="n">-works</span><span class="p">/</span><span class="n">pi-coding-agent</span>
+</code></pre></div>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

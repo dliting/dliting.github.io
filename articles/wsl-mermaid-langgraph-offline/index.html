@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generating LangGraph Flow Diagrams Offline with Mermaid in WSL · DLite's Blog</title>
+<meta name="description" content="Generating LangGraph Flow Diagrams Offline with Mermaid in WSL">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-01-02 · Python Programming</p>
+      <h1>Generating LangGraph Flow Diagrams Offline with Mermaid in WSL</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/156518502" target="_blank" rel="noopener">CSDN</a>
+      on 2026-01-02. <a href="https://blog.csdn.net/DLite/article/details/156518502" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Under WSL (Ubuntu/Debian), generating PNGs from Mermaid offline routinely gets stuck on Chrome Headless downloads, missing dependencies, and version compatibility. This post lays out a minimal setup that takes about 10 minutes and supports one-command automated generation.</p>
+<h2>1. Core pain points</h2>
+<ul>
+<li>Chrome Headless download fails with ECONNRESET;</li>
+<li>System shared libraries are missing (e.g. <code>libnspr4.so</code>);</li>
+<li>mmdc is incompatible with the installed Chrome version;</li>
+<li>During automated generation, paths don&rsquo;t match and results get misjudged.</li>
+</ul>
+<h2>2. Environment preparation (three steps)</h2>
+<ul>
+<li>WSL distro: Ubuntu 20.04/22.04;</li>
+<li>Node.js (LTS) + npm, with the Taobao mirror configured:</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>npm<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>registry<span class="w"> </span>https://registry.npmmirror.com/
+</code></pre></div>
+
+<ul>
+<li>Python 3.8+, with IPython installed:</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>ipython
+</code></pre></div>
+
+<h2>3. Core configuration: Chrome Headless (the critical step)</h2>
+<h3>1. Configure the network proxy (if the download fails with ECONNRESET)</h3>
+<p>Start the proxy tool on Windows (e.g. on port 7897), then run in the WSL terminal:</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">HTTP_PROXY</span><span class="o">=</span>http://127.0.0.1:7897
+<span class="nb">export</span><span class="w"> </span><span class="nv">HTTPS_PROXY</span><span class="o">=</span>http://127.0.0.1:7897
+</code></pre></div>
+
+<h3>2. Download Chrome Headless in one command</h3>
+<div class="codehilite"><pre><span></span><code>npx<span class="w"> </span>puppeteer<span class="w"> </span>browsers<span class="w"> </span>install<span class="w"> </span>chrome-headless-shell
+</code></pre></div>
+
+<p>It is cached automatically under <code>/home/username/.cache/puppeteer/</code>.</p>
+<h3>3. Fill in the system dependencies</h3>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>libnspr4<span class="w"> </span>libnss3<span class="w"> </span>libatk1.0-0<span class="w"> </span>libgtk-3-0
+</code></pre></div>
+
+<h3>4. Verify the Chrome binary</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Locate the Chrome path</span>
+<span class="c1"># Take the first find result + strip newlines/carriage returns, assign to CHROM_PATH</span>
+<span class="nv">CHROM_PATH</span><span class="o">=</span><span class="k">$(</span>find<span class="w"> </span>/home/<span class="nv">$USER</span>/.cache/puppeteer/<span class="w"> </span>-name<span class="w"> </span><span class="s2">&quot;chrome-headless-shell&quot;</span><span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;\n\r&#39;</span><span class="k">)</span>
+<span class="c1"># Print the path found above</span>
+<span class="nb">echo</span><span class="w"> </span><span class="nv">$CHROM_PATH</span>
+<span class="c1"># Verify the version (replace with the find result)</span>
+<span class="nv">$CHROM_PATH</span><span class="w"> </span>--headless<span class="o">=</span>new<span class="w"> </span>--version
+</code></pre></div>
+
+<p>Printing <code>Chrome xxx.xx.xxxx.xxx</code> means success.</p>
+<h2>4. Installing and configuring mmdc (two steps)</h2>
+<h3>1. Install a recent mmdc (Chrome-compatible)</h3>
+<div class="codehilite"><pre><span></span><code>npm<span class="w"> </span>install<span class="w"> </span>-g<span class="w"> </span>@mermaid-js/mermaid-cli
+</code></pre></div>
+
+<h3>2. Set the environment variable (takes effect permanently)</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Append the PUPPETEER_EXECUTABLE_PATH setting straight to ~/.bashrc, reusing the $CHROM_PATH variable defined earlier</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;export PUPPETEER_EXECUTABLE_PATH=</span><span class="nv">$CHROM_PATH</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>~/.bashrc
+<span class="c1"># Reload the configuration</span>
+<span class="nb">source</span><span class="w"> </span>~/.bashrc
+</code></pre></div>
+
+<h3>3. Quick verification</h3>
+<p>Create a test file <code>test.md</code> containing one mermaid flowchart:</p>
+<div class="codehilite"><pre><span></span><code>flowchart LR
+A[开始] --&gt; B[执行] --&gt; C[结束]
+</code></pre></div>
+
+<p>Then generate the PNG:</p>
+<div class="codehilite"><pre><span></span><code>mmdc<span class="w"> </span>-i<span class="w"> </span>test.md<span class="w"> </span>-o<span class="w"> </span>test.png<span class="w"> </span>-w<span class="w"> </span><span class="m">2000</span><span class="w"> </span>-H<span class="w"> </span><span class="m">1000</span>
+</code></pre></div>
+
+<p>If <code>test.png</code> (or <code>test-1.png</code>) appears in the directory, it worked.</p>
+<h2>5. Python automation: one-command LangGraph flow diagram generation</h2>
+<h3>1. Prerequisites</h3>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>langgraph
+</code></pre></div>
+
+<h3>2.1. Method 1: use langgraph&rsquo;s built-in feature</h3>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">display_langgraph_flow</span><span class="p">(</span><span class="n">agent</span><span class="p">):</span>
+    <span class="n">png_data</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">get_graph</span><span class="p">(</span><span class="n">xray</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">draw_mermaid_png</span><span class="p">()</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;langgraph_flow.png&quot;</span><span class="p">,</span> <span class="s2">&quot;wb&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">png_data</span><span class="p">)</span>
+</code></pre></div>
+
+<h3>2.2. Method 2: call the mmdc command</h3>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span><span class="p">,</span> <span class="n">display</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">display_langgraph_flow</span><span class="p">(</span><span class="n">agent</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;从 LangGraph Agent 提取 Mermaid，离线生成 PNG 并显示&quot;&quot;&quot;</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># 1. Fixed path, extract the Mermaid text</span>
+        <span class="n">script_dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span>
+        <span class="n">mermaid_text</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">get_graph</span><span class="p">(</span><span class="n">xray</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">draw_mermaid</span><span class="p">()</span>
+        <span class="n">mermaid_file</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="s2">&quot;langgraph_flow.md&quot;</span><span class="p">)</span>
+
+        <span class="c1"># 2. Save Markdown with a code fence (required by mmdc)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">mermaid_file</span><span class="p">,</span> <span class="s2">&quot;w&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;utf-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;```mermaid</span><span class="se">\n</span><span class="si">{</span><span class="n">mermaid_text</span><span class="si">}</span><span class="se">\n</span><span class="s2">```&quot;</span><span class="p">)</span>
+
+        <span class="c1"># 3. Call mmdc to generate the PNG</span>
+        <span class="n">png_base</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="s2">&quot;langgraph_flow&quot;</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">&quot;mmdc -i </span><span class="si">{</span><span class="n">mermaid_file</span><span class="si">}</span><span class="s2"> -o </span><span class="si">{</span><span class="n">png_base</span><span class="si">}</span><span class="s2">.png -w 2000 -H 1000&quot;</span><span class="p">,</span>
+            <span class="n">shell</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
+
+        <span class="c1"># 4. Parse the PNG file actually generated (tolerates the -1 suffix)</span>
+        <span class="n">actual_png</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;✅\s*(.+?\.png)&#39;</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">stdout</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">match</span><span class="p">:</span>
+            <span class="n">actual_png</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">script_dir</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;langgraph_flow&quot;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">file</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.png&quot;</span><span class="p">):</span>
+                    <span class="n">actual_png</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+                    <span class="k">break</span>
+
+        <span class="c1"># 5. Verify and display</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">actual_png</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">actual_png</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="s2">&quot;未找到生成的PNG文件&quot;</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;✅ 流程图生成：</span><span class="si">{</span><span class="n">actual_png</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">Image</span><span class="p">(</span><span class="n">actual_png</span><span class="p">))</span>
+
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;❌ 错误：</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<h3>3. Usage</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Pass in the LangGraph Agent object to call it</span>
+<span class="n">display_langgraph_flow</span><span class="p">(</span><span class="n">your_langgraph_agent</span><span class="p">)</span>
+</code></pre></div>
+
+<h2>6. Pitfall quick reference</h2>
+<ul>
+<li><strong>ECONNRESET on download</strong>: check the proxy, or switch to a phone hotspot;</li>
+<li><strong>Missing libraries</strong>: run <code>apt install -y libnspr4 libgtk-3-0</code>;</li>
+<li><strong>The <code>-1</code> suffix problem</strong>: the function handles it automatically, no manual fix needed;</li>
+<li><strong>mmdc not found</strong>: get the absolute path with <code>which mmdc</code> and use it in the command inside the function.</li>
+</ul>
+<h2>Summary</h2>
+<p>The core flow: download Chrome through a proxy → fill in the dependencies → configure mmdc → generate automatically. Once configured, any Mermaid diagram can be rendered offline, and LangGraph flow diagrams need no repeated setup.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

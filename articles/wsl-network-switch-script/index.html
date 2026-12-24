@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A One-Command WSL Network Environment Switcher · DLite's Blog</title>
+<meta name="description" content="A One-Command WSL Network Environment Switcher">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-27 · Systems</p>
+      <h1>A One-Command WSL Network Environment Switcher</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/156518703" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-27. <a href="https://blog.csdn.net/DLite/article/details/156518703" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>When you develop in WSL day to day, you often need to reach the network services running on the Windows host — to download open-source software, fetch developer resources, and so on. Switching the related environment variables by hand every time is a chore and easy to mistype. Here is a WSL network-environment control script that takes command-line arguments: one command to turn it on or off, custom ports, adapted to whatever local service runs on Windows, with the configuration reduced to a single step.</p>
+<h2>1. Core features</h2>
+<ul>
+<li>Supports three commands — <code>start</code>, <code>stop</code>, and <code>help</code> — simple to operate</li>
+<li>Default port 7897, with custom ports supported (e.g. 7890) to match different local services</li>
+<li>Colored messages, with success, error, and info output clearly separated for easier troubleshooting</li>
+<li>Applies only to the current terminal session and never touches the global environment, reducing the risk of misconfiguration</li>
+</ul>
+<h2>2. The full script (copy it verbatim)</h2>
+<p>Name the script <code>proxyctl.sh</code> (ctl = control, easy to remember); its content:</p>
+<div class="codehilite"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># One-command WSL HTTP/HTTPS network environment control script</span>
+<span class="c1"># Usage: ./proxyctl.sh [start/stop/help] [optional port]</span>
+
+<span class="nv">DEFAULT_PORT</span><span class="o">=</span><span class="s2">&quot;7897&quot;</span><span class="w">  </span><span class="c1"># Default port; adjust to your own local service</span>
+
+<span class="c1"># Enable the network environment (custom port supported)</span>
+enable_proxy<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">local</span><span class="w"> </span><span class="nv">port</span><span class="o">=</span><span class="nv">$1</span>
+<span class="w">    </span><span class="nb">local</span><span class="w"> </span><span class="nv">proxy_addr</span><span class="o">=</span><span class="s2">&quot;http://127.0.0.1:</span><span class="nv">$port</span><span class="s2">&quot;</span>
+<span class="w">    </span><span class="nb">export</span><span class="w"> </span><span class="nv">HTTP_PROXY</span><span class="o">=</span><span class="nv">$proxy_addr</span>
+<span class="w">    </span><span class="nb">export</span><span class="w"> </span><span class="nv">HTTPS_PROXY</span><span class="o">=</span><span class="nv">$proxy_addr</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[32m✅ 网络环境已开启！\033[0m&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[36m🔌 地址：</span><span class="nv">$proxy_addr</span><span class="s2">\033[0m&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># Disable the network environment</span>
+disable_proxy<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">unset</span><span class="w"> </span>HTTP_PROXY
+<span class="w">    </span><span class="nb">unset</span><span class="w"> </span>HTTPS_PROXY
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[32m✅ 网络环境已关闭！\033[0m&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># Help text</span>
+show_help<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[34m===== WSL网络环境控制脚本用法 =====\033[0m&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;命令格式：./proxyctl.sh [命令] [可选端口]&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;支持命令：&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  start    开启（默认端口</span><span class="nv">$DEFAULT_PORT</span><span class="s2">，如：./proxyctl.sh start 7890）&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  stop     关闭（无参数）&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  help     显示帮助信息（无参数）&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># Main logic: handle the command-line arguments</span>
+<span class="k">case</span><span class="w"> </span><span class="nv">$1</span><span class="w"> </span><span class="k">in</span>
+<span class="w">    </span>start<span class="o">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-n<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="o">[[</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">=</span>~<span class="w"> </span>^<span class="o">[</span><span class="m">0</span>-9<span class="o">]</span>+$<span class="w"> </span><span class="o">]]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">                </span>enable_proxy<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="w">                </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[31m❌ 错误：端口必须为纯数字！\033[0m&quot;</span>
+<span class="w">                </span>show_help
+<span class="w">                </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="w">            </span><span class="k">fi</span>
+<span class="w">        </span><span class="k">else</span>
+<span class="w">            </span>enable_proxy<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$DEFAULT_PORT</span><span class="s2">&quot;</span>
+<span class="w">        </span><span class="k">fi</span>
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span>stop<span class="o">)</span>
+<span class="w">        </span>disable_proxy
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span><span class="nb">help</span><span class="o">)</span>
+<span class="w">        </span>show_help
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span>*<span class="o">)</span>
+<span class="w">        </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[31m❌ 错误：无效命令！\033[0m&quot;</span>
+<span class="w">        </span>show_help
+<span class="w">        </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="w">        </span><span class="p">;;</span>
+<span class="k">esac</span>
+</code></pre></div>
+
+<h2>3. Usage steps (up and running in 3 steps)</h2>
+<h3>1. Create the script file</h3>
+<p>In the WSL terminal, create an empty script:</p>
+<div class="codehilite"><pre><span></span><code>touch<span class="w"> </span>proxyctl.sh
+</code></pre></div>
+
+<h3>2. Write the script content</h3>
+<p>Edit the file with <code>vim</code>, paste the full script above, then save and quit:</p>
+<div class="codehilite"><pre><span></span><code>vim<span class="w"> </span>proxyctl.sh<span class="w">  </span><span class="c1"># After pasting, press Esc, then : , then wq to save and quit</span>
+</code></pre></div>
+
+<h3>3. Grant execute permission (once only)</h3>
+<div class="codehilite"><pre><span></span><code>chmod<span class="w"> </span>+x<span class="w"> </span>proxyctl.sh
+</code></pre></div>
+
+<h2>4. Quick usage examples</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 1. Start with the default port (7897)</span>
+./proxyctl.sh<span class="w"> </span>start
+
+<span class="c1"># 2. Start with a custom port (e.g. 7890)</span>
+./proxyctl.sh<span class="w"> </span>start<span class="w"> </span><span class="m">7890</span>
+
+<span class="c1"># 3. Stop</span>
+./proxyctl.sh<span class="w"> </span>stop
+
+<span class="c1"># 4. Show the help text</span>
+./proxyctl.sh<span class="w"> </span><span class="nb">help</span>
+</code></pre></div>
+
+<h2>5. Key notes</h2>
+<ol>
+<li>Prerequisite for normal use: the matching local service on the Windows side must already be running, listening on the same port configured in the script (7897 by default);</li>
+<li>Scope: valid only in the current terminal session; a new terminal needs the script run again to turn it on;</li>
+<li>Making it permanent (optional): to have new terminals load the configuration automatically, add <code>export HTTP_PROXY=http://127.0.0.1:7897</code> and <code>export HTTPS_PROXY=http://127.0.0.1:7897</code> to <code>~/.bashrc</code>, then run <code>source ~/.bashrc</code> to apply it;</li>
+<li>Changing the port: edit the value of <code>DEFAULT_PORT</code> in the script to change the default port to match your own local service configuration.</li>
+</ol>
+<h2>Summary</h2>
+<p>This script spares you the repeated hand-editing of environment variables: a simple argument switches WSL&rsquo;s local network configuration to fit development work that relies on network services on the Windows host. The logic is simple and easy to reuse, the barrier to entry is low, and developers who frequently adjust WSL&rsquo;s network environment will find network configuration during development much quicker.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

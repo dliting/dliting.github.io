@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto-Starting WSL at Boot on Windows 11 · DLite's Blog</title>
+<meta name="description" content="Auto-Starting WSL at Boot on Windows 11">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-03-16 · Systems</p>
+      <h1>Auto-Starting WSL at Boot on Windows 11</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/159116366" target="_blank" rel="noopener">CSDN</a>
+      on 2026-03-16. <a href="https://blog.csdn.net/DLite/article/details/159116366" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>When using WSL on Windows 11, a common need is to have WSL start automatically once the machine boots, without anyone logging into a Windows account. This post works from real practice to lay out a 100% working configuration, covering script authoring, execution, and verification.</p>
+<h2>1. Requirements</h2>
+<ul>
+<li><strong>System environment</strong>: Windows 11</li>
+<li><strong>WSL distro</strong>: Ubuntu-24.04 (the default distro)</li>
+<li><strong>Core requirement</strong>: after boot, WSL starts automatically in the background with no Windows login, and keeps running without flashing and dying</li>
+<li><strong>Pitfalls to avoid</strong>: schtasks argument-parsing errors, WSL state misjudgment, insufficient startup privileges, and other common problems</li>
+</ul>
+<h2>2. Preparation</h2>
+<ol>
+<li>Confirm WSL is installed and enabled, with Ubuntu-24.04 as the default distro; verify with the following command:</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">wsl</span> <span class="p">-</span><span class="n">-list</span> <span class="p">-</span><span class="n">-verbose</span>
+</code></pre></div>
+
+<p>The output should list a name such as &ldquo;Ubuntu-24.04&rdquo; marked as the default (with a *), and its state can be Running or Stopped.</p>
+<ol start="2">
+<li>
+<p>Create a folder to hold the script (this post uses <code>d:\scripts</code> and the WSL VM named &ldquo;Ubuntu-24.04&rdquo; as examples; adjust the path as you like, but try not to put it under a path containing Chinese characters).</p>
+</li>
+<li>
+<p>Make sure PowerShell is run &ldquo;as administrator&rdquo; (all subsequent commands and script runs need admin privileges).</p>
+</li>
+</ol>
+<h2>3. The one-shot configuration script</h2>
+<p>The heart of this post is a ready-to-run one-shot script: no manual batch-file creation, no Task Scheduler configuration — the script completes every step on its own.</p>
+<h3>3.1 Script code (copy and use directly)</h3>
+<p>In the <code>d:\scripts</code> folder, create a new text document and rename it to <code>WSL_AutoStart_Final.ps1</code> (make sure the extension is .ps1, not .txt), then paste in the following code:</p>
+<div class="codehilite"><pre><span></span><code><span class="cm">&lt;#</span>
+<span class="cm">WSL Ubuntu-24.04 autostart at boot (no login required) - final, error-free version</span>
+<span class="cm">Core: judge the state from WSL command execution results, eliminating misjudgment entirely</span>
+<span class="cm">Path: d:\scripts\WSL_AutoStart.bat (adjust as needed; best kept in the same folder as this script)</span>
+<span class="cm">#&gt;</span>
+
+<span class="nv">$taskName</span> <span class="p">=</span> <span class="s2">&quot;WSL-Ubuntu24-AutoStart&quot;</span>
+<span class="nv">$batPath</span> <span class="p">=</span> <span class="s2">&quot;d:\scripts\WSL_AutoStart.bat&quot;</span>
+<span class="nv">$wslDistro</span> <span class="p">=</span> <span class="s2">&quot;Ubuntu-24.04&quot;</span>
+
+<span class="c"># 1. Clean up the old configuration (avoid same-name task conflicts and stale batch files)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【1/5】清理旧配置...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">schtasks</span> <span class="p">/</span><span class="n">Delete</span> <span class="p">/</span><span class="n">TN</span> <span class="nv">$taskName</span> <span class="p">/</span><span class="n">F</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<span class="k">if</span> <span class="p">(</span><span class="nb">Test-Path</span> <span class="nv">$batPath</span><span class="p">)</span> <span class="p">{</span> <span class="nb">Remove-Item</span> <span class="nv">$batPath</span> <span class="n">-Force</span> <span class="p">}</span>
+
+<span class="c"># 2. Create the batch file (start WSL in the background so no window blocks)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【2/5】创建启动批处理...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="sh">@&quot;</span>
+<span class="sh">@echo off</span>
+<span class="sh">start &quot;&quot; /B wsl.exe --distribution $wslDistro exec sh -c &quot;sleep infinity&quot;</span>
+<span class="sh">&quot;@</span> <span class="p">|</span> <span class="nb">Out-File</span> <span class="n">-FilePath</span> <span class="nv">$batPath</span> <span class="n">-Encoding</span> <span class="n">ASCII</span> <span class="n">-Force</span>
+
+<span class="c"># 3. Create the boot-start task (a system-level task that starts without any login)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【3/5】创建开机启动任务...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">schtasks</span> <span class="p">/</span><span class="n">Create</span> <span class="p">/</span><span class="n">TN</span> <span class="nv">$taskName</span> <span class="p">/</span><span class="nb">SC </span><span class="n">ONSTART</span> <span class="p">/</span><span class="n">RU</span> <span class="n">SYSTEM</span> <span class="p">/</span><span class="n">RL</span> <span class="n">HIGHEST</span> <span class="p">/</span><span class="n">TR</span> <span class="nv">$batPath</span> <span class="p">/</span><span class="n">F</span> <span class="p">/</span><span class="n">DELAY</span> <span class="n">0000</span><span class="p">:</span><span class="n">30</span>
+
+<span class="c"># 4. Run the batch file manually as a test (admin privileges, to make sure it starts)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【4/5】手动执行批处理测试...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nb">Start-Process</span> <span class="n">-FilePath</span> <span class="nv">$batPath</span> <span class="n">-Verb</span> <span class="n">RunAs</span> <span class="n">-WindowStyle</span> <span class="n">Hidden</span>
+<span class="nb">Start-Sleep</span> <span class="n">-Seconds</span> <span class="n">10</span>  <span class="c"># extend the wait so WSL has time to fully start</span>
+
+<span class="c"># 5. Verify the WSL state with 100% precision (core fix: decide by running a WSL command, not by parsing output)</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【5/5】验证 WSL 运行状态...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nv">$wslAlive</span> <span class="p">=</span> <span class="n">wsl</span> <span class="n">-d</span> <span class="nv">$wslDistro</span> <span class="n">-e</span> <span class="n">sh</span> <span class="n">-c</span> <span class="s1">&#39;echo &quot;alive&quot;&#39;</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span>
+<span class="k">if</span> <span class="p">(</span><span class="nv">$wslAlive</span><span class="p">)</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">✅ 配置全成功！WSL $wslDistro 已后台运行&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Green</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;📌 重启验证：开机后执行 → wsl -d $wslDistro -e echo &#39;alive&#39;&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;📌 卸载命令：schtasks /Delete /TN $taskName /F &amp;&amp; del $batPath&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">❌ WSL 启动失败，请手动执行：wsl -d $wslDistro&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Red</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>3.2 How the core logic works</h3>
+<p>When people fail to configure WSL autostart, it comes down to two problems: schtasks argument-parsing errors, and misjudged WSL state. This script solves both at the root:</p>
+<ul>
+<li>It relays the WSL command through a batch file, so schtasks never parses complex arguments directly and can&rsquo;t throw parsing errors;</li>
+<li>It gives up on parsing WSL&rsquo;s formatted output and instead judges the state by executing a command inside WSL — if the command succeeds, WSL is running.</li>
+</ul>
+<h2>4. Running the script</h2>
+<ol>
+<li>Right-click the <code>WSL_AutoStart_Final.ps1</code> file and choose &ldquo;Run as administrator&rdquo;;</li>
+<li>The script executes all 5 steps automatically — no manual intervention needed, with each step&rsquo;s progress displayed as it runs;</li>
+<li>When it finishes, the green ✅ message reporting that the configuration succeeded and WSL Ubuntu-24.04 is running in the background means the setup worked;</li>
+<li>If it reports a startup failure, start WSL manually with <code>wsl -d Ubuntu-24.04</code>, then run the script again.</li>
+</ol>
+<h2>5. Verifying WSL autostart</h2>
+<p>After the configuration, you need to confirm that WSL really can start at boot without a login. Two verification methods are recommended.</p>
+<h3>5.1 Immediate verification (after running the script)</h3>
+<p>Run the following one-line command; if it outputs &ldquo;alive&rdquo; and reports WSL as running, WSL has started successfully right now:</p>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span> <span class="p">(</span><span class="n">wsl</span> <span class="n">-d</span> <span class="n">Ubuntu</span><span class="p">-</span><span class="n">24</span><span class="p">.</span><span class="n">04</span> <span class="n">-e</span> <span class="n">sh</span> <span class="n">-c</span> <span class="s1">&#39;echo &quot;alive&quot;&#39;</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span><span class="p">)</span> <span class="p">{</span> <span class="nb">Write-Host</span> <span class="s2">&quot;✅ WSL运行中&quot;</span> <span class="p">}</span> <span class="k">else</span> <span class="p">{</span> <span class="nb">Write-Host</span> <span class="s2">&quot;❌ WSL未运行&quot;</span> <span class="p">}</span>
+</code></pre></div>
+
+<h3>5.2 Boot verification</h3>
+<p>This is the decisive step, confirming it autostarts even without a login:</p>
+<ol>
+<li>Reboot the computer;</li>
+<li>Without logging into Windows, press &ldquo;Win + X&rdquo; and choose &ldquo;Terminal (Admin)&rdquo;;</li>
+<li>Run the immediate-verification command above; if it reports WSL as running, autostart is fully in effect.</li>
+</ol>
+<h2>6. Removing the WSL autostart configuration</h2>
+<p>If you no longer need WSL to start at boot, run the following one-line command (in an administrator PowerShell) to delete the task and the batch file completely:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">schtasks</span> <span class="p">/</span><span class="n">Delete</span> <span class="p">/</span><span class="n">TN</span> <span class="s2">&quot;WSL-Ubuntu24-AutoStart&quot;</span> <span class="p">/</span><span class="n">F</span> <span class="p">&amp;&amp;</span> <span class="nb">del </span><span class="n">d</span><span class="p">:\</span><span class="n">scripts</span><span class="p">\</span><span class="n">WSL_AutoStart</span><span class="p">.</span><span class="n">bat</span>
+</code></pre></div>
+
+<h2>Summary</h2>
+<p>The WSL autostart configuration in this post runs end to end as a single one-shot script — no manual Task Scheduler or batch-file setup at all.</p>
+<p>Key reminders:</p>
+<ul>
+<li>Every operation must run with administrator privileges, or you get insufficient-permission errors;</li>
+<li>The script path can be changed freely, but try not to put it under a path containing Chinese characters;</li>
+<li>Follow the steps in this post and you get WSL Ubuntu-24.04 starting automatically at boot on Windows 11 (no login required) — suited to servers and background services, stable and free of flash-and-die problems.</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

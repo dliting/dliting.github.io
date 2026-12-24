@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixing a Claude Code Update Failure Caused by Network Errors · DLite's Blog</title>
+<meta name="description" content="Fixing a Claude Code Update Failure Caused by Network Errors">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-24 · Artificial Intelligence</p>
+      <h1>Fixing a Claude Code Update Failure Caused by Network Errors</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/168936699" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-24. <a href="https://blog.csdn.net/DLite/article/details/168936699" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Updating Claude Code ran into network errors, and <code>claude update</code> kept failing. Once I understood how its update logic works, I wrote down the troubleshooting process and a more robust set of upgrade steps, for reference the next time the same problem shows up.</p>
+<h2>Symptom</h2>
+<p>Running <code>claude update</code> to check for a new version threw the following error straight away:</p>
+<div class="codehilite"><pre><span></span><code>Current version: 2.1.233
+Checking for updates to latest version...
+Error: Failed to install native update
+TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/claude-code-releases/latest after 3 attempt(s): connect ECONNREFUSED 35.190.46.17:443
+</code></pre></div>
+
+<p>The error message suggests running <code>claude doctor</code> for a further self-check.</p>
+<h2>Troubleshooting</h2>
+<p>First, confirm the installation method: <code>Get-Command claude</code> shows a native standalone binary at <code>C:\Users\dliting\.local\bin\claude.exe</code>, not installed through a package manager such as npm, which rules out anything going wrong at the package-management layer.</p>
+<p>Next, basic network checks: the domain <code>downloads.claude.ai</code> resolves normally, to <code>35.190.46.17</code>, so DNS itself is fine. But connecting directly to port 443 on that address fails, and ping times out as well — the direct route doesn&rsquo;t work, and the connection is refused at the network layer.</p>
+<p>It turns out a local traffic-forwarding service runs routinely here, listening on <code>127.0.0.1:7897</code>, and the system network settings already point at it. Requesting the update endpoint through this local forwarding channel returns status 200 as expected and fetches the latest version number, <code>2.1.309</code>, without trouble.</p>
+<p>The key conclusion: the root cause is a dead direct route, not a region-based restriction on the server side — version information comes through perfectly well over the local forwarding channel. The <code>ECONNREFUSED</code> in the log is a network-layer refusal, not an application-level error such as a 4xx/5xx response from the API.</p>
+<p>An easy trap to fall into: Claude Code&rsquo;s native updater does not read Windows system network settings; it only recognizes the <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> environment variables. Even with the forwarding channel fully configured in the system panel, the update command still tries to connect directly.</p>
+<h2>Solution</h2>
+<h3>Step 1: Inject the forwarding environment variables temporarily and try the automatic update</h3>
+<p>In PowerShell, set the forwarding environment variables for the current session, then run the update:</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">$env:HTTPS_PROXY</span> <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="nv">$env:HTTP_PROXY</span>  <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="n">claude</span> <span class="n">update</span>
+</code></pre></div>
+
+<p>This clears the version check, but it has an obvious weakness: the update package is close to 300 MB, the program&rsquo;s built-in downloader is only so-so in stability, a slight network hiccup interrupts it, and it doesn&rsquo;t support resuming, so repeated retries often get stuck at the download stage. If your network fluctuates a lot, relying on the built-in download isn&rsquo;t a good bet — prefer the manual download below.</p>
+<h3>Step 2: Download the installer with curl, resuming where it left off</h3>
+<p>The official release URL format is fixed, and the backend supports HTTP Range resumption, so downloading with curl is far more reliable.</p>
+<p>Fetch the latest version number first:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">curl</span><span class="p">.</span><span class="n">exe</span> <span class="n">-x</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">7897</span> <span class="n">-s</span> <span class="n">https</span><span class="p">://</span><span class="n">downloads</span><span class="p">.</span><span class="n">claude</span><span class="p">.</span><span class="n">ai</span><span class="p">/</span><span class="n">claude-code-releases</span><span class="p">/</span><span class="n">latest</span>
+</code></pre></div>
+
+<p>Then run the resumable download with the version number plugged in; if the transfer breaks partway, rerun the same command and it continues from the part already downloaded:</p>
+<div class="codehilite"><pre><span></span><code><span class="n">curl</span><span class="p">.</span><span class="n">exe</span> <span class="n">-x</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">7897</span> <span class="n">-L</span> <span class="p">-</span><span class="n">-retry</span> <span class="n">20</span> <span class="p">-</span><span class="n">-retry-all-errors</span> <span class="p">-</span><span class="n">-retry-delay</span> <span class="n">5</span> <span class="n">-C</span> <span class="p">-</span> <span class="p">`</span>
+  <span class="n">-o</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="p">`</span>
+  <span class="s2">&quot;https://downloads.claude.ai/claude-code-releases/2.1.309/win32-x64/claude.exe&quot;</span>
+</code></pre></div>
+
+<p>My download stopped at 25 MB partway through; after rerunning the command, the remaining two-hundred-odd megabytes filled in quickly.</p>
+<h3>Step 3: Verify the file with SHA256</h3>
+<p>After the download, verify the file hash to guard against corruption. The official <code>manifest.json</code> lists the SHA256 value for each platform&rsquo;s installer. The PowerShell check:</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">Get-FileHash</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="n">-Algorithm</span> <span class="n">SHA256</span>
+</code></pre></div>
+
+<p>If the hash matches the official manifest, the file is complete and intact.</p>
+<h3>Step 4: Run the official install-and-replace</h3>
+<p>The downloaded file is the official native binary itself, complete with an <code>install</code> subcommand that handles the program replacement and shell integration in one go. Set the forwarding environment variable for this step as well, so network requests during installation don&rsquo;t fail:</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">$env:HTTPS_PROXY</span> <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="p">&amp;</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="n">install</span>
+</code></pre></div>
+
+<p>When the output reads <code>Claude Code successfully installed!</code>, the installation is done; just run <code>claude --version</code> to confirm.</p>
+<h2>Result</h2>
+<p>This upgrade: <code>2.1.233 → 2.1.309</code>, version confirmed. The whole procedure used only temporary environment variables, changed no system-level network configuration, and you can clean up the installer in the download directory afterwards as you see fit.</p>
+<p>You can have an AI turn the entire flow into a script that detects the local forwarding port automatically, resumes downloads, checks the hash, and then calls the official install logic. Next time the update breaks, just run the script instead of retyping a pile of commands.</p>
+<h2>A few extra tips</h2>
+<ul>
+<li>Adjust the forwarding address and port to match the service on your own machine; it isn&rsquo;t necessarily <code>127.0.0.1:7897</code>;</li>
+<li>If your network reaches <code>downloads.claude.ai</code> over a direct connection, no forwarding setup is needed at all — just run <code>claude update</code>;</li>
+<li>For large files, prefer a tool that supports resuming; the built-in download capability is thin, and the experience is poor when the network is unstable.</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
