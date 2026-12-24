@@ -182,7 +182,7 @@ The regex parser is itself written in NLang — in the intermediate frames of a 
 7. Patterns with back references or zero-width assertions throw `RegexException` at construction; to escape whole spans of text, use `regex.error.quoteMeta` — you will need `import regex.error;`.
 8. `number`, `ordered`, and `typeName` are reserved words and cannot be used as identifiers.
 
-## Repository and downloads
+## Getting and updating
 
 * Repository: [github.com/dliting/nlang](https://github.com/dliting/nlang)
 

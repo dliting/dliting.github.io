@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.12.0: Basic Tensor Support · DLite's Blog</title>
+<meta name="description" content="NLang 0.12.0: Basic Tensor Support">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-11-18 · NLang</p>
+      <h1>NLang 0.12.0: Basic Tensor Support</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/170976511" target="_blank" rel="noopener">CSDN</a>
+      on 2026-11-18. <a href="https://blog.csdn.net/DLite/article/details/170976511" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>What this release polishes most is arrays and numerical computing: the multidimensional array goes from &ldquo;a contiguous block of storage plus a length&rdquo; to a type whose shape you can declare, whose rank you can query, and whose mistakes the compiler can catch; and a tensor library arrives, with the common operations provided as a set — addition, subtraction, multiplication, division, sum, dot product, matrix multiply, transpose, and reshape each get an interface, so you no longer have to write the loops yourself.</p>
+<p>Low-level execution moves to native functions (functions precompiled in C++ that process a whole element buffer in one batch), and speed comes along for the ride: a 128×128 int matrix multiply runs more than 100× faster at best. This post goes through the changes in order: types, shapes, operations, the underlying conventions, and other changes.</p>
+<h2>1. Complete type information for arrays</h2>
+<p>An array used to be just a value: a contiguous block of storage and a length, indexable by subscript, but knowing nothing about how many dimensions it had.</p>
+<p>Now it records its rank (the number of axes) and the length of each dimension, and the elements are stored immediately after that, in row-major order. Declarations are written <code>int[,]</code>, and subscripts use commas too; in numerical computing this kind of multidimensional array is usually called a tensor, and that is exactly the meaning behind the package name <code>tensor</code>.</p>
+<div class="codehilite"><pre><span></span><code>import tensor;
+import io;
+
+int[,] m = [[1, 2], [3, 4]];
+int[,] doubled = tensor.add(m, m);
+int picked = doubled[1, 0];
+io.print(&quot;picked = ${picked}&quot;);     // 6
+io.print(&quot;rank = ${m.rank()}&quot;);     // 2
+io.print(&quot;shape = ${m.shape()}&quot;);   // [2, 2]
+io.print(&quot;length = ${m.length()}&quot;); // 4
+</code></pre></div>
+
+<p>Save the example as <code>demo.n</code> and run it with <code>nlang demo.n</code>; <code>${}</code> is string interpolation, and <code>shape()</code> returns an array of the per-dimension lengths.</p>
+<p>The three members each answer one question: <code>rank()</code> returns the rank, <code>shape()</code> returns the length of each dimension, and <code>length()</code> returns the total number of elements — 2, <code>[2, 2]</code>, and 4 in the example.</p>
+<p>Iteration and printing follow the shape: <code>foreach</code> proceeds in last-dimension-fastest order — read the first row, then the second — matching NumPy&rsquo;s row-major convention; printing nests by rank, so a 2D array still comes out looking two-dimensional. A rank-1 array is just a one-dimensional array; no separate rules are needed.</p>
+<p>The type information travels with the value: an array can be declared, passed as an argument, returned, and put in a container, and signatures carry across module import and export; an array value taken out of a container can call these members directly. Only something you can declare, pass around, and store deserves the name first-class type.</p>
+<h2>2. Shapes pinned down at compile time</h2>
+<p>Now that an array&rsquo;s shape is part of its type, mistakes should be reported at compile time instead of crashing halfway through a run.</p>
+<p>Initializers therefore have to be rectangular: the nesting depth equals the rank, and every row at the same level has the same length. <code>[[1, 2], [3]]</code> is rejected, with a diagnostic saying the rows must all have the same width. This trades a syntactic restriction for a check you can be certain of — the cost is no jagged arrays; the payoff is one uniform layout, a contiguous element buffer, and a shape that already holds at compile time.</p>
+<p>The compile-time rule applies only to initializers made entirely of literals. Once an entry above the leaf level is an expression, it passes as long as it yields an array of exactly one lower rank. The first row pins the inner dimensions&rsquo; widths at run time; a later row whose width disagrees raises a catchable exception carrying the level and both widths; a <code>null</code> row raises <code>NullPointerException</code>. What static analysis can pin down is checked statically; what it cannot is checked at run time — failures are reported clearly on either path.</p>
+<p>The rank limit also goes from 8 to 64, aligning with NumPy 2.0&rsquo;s <code>NPY_MAXDIMS</code>: tensors that exist in the ecosystem should not run into an arbitrary ceiling. This limit is defined exactly once in the source, and both the parser and the virtual machine&rsquo;s buffers derive from it.</p>
+<h2>3. A complete set of numerical operations</h2>
+<p>Once arrays can state their own shape, operations can be defined over whole blocks — no loops for the caller to write.</p>
+<p>The <code>tensor</code> interfaces fall into four categories by purpose:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Functions</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elementwise</td>
+<td><code>add</code>/<code>sub</code>/<code>mul</code>/<code>div</code></td>
+<td>Overloaded under one name, one implementation per element type</td>
+</tr>
+<tr>
+<td>Reduction</td>
+<td><code>sum</code>/<code>max</code>/<code>min</code>/<code>mean</code>/<code>dot</code></td>
+<td><code>mean</code> always returns double; integer <code>dot</code> accumulates in 64 bits; the sum-family lays the whole block out flat in row-major order first, then reduces — the order after <code>flatten</code></td>
+</tr>
+<tr>
+<td>Shape</td>
+<td><code>transpose</code>/<code>flatten</code>/<code>reshape1</code> through <code>reshape8</code></td>
+<td>Shape changes only; the total element count never changes</td>
+</tr>
+<tr>
+<td>Matrix multiply</td>
+<td><code>matmul</code></td>
+<td>Two-dimensional; accumulates in a cache-friendly row order; integer overflow wraps in two&rsquo;s complement; floating point follows IEEE</td>
+</tr>
+</tbody>
+</table>
+<p>Most interfaces overload on argument type, with exact match taking precedence over widening: in <code>arange(0, 10, -3)</code> all three arguments are int, so it returns <code>int[]</code>; pass long arguments if you want long elements. The return type follows the element type, with <code>mean</code> the exception — it always returns double, so integer averages are never truncated. The shape family is a different story: the return type itself carries the rank, so overloading alone cannot tell the cases apart; the result is <code>reshape1</code> through <code>reshape8</code>, one tier per target rank, and inside each tier there is still one implementation per element type.</p>
+<p>Error semantics reuse the language&rsquo;s existing exception family: a null reference raises <code>NullPointerException</code>, a negative length raises <code>IndexOutOfBoundsException</code>, integer division by zero raises <code>DivByZeroException</code>.</p>
+<p>These operations are implemented as native functions, which brings one rule of thumb: only a whole batch handed to a single call pays off, and the gains are obvious at thousands of elements and up; for small arrays the call overhead is on par with an interpreter loop, so just write the loop. The table below is a measured comparison of three kinds of bulk operations:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Baseline</th>
+<th>Implementation: native function</th>
+<th>Time ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elementwise addition</td>
+<td>interpreter, elementwise</td>
+<td><code>tensor.add</code></td>
+<td>about 49×</td>
+</tr>
+<tr>
+<td>Dot product</td>
+<td>interpreter, elementwise</td>
+<td><code>tensor.dot</code></td>
+<td>about 117×</td>
+</tr>
+<tr>
+<td>128×128 matrix multiply</td>
+<td>interpreter, triple nested loop</td>
+<td><code>tensor.matmul</code></td>
+<td>about 107×</td>
+</tr>
+</tbody>
+</table>
+<p>All three rows are bulk calls, and the multiplier moves with how much work happens inside one call: it is usually higher at larger sizes and falls back toward 1× for small arrays. Every row is an end-to-end timing comparison of the interpreter against native code on the same machine with the same input: elementwise addition and the dot product come from <code>tests/bench/tensor_stage1_bench.py</code> (double elements), the matrix multiply from <code>tests/bench/tensor_stage3_bench.py</code> (128×128 ints).</p>
+<h2>4. The underlying conventions behind these operations</h2>
+<p>With the operations in native functions, several memory and interface conventions had to be settled first — otherwise the same array would see different data at the script layer and at the native layer.</p>
+<p><strong>Bounded creation.</strong> When only the caller decides the element count, there is no ceiling to lean on: 1.1 billion 8-byte elements, say, overflow the byte-count length metadata in int32 and wrap around inside the allocator. Creation points now validate first: a negative length or more than 100 million elements raises a catchable <code>IndexOutOfBoundsException</code>; 100 million is the guard limit chosen to fit the length metadata.</p>
+<p><strong><code>INT32_MIN</code> divided by −1.</strong> This is the edge case of integer division: on x86, <code>idiv</code> raises a hardware overflow exception for <code>INT32_MIN / -1</code> and kills the process outright. A divisor of −1 now goes through the unsigned channel and wraps in two&rsquo;s complement; <code>MIN % -1</code> yields 0.</p>
+<p><strong>ABI version check before initialization.</strong> When a module was incompatible, the rejection came only after its whole initialization had run, leaving pointers in the registry aimed at a library about to be unloaded; the version-check function now runs before any initialization, and that ordering is a hard requirement.</p>
+<p><strong>Stride travels inside the array descriptor.</strong> An array descriptor is the structure recording the rank, the per-dimension lengths, the strides, and the base address of the element buffer. The early layout kept strides in a scratch area shared by every descriptor: a second live descriptor overwrote the first, which then computed its subscripts against someone else&rsquo;s memory; with strides carried by the descriptor itself, this kind of overwrite no longer happens.</p>
+<p>All four point at the same thing: the script layer and the native layer must obey one shared set of data and interface conventions, or the same array will diverge in behavior between the two sides.</p>
+<h2>5. Other changes</h2>
+<p>This release completes the language specification; its clauses can be cited as §0 through §22. The manual says how to use the language, the specification says what it is — where array-shape semantics are written down, the answer is the corresponding clause of the specification.</p>
+<p>The same release also made one structural change: the built-in classes were rewritten as ordinary source declarations. <code>Object</code>, <code>Thread</code>, <code>Mutex</code>, <code>Semaphore</code>, and the exception family moved into the prelude first (the source package shipped with the compiler and automatically imported into every build); <code>List</code>, <code>Dict</code>, <code>Channel</code>, and <code>Future</code> then followed, changing from implicit built-in classes into the unified way that ships <code>.n</code> interfaces as ordinary source declarations. <code>Channel</code> and <code>Future</code> therefore became reserved type names, and in exchange gained named arguments, the method surface inherited from <code>Object</code>, and a construction spelling identical to ordinary classes.</p>
+<p>Concurrency features were rounded out as well: two non-blocking failure queries, <code>thread.isFailed</code> and <code>thread.failure</code>, were added, and suspension is now possible inside reentrant evaluation — details are in the <em>Implementing a Concurrent Language</em> series. A few fixes also landed: floating-point division by −0.0 losing the sign bit and silently producing −inf.</p>
+<h2>References</h2>
+<p>The concurrency and runtime mechanisms this post touches on are covered in the <em>Implementing a Concurrent Language</em> series:</p>
+<ul>
+<li><a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a></li>
+<li><a href="/articles/concurrency-impl-2-locks-and-atomics/">Part 2</a></li>
+<li><a href="/articles/concurrency-impl-3-channels/">Part 3</a></li>
+<li><a href="/articles/concurrency-impl-4-futures-promises/">Part 4</a></li>
+<li><a href="/articles/concurrency-impl-5-timers-and-scheduler/">Part 5</a></li>
+<li><a href="/articles/concurrency-impl-6-gc-and-multicore/">Part 6</a></li>
+<li><a href="/articles/concurrency-impl-7-native-calls/">Part 7</a></li>
+<li><a href="/articles/concurrency-impl-8-embedded-language/">Part 8</a></li>
+</ul>
+<h2>Getting and updating</h2>
+<ul>
+<li>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></li>
+<li>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>The above corresponds to NLang 0.12.0; later versions may adjust it. Every release from 0.11.1 onward is on the releases page.</p>
+<h2>Closing</h2>
+<p>What this release fills in is &ldquo;usable&rdquo;: arrays have a complete type, the common operations have interfaces, and shape problems surface at compile time. The speed came along as a side effect of these changes, not as their purpose.</p>
+<p>Coming releases will keep extending the multidimensional-array and tensor layer: <code>string</code> and the class-form arrays move to source declarations in the prelude, and user generics get filled in.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

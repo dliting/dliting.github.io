@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.13.0: Value Comparison, Containers, and a Fuller Standard Library · DLite's Blog</title>
+<meta name="description" content="NLang 0.13.0: Value Comparison, Containers, and a Fuller Standard Library">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-08 · NLang</p>
+      <h1>NLang 0.13.0: Value Comparison, Containers, and a Fuller Standard Library</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/172027388" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-08. <a href="https://blog.csdn.net/DLite/article/details/172027388" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>NLang 0.13.0 brings five improvements to the language and its libraries: structs and containers now compare by value; <code>const</code> writes immutability into the type, and exceptions carry a cause; classes gain static members, initialized exactly once; arrays collapse into a single type, and reshaping no longer moves elements; the standard library splits into packages by responsibility, and the networking library becomes its own module.</p>
+<p>The first four are language semantics; the last changes how the standard library is organized and touches existing code: <code>import builtins;</code> no longer works, and the concurrency and stream classes must be imported explicitly. The complete list is in the upgrade notes at the end of the post.</p>
+<h2>1. Value Comparison for Structs and Containers</h2>
+<p>For <code>==</code>, structs used to compare by reference; now they compare by value.</p>
+<p>Nested structs are compared field by field, layer by layer: <code>string</code> fields compare by content, while reference-like fields — classes, arrays, interfaces, <code>func</code> — compare by identity.</p>
+<p>For now structs support only <code>==</code> and <code>!=</code>; writing <code>&lt;</code> or <code>&gt;</code>, or comparing a struct with another type or with <code>null</code>, is a compile error.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+struct Point {
+    public int x;
+    public int y;
+}
+
+int main() {
+    Point a = Point{x: 1, y: 2};
+    Point b = Point{x: 1, y: 2};
+    int eq = 0;
+    if (a == b) { eq = 1; }
+    io.print(&quot;point eq: ${eq}&quot;);   // 1
+    return 0;
+}
+</code></pre></div>
+
+<p>Containers follow the same rules: when a <code>Dict</code> uses structs as keys it tests them by value, so two records with identical content land in the same slot.</p>
+<p>When a struct is used as a generic type argument, every storage boundary deep-copies: a <code>Box&lt;Point&gt;</code> and the outer variable cannot affect each other.</p>
+<p>Function values placed in containers are compared by identity as well: target, receiver, and formal parameters must all match before two values count as the same function.</p>
+<p>Applying operators to a bare type parameter inside a generic body used to compile — <code>==</code> compiled to a raw slot comparison, a silent error for <code>string</code> and struct instantiations. Such uses are now always a compile error, which names the operator; for now, comparing requires converting to a concrete type first, written <code>item as string == "a"</code>. Storing and passing <code>T</code> values is unaffected.</p>
+<p>Once equality semantics change, all previously compiled modules must be rebuilt: the new loader rejects the old artifact format. One place in the new format does not copy — <code>T</code>-to-<code>T</code> field moves inside a generic class body, such as <code>item = other.item</code>, move the record itself.</p>
+<p>Assigning a struct to a class field, or filling one with a brace initializer, used to write the same data as the source record; both now deep-copy.</p>
+<h2>2. const Types and the Exception Chain</h2>
+<p><code>const class</code> and <code>const struct</code> write immutability into the type: mutations are intercepted by the compiler, where before there was only a comment convention.</p>
+<p>Instance fields of a const type may be written only in its own constructor and field initializers; writing them anywhere else is a compile error.</p>
+<p>const also constrains inheritance. A const base class cannot have a mutable subclass, and a const subclass cannot inherit from a mutable base — only the root <code>Object</code> is exempt.</p>
+<p>Field types carry one more layer of restriction: for now, array fields and non-const class and interface fields cannot yet be declared in a const aggregate, and container element types must be immutable.</p>
+<p>Reading a <code>List</code> or <code>Dict</code> field of a const aggregate yields a shallow copy; mutating the copy does not affect the original container.</p>
+<p>The built-in exception family is rewritten as const classes. Writes like <code>e.message = "x"</code> no longer compile; user exceptions are written <code>const class MyError : Exception</code>, with extra data placed in the constructor and forwarded through <code>super(msg)</code> or <code>super(msg, cause)</code>.</p>
+<p>Exception constructors take an optional <code>cause</code>, with the signature standardized as <code>Exception(string message, Exception cause = null)</code>, and the built-in subclasses follow the same signature. <code>cause</code> is read-only, with no after-the-fact setter, so the chain cannot form a cycle.</p>
+<p>Runtime output becomes chained. For an uncaught exception the top line is <code>Runtime error: &lt;Type&gt;: &lt;message&gt;</code>, followed by one <code>Caused by: &lt;Type&gt;: &lt;message&gt;</code> line per layer down the chain; a failure spawned off and never observed reports the same chain at process exit.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+const class Config {
+    public string env;
+    public Config(string e) { this.env = e; }
+}
+
+int main() {
+    Config c = Config(&quot;prod&quot;);
+    io.print(&quot;env: ${c.env}&quot;);
+    try {
+        throw Exception(&quot;db missing key &#39;x&#39;&quot;);
+    } catch (Exception e) {
+        throw Exception(&quot;startup failed&quot;, e);
+    }
+    return 0;
+}
+</code></pre></div>
+
+<p>The backtrace in the output keeps only the file name:</p>
+<div class="codehilite"><pre><span></span><code>env: prod
+Runtime error: Exception: startup failed
+Caused by: Exception: db missing key &#39;x&#39;
+Backtrace:
+  at main (demo.n:14)
+</code></pre></div>
+
+<h2>3. Static Class Members and Lazy Initialization</h2>
+<p>A <code>static</code> field gives the type one piece of storage, shared by all methods, instances, and modules that reference it; before, counts of this kind could only live in a global object.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Counter {
+    public static int created = 0;
+    public static const int LIMIT = 10;
+    public Counter() { Counter.created = Counter.created + 1; }
+}
+
+int main() {
+    Counter a = Counter();
+    a = Counter();
+    io.print(&quot;created: ${Counter.created}&quot;);   // 2
+    io.print(&quot;limit: ${Counter.LIMIT}&quot;);       // 10
+    return 0;
+}
+</code></pre></div>
+
+<p>The three kinds of static quantity each land their own way: a static field&rsquo;s storage belongs to the type, not to any instance; <code>LIMIT</code> folds at compile time and occupies no storage; a <code>static</code> local variable keeps block scope, with a single piece of storage.</p>
+<p>Static field initialization follows three rules. It runs only when a static member is first used, and runs exactly once; on a concurrent first use, one context performs it while the others wait; if initialization throws, the exception propagates to the point of first use and the state resets, so the next use retries.</p>
+<p>Three further boundaries apply. Reading a static field that has an initializer from inside an initialization that is itself waiting throws <code>InitializationException</code>, with the location recorded at the read; a <code>static const</code> that cannot fold goes down the same lazy-initialization path and is read-only after initialization, interface constants may carry any declared type, and this is equally legal across modules; static local variables at top level and in generic contexts remain a compile error for now.</p>
+<p>Static slots link across packages by qualified name, and the lazy-initialization rules hold unchanged across imports. The import graph must therefore be acyclic: a cycle is an error, and the diagnostic lists every package on the cycle. Static slots are GC roots for the lifetime of their module, and <code>ndb</code>&rsquo;s <code>i statics</code> view lists each slot with its initialization phase.</p>
+<p>On a concurrent first use, lazy initialization once had a defect: the array registering waiters was unguarded, and growing it could leave the waking side holding a stale buffer — the initializer might run twice, or the heap might be corrupted. Registration and the writes to suspension state now sit in the same critical section.</p>
+<h2>4. A Unified Array Type and Views</h2>
+<p>Array type declarations such as <code>int[]</code>, <code>int[,]</code>, and <code>Array&lt;float&gt;</code> used to be distinct types; they are now one type, and the brackets are just a rank annotation.</p>
+<p>The annotation is checked only where a value crosses a boundary — assignment, argument passing, and return; a mismatch throws a catchable <code>InvalidCastException</code>, and the diagnostic gives both ranks.</p>
+<p><code>as int[,]</code> reads a value per its annotation, <code>rank()</code> reads out the dynamic rank, and <code>Array(dims)</code> constructs by rank at runtime.</p>
+<p><code>reshape</code> and <code>transpose</code> return views: writing a view writes the source. Only when the elements are not in row-major order does <code>reshape</code> currently have to materialize a dense copy first.</p>
+<p>Slice subscripts (<code>m[1:3, :]</code>) return views, negative endpoints count from the tail (<code>a[:-1]</code>), a negative step reverses (<code>a[::-1]</code>), and mixing slices with scalar subscripts drops the scalar axis from the result.</p>
+<p>Element-wise operations broadcast right-aligned, and <code>tensor.broadcastTo(a, dims)</code> yields a zero-stride view; writing through it throws a catchable error that suggests using <code>reshape</code> to get a dense copy instead.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+import tensor;
+
+int main() {
+    int[,] m = [[1, 2, 3], [4, 5, 6]];
+    int[,] t = tensor.transpose(m);
+    t[0, 1] = 40;
+    io.print(&quot;m[1,0]: ${m[1, 0]}&quot;);   // 40
+    return 0;
+}
+</code></pre></div>
+
+<p>An array is itself a plain <code>Object</code>: storing one in an <code>Object</code> variable or field boxes nothing, and <code>toString</code> and equality dispatch directly on the array; use <code>as int[]</code> to get the original type back.</p>
+<p>Serialization covers arrays and views as well: a view is written out as a dense copy, and <code>io.readArray()</code> reads it back.</p>
+<p>Whole-file binary reading gains <code>fs.readBytes</code> and <code>fs.readFloats</code>; the latter decodes the little-endian encoding written by <code>FileStream.writeFloat</code>, capped at 16 MiB per file.</p>
+<p>The operations filled in so far are <code>full</code>, <code>exp</code>, <code>log</code>, <code>max</code>/<code>min</code>, <code>concat</code>, and <code>sum</code>, with parameters and return values all flowing through this unified type.</p>
+<p>The MNIST multilayer perceptron is the acceptance program for this capability: a 784-64-10 network trained on a 2000/1000-record subset, a held-out accuracy gate of 0.85, first measured at 0.897; file order is fixed and initialization is seeded, so reruns agree.</p>
+<p>Three defect classes were also fixed: arrays living in <code>Object</code> slots getting swept by the GC, the virtual machine crashing when an <code>Object</code>-typed field is written according to its static type, and cycles that reach back through an array field being unable to enter serialization.</p>
+<h2>5. The Networking Library as a Standalone Module</h2>
+<p><code>net</code> is a standalone native module, located and loaded only on first use; the virtual machine itself carries no networking code.</p>
+<table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th>Capability</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TcpListener</code>/<code>TcpStream</code></td>
+<td>Connections and byte streams</td>
+<td>Timeout on every call, bounded <code>writeAll</code>, half-close with <code>shutdownWrite</code>, <code>setNoDelay</code>, <code>setKeepAlive</code>, and buffer options</td>
+</tr>
+<tr>
+<td><code>UdpSocket</code></td>
+<td>Datagrams</td>
+<td>connect/send/recv; broadcast and multicast; adjustable buffers</td>
+</tr>
+<tr>
+<td><code>net.ping</code>/<code>IcmpSocket</code></td>
+<td>Reachability</td>
+<td>Retries echo requests until the deadline; reachability and round-trip time</td>
+</tr>
+</tbody>
+</table>
+<p>The blocking interfaces suspend virtual threads, not OS threads, so thousands of connections can wait at once even when only one OS thread is available.</p>
+<p>Hostname resolution goes to a resolver thread pool: the caller suspends while resolution runs, and the resolved addresses are tried one by one, moving on when one fails to connect.</p>
+<p>Underneath this suspension sits <code>io.parkForIo(fd, events, deadlineMs)</code>, which waits until the descriptor is ready or the deadline arrives. Any native library holding file descriptors can use it; the networking library is its first user, and the origin of the model is covered in <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>.</p>
+<p>On the same direction of the same socket, only one operation is allowed at a time for now; starting a concurrent read or write throws a <code>SocketException</code> outright, so two operations never race over the same stream of bytes. Failures throw <code>SocketException</code> or <code>TimeoutException</code>, both subclasses of <code>IOException</code>.</p>
+<p><code>SocketException.errorCode</code> carries the OS error number — on Windows that is the Winsock code, 10061 for connection refused — and is 0 when there is no system error. The message text follows the system language, and every platform&rsquo;s wording ends with the stable anchor <code>(error N)</code>: programs branch on the number, rather than guessing meaning from the text.</p>
+<p>Two platform differences were evened out: the <code>bind</code> accept-queue depth became a parameter, defaulting to 512, and an overlong UDP datagram is truncated to its declared length instead of throwing.</p>
+<p>The write path also shed a defect: per-stream write progress was not reset after a write expired, so the write immediately following silently skipped a stretch of leading bytes.</p>
+<p>Examples shipped with the package: an echo server and client, UDP echo, ping, a minimal HTTP/1.0 server, and a 1000-connection concurrency benchmark. Below, the server and client run in the same process:</p>
+<div class="codehilite"><pre><span></span><code>import io;
+import thread;
+import net;
+
+class Echo {
+    public TcpStream conn;
+    public void run() {
+        conn.write(&quot;echo:&quot; + conn.readLine(5000) + &quot;\n&quot;);
+        conn.close();
+    }
+}
+
+int main() {
+    TcpListener srv = TcpListener.bind(&quot;127.0.0.1&quot;, 0);
+    TcpStream cli = TcpStream.connect(&quot;127.0.0.1&quot;, srv.localPort(), 5000);
+    Echo e = Echo();
+    e.conn = srv.accept(5000);
+    Thread t = thread.spawn(e.run);
+    cli.write(&quot;morning\n&quot;);
+    io.print(&quot;server says: &quot; + cli.readLine(5000));
+    thread.join(t);
+    srv.close();
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>server says: echo:morning
+</code></pre></div>
+
+<h2>6. The Standard Library Split by Responsibility</h2>
+<p>The standard library&rsquo;s classes move into their own packages by responsibility; the only packages auto-imported at every build are now <code>lang</code> and <code>containers</code>.</p>
+<p>Synchronization primitives go to <code>concurrent</code>: <code>Mutex</code>, <code>ReentrantMutex</code>, <code>Semaphore</code>, <code>AtomicInt</code>, <code>Channel&lt;T&gt;</code>, and <code>WaitGroup</code>.</p>
+<p>Threads and asynchronous results go to <code>thread</code>: <code>Thread</code>, <code>Future&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code>, and the <code>thread.*</code> functions.</p>
+<p>The built-in package <code>builtins.n</code> splits into two predefined packages: <code>lang</code> carries the exception family, the root of the hierarchy <code>Object</code>, and the declaration surface of <code>String</code>/<code>Array</code>, while <code>containers</code> carries <code>List&lt;T&gt;</code> and <code>Dict&lt;K,V&gt;</code>.</p>
+<p><code>import builtins;</code> is now an unknown package — deleting the line is all it takes. A project&rsquo;s own <code>lang.n</code> or <code>containers.n</code> can stand in for the predefined package of the same name.</p>
+<p>The stream classes join the <code>io</code> package: <code>ByteStream</code> and <code>FileStream</code> require <code>import io;</code> before use.</p>
+<p>The method surface of <code>String</code> and <code>Array</code> becomes source-declared classes in the predefined packages, and calls check argument types against the declaration: <code>string.equals</code> accepts only <code>string</code> or <code>null</code>, and a <code>null</code> argument matching a <code>string</code> parameter reads as the empty string.</p>
+<p>In the predefined packages <code>String</code> and <code>Array</code> exist as declarations only: <code>String</code> cannot yet be used as a type, and <code>Array</code> must carry type arguments, written <code>Array&lt;float&gt;</code>.</p>
+<p>Names brought in by an explicit <code>import p;</code> may be used bare or qualified; a wildcard import allows qualified use only.</p>
+<p>When a package-level free function is called bare, the compiler emits a note giving the qualified spelling. Library package root names are reserved: <code>using concurrent = int;</code> is a compile error; a root-level user class sharing a name with a class from an imported package no longer shadows silently — it reports a redefinition error.</p>
+<h2>7. Parser, Containers, and Documentation</h2>
+<p>Glued closing angle brackets in generic type arguments (<code>Box&lt;Box&lt;int&gt;&gt;</code>) now split apart in every type position — local declarations, parameters, and fields. Statement-level syntax error recovery clears the type-argument nesting depth, so one malformed line no longer breaks the <code>&gt;&gt;</code> later in the same file.</p>
+<p><code>List&lt;T&gt;</code> and <code>Dict&lt;K,V&gt;</code> gain <code>copy()</code>: a shallow copy — the container is new, while the elements still point at the original objects.</p>
+<p>The two reference manuals merge into one: <code>language-spec/</code> retires, its content moves into <code>specification/</code>, clauses can be cited by §, and the text on user generics is filled in.</p>
+<p>Six spots where the specification and the implementation disagreed are rewritten to follow the implementation, covering the concurrency execution model, the order of <code>Dict.keys()</code>, the exception backtrace format, and <code>bool</code> conversion. In debug builds of the compiler and the virtual machine, a failed assertion prints a stack dump before aborting.</p>
+<h2>Upgrade notes</h2>
+<ol>
+<li>
+<p>Rebuild all artifacts. The loader rejects the old format; both <code>.ncu</code> and <code>.npkg</code> must be regenerated with the new compiler.</p>
+</li>
+<li>
+<p>Delete <code>import builtins;</code>. The predefined package has split into <code>lang</code> and <code>containers</code>, so this line now names an unknown package.</p>
+</li>
+<li>
+<p>Import the concurrency and stream classes explicitly. <code>Mutex</code> and <code>Channel&lt;T&gt;</code> are in <code>concurrent</code>, <code>Thread</code> and <code>Future&lt;T&gt;</code> are in <code>thread</code>, and <code>ByteStream</code> and <code>FileStream</code> are in <code>io</code>.</p>
+</li>
+<li>
+<p><code>reshape1</code> through <code>reshape8</code> retire in favor of <code>reshape</code>; write <code>-1</code> for the axis whose size is left open.</p>
+</li>
+<li>
+<p><code>==</code> on a bare type parameter inside a generic body no longer compiles — convert with <code>as</code> to a concrete type first; <code>const</code> on a function declaration errors out outright.</p>
+</li>
+<li>
+<p>Exception objects are immutable. Writes like <code>e.message = ...</code> no longer compile; for extra data, write your own <code>const class</code> and place it in the constructor.</p>
+</li>
+<li>
+<p><code>String</code> cannot be used as a type; <code>Array</code> must carry type arguments.</p>
+</li>
+<li>
+<p>Assigning a struct to a class field, or filling one with a brace initializer, now deep-copies in both cases.</p>
+</li>
+</ol>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+<p>The above corresponds to NLang 0.13.0; every example in this post was run with the released binaries, and later versions may adjust things; earlier versions are on the releases page.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
