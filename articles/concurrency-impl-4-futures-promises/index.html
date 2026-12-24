@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Concurrent Language (Part 4): Future/Promise and Multi-way Waiting · DLite's Blog</title>
+<meta name="description" content="Implementing a Concurrent Language (Part 4): Future/Promise and Multi-way Waiting">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-11-01 · NLang</p>
+      <h1>Implementing a Concurrent Language (Part 4): Future/Promise and Multi-way Waiting</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/169735225" target="_blank" rel="noopener">CSDN</a>
+      on 2026-11-01. <a href="https://blog.csdn.net/DLite/article/details/169735225" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Asynchronous programming keeps running into the same handful of practical problems. A background task runs somewhere else — how do we get its result back? The task throws an exception — how does that travel across the task boundary? And what different implementation strategies exist for consuming a result? Future/Promise is the general abstraction built for exactly this cluster of problems. JavaScript&rsquo;s <code>Promise</code>, Java&rsquo;s <code>CompletableFuture</code>, C#&rsquo;s <code>Task</code>, Rust&rsquo;s <code>Future</code>, NLang&rsquo;s <code>Future&lt;T&gt;</code> — the names differ, but the underlying structures are remarkably close: one state field plus a set of waiters. The state comes in three flavors: not yet done, done (carrying a return value), failed (carrying an exception). The waiter list can hold registered callbacks or already-suspended execution flows. When the task completes, you write the state and then wake every waiting object in turn. This post takes that abstraction apart, walks through the three ways of consuming a result — polling, callbacks, and parking — and then covers one distinctive design decision in NLang: the Future object stores no state of its own; its state is hosted inside the virtual thread&rsquo;s context. M:N scheduling and the parking concept are covered in <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>.</p>
+<p><strong>Reading guide</strong>: if a term looks unfamiliar, the concept appendix at the end has short explanations — and feel free to skip it as long as it doesn&rsquo;t block the main line.</p>
+<h3>1. Three States Plus a Waiter List</h3>
+<p>For the same Future object, the result can be consumed three different ways — polling, callbacks, or parking — and the styles may be mixed freely.</p>
+<p>Polling calls <code>isDone</code> for one state check and returns immediately, which suits lightweight status checks inside an event loop.</p>
+<p>The callback mode registers a piece of logic up front, telling the runtime to run that code when the task completes; control flow moves into the callback.</p>
+<p>The parking mode suspends the current execution flow on the spot and resumes from the suspension point once the task completes. This is the approach the M:N family (Go, Loom, NLang — see <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>) adopts.</p>
+<p>Stackless-coroutine environments like C#, Rust, and JS cannot suspend an execution flow in place. The compiler uses <code>await</code> to split the original function into a state machine that simulates the same effect, at the price of the coloring constraint (see <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>).</p>
+<p>C#&rsquo;s <code>Task</code> paired with <code>Awaiter</code> packages this logic into syntactic sugar. Running <code>await t</code> first checks <code>IsCompleted</code>; if the task has not finished, the current execution state is saved, control returns to the caller, and the <code>OnCompleted</code> callback is registered inside the Task. When the wakeup arrives, the saved state is restored and execution continues. The state-machine example in <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a> corresponds exactly to this compilation scheme.</p>
+<p>JS&rsquo;s <code>Promise.then</code> pushes the callback onto the microtask queue — also a registration of where to resume. The difference is that what runs after the wakeup is not a restored frame of the original function but a separate callback function. Callback hell, and the pain <code>async/await</code> was created to relieve, both stem from this style of control-flow transfer.</p>
+<h3>2. Promise: A Future You Complete by Hand</h3>
+<p>The Promise pattern splits write permission from read permission: the Future reads the result, the Promise writes it.</p>
+<p>In JavaScript the two are one object, with the executor argument of <code>new Promise</code> doing the writing; Java&rsquo;s <code>CompletableFuture</code> exposes both ends to the caller; in the Rust/Tokio ecosystem the role is simulated with a oneshot channel — the sender is the Promise, the receiver the Future.</p>
+<p>This pattern fits results that do not come from an ordinary background task: external event callbacks, adjudicating a race between several tasks, cross-language bridging. When several completion requests arrive at once, only the first takes effect and later writes are simply ignored — a rule implementations generally follow.</p>
+<h3>3. Multi-way Waiting: race and all</h3>
+<p><code>Promise.race</code>, <code>CompletableFuture.anyOf</code>, and NLang&rsquo;s <code>Future.selectAny</code> implement the same race logic. The common recipe: register a waiter on each Future in the group, and wake the waiting side as soon as any one task completes. Whether the remaining tasks keep running or get cancelled is handled differently by different languages.</p>
+<p>The opposite is the join semantics behind <code>Promise.all</code>, Java&rsquo;s <code>allOf</code>, and NLang&rsquo;s <code>WaitGroup</code> (or repeated manual <code>join</code> calls): execution blocks until every task has finished. A WaitGroup is a counting utility for waiting out a batch of tasks; it gets its own section below.</p>
+<p>The multi-way wait itself is not complex — the core is registering the waiter on every target Future and letting whichever task finishes first trigger the handler. The cost of a race grows in step with the number of Futures.</p>
+<h3>4. NLang&rsquo;s Implementation: The Future Has No State Machine of Its Own</h3>
+<p>With the generic behavior covered, let us look at the interface NLang exposes to developers. Calling <code>thread.spawn(f)</code> starts a background task and returns at once. If the passed function f has no return value you get a <code>Thread</code> handle, and <code>thread.join(t)</code> waits for the task to finish; if the function does return a value, what comes back is a <code>Future&lt;T&gt;</code>.</p>
+<p><code>Future&lt;T&gt;</code> exposes two core operations. <code>get()</code> takes the result, parking the current execution flow if the task has not finished; if the task failed, the exception produced inside the task is rethrown as-is. <code>isDone()</code> never waits — it only reports whether the task has produced a result.</p>
+<p><code>Promise&lt;T&gt;</code> lets the user build a result source by hand: <code>complete(v)</code> sets a success result, <code>completeExceptionally(reason)</code> marks a failure, and <code>future()</code> returns the read handle. Of repeated calls to the completion methods, only the first takes effect; every later call simply returns false. <code>Future.selectAny(array)</code> waits on a group of Futures and returns the index of whichever task produces a result first.</p>
+<p>Here NLang makes a distinctive design choice. A <code>Future&lt;T&gt;</code> object maintains no state field of its own. The three states — not done, finished, failed — live directly in the context of the virtual thread backing the spawned task. That context holds the virtual thread&rsquo;s complete execution state — frame stack, state flags, result slots — all stored inside the scheduler registry.</p>
+<p>The <code>Finished</code> and <code>Failed</code> flags are written into the context&rsquo;s state field; the result value sits in the context&rsquo;s 8-byte <code>resultCell</code> slot. The three outward-facing types <code>Future&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code>, and <code>Thread</code> have exactly the same internal shape: a context-id handle and nothing else.</p>
+<p>The &ldquo;state + waiter list&rdquo; structure from the earlier sections is stored in two pieces. The state lives in the target task&rsquo;s context; the waiting information lives in the waiter&rsquo;s own context. When an execution flow parks, it records a <code>parkHandle</code> pointing at the target context id in its own context. The wakeup logic walks the scheduler registry and finds every waiter whose <code>parkHandle</code> points back at the current context. Hosting state in the task&rsquo;s own context removes the need for multiple state copies and the risk of a copy disagreeing with the truth.</p>
+<p>The return-type decision of <code>thread.spawn</code> is made twice — once at compile time and once at runtime — and the two pieces of logic must agree. The compiler extracts the type T from <code>func&lt;T&gt;</code>: when T is void it infers <code>Thread</code>, otherwise <code>Future&lt;T&gt;</code>. At runtime the real return type of the called function decides which outward object to create, and the result-type information is recorded in the context. When the GC scans the stack, that flag tells it whether <code>resultCell</code> holds an object reference; if it does, the slot is traced into the root set.</p>
+<p><code>get()</code> is direct blocking retrieval, split into three execution branches. If the target&rsquo;s state is <code>Finished</code>, the 8 bytes of <code>resultCell</code> are copied into the local value slot and the call returns.</p>
+<p>If the target&rsquo;s state is <code>Failed</code>, the original exception object is rethrown untouched. The exception itself is a heap object and the context holds only its heap index, so the instance thrown after the wakeup is exactly the same one. Its message and backtrace were already built at throw time and survive the task boundary intact.</p>
+<p>If the task has produced no result yet, the call registers its destination address — which points inside its own parked frame, and frames keep a stable address while resident in the registry — and then parks. The whole frame stack moves into the context, yielding the carrier thread.</p>
+<p>Task completion runs a fixed sequence: mark the task done, copy the result to every parked waiter&rsquo;s registered destination, then wake all waiters. After being woken, the flow does not re-execute the function&rsquo;s logic — the program counter is still sitting at the <code>get()</code> call site.</p>
+<p>The failure branch&rsquo;s &ldquo;restore the entry and rethrow&rdquo; logic reuses the same mechanism as the channel-close broadcast described in <a href="/articles/concurrency-impl-3-channels/">Part 3</a>. The exception handle is written into the context being woken and thrown when that task resumes execution, with the call-site position untouched. From the developer&rsquo;s side it looks exactly as if this <code>get()</code> call threw the exception directly.</p>
+<p>JavaScript is far more permissive here: a rejection can carry a string or any other arbitrary value, and correctness of the failure type rests only on coding conventions, with no help from the type system.</p>
+<h3>5. Promise, selectAny and WaitGroup: Where Primitives End</h3>
+<p>An ordinary Future is driven by a spawned background task, while <code>Promise&lt;T&gt;</code> lets the user control the completion timing by hand, and its implementation is a bit special. A <code>Promise&lt;T&gt;</code> is essentially a context born in the undecided state. It is registered in the scheduler registry, and GC root scanning, join waits, and failure reporting all treat it as an ordinary virtual-thread context. The difference: its initial state is undecided, it has no executable code frames, and it never enters the run queue.</p>
+<p>The entire <code>complete</code> sequence is protected by the scheduler lock. Checking the undecided state, transitioning the state, delivering the result, and waking the waiters together form one atomic sequence. Two concurrent <code>complete</code> calls automatically fall into order; the later one sees that the state is already decided and returns false immediately. Calling <code>future()</code> on the same context repeatedly produces several independent read handles that all share one task state.</p>
+<p>For multi-way waiting, <code>Future.selectAny(futures)</code> uses a registration strategy unlike the textbook one. Instead of attaching a waiter list to every target Future, it stores a copy of the target list in the waiter&rsquo;s own context, with a fixed cap of 64 entries.</p>
+<p>The cap of 64 comes from plain engineering judgment. Real workloads rarely build very large wait sets, and when they do it usually signals that the business logic deserves a second look. The registration lives in the waiter&rsquo;s context and gets walked whenever any target task completes; keeping it under 64 entries makes the register-and-scan cost negligible.</p>
+<p>When any target task completes, the scheduler scans the registry and finds the waiters whose context list contains that task. The first task to finish wins the race: its index is written into the waiter&rsquo;s value slot and the whole target list is cleared. The registrations for the remaining tasks simply expire — no per-target unsubscribe needed.</p>
+<p>Go&rsquo;s <code>select</code> instead actively unsubscribes from every queue once a winner emerges. Under a global-lock model the two schemes are equivalent. A task that already failed also counts as &ldquo;decided&rdquo;: <code>selectAny</code> just returns its index and never throws on its own; fetching the actual exception is the developer&rsquo;s next <code>get()</code> call.</p>
+<p>Besides <code>selectAny</code> races, the other common batch-completion tool is <code>WaitGroup</code>. Curiously, it is not built into the virtual machine as a kernel primitive at all: it is implemented in the standard library <code>concurrent</code> package on top of the existing base primitives, in just over thirty lines.</p>
+<div class="codehilite"><pre><span></span><code>class WaitGroup {
+    private int m_pending;
+    private Mutex m_gate;
+    private Channel&lt;int&gt; m_done;
+    public void add(int n) {
+        m_gate.lock();
+        m_pending = m_pending + n;
+        m_gate.unlock();
+    }
+    public void done() {
+        m_gate.lock();
+        m_pending = m_pending - 1;
+        m_gate.unlock();
+        m_done.send(1);
+    }
+    public void wait() {
+        bool pending = true;
+        while (pending) {
+            m_gate.lock();
+            pending = m_pending &gt; 0;
+            m_gate.unlock();
+            if (pending) { m_done.recv(); }
+        }
+    }
+}
+</code></pre></div>
+
+<p>Internally it keeps one counter, one <code>Mutex</code>, and one unbounded <code>Channel&lt;int&gt;</code>. <code>add</code> increments the counter under the lock; <code>done()</code> decrements it inside the lock and signals after releasing the lock; <code>wait()</code> parks at <code>recv()</code> until the counter reaches zero.</p>
+<p>The signal is sent outside the lock, so extra signals can occur — but they cause no harm. Every time <code>wait()</code> wakes, it re-acquires the lock and re-reads the real count, returning only once the count is truly zero. A spurious signal costs one extra check and nothing else.</p>
+<p>Usage follows the Go WaitGroup habits: call <code>add</code> before <code>wait</code>, and match each counted increment with one <code>done</code>. One extra <code>done</code> wakes waiters early; a missing <code>done</code> leaves a waiter parked forever. NLang&rsquo;s scheduler can detect these unsourceable waits and report the deadlock on its own, so the program never hangs in silence. As a rule: if logic can be expressed cleanly at the language level, do not sink it into the VM kernel.</p>
+<h3>6. Closing</h3>
+<p>The Future/Promise abstraction adapts to wildly different concurrency models: 1:1 threads, M:N virtual threads, event loops. What separates implementations is mostly the shape of the waiting entity.</p>
+<p>NLang hosts task state in the virtual thread&rsquo;s context and keeps no separate state copy on the Future object, sidestepping the inconsistency risk of multiple copies. The choice simplifies the object exposed to users, but ties the implementation tightly to the scheduler registry — a trade specific to an M:N virtual-thread runtime. Even in a scenario like multi-way waiting, the choice among register, scan, and cleanup strategies visibly shapes runtime behavior and cost.</p>
+<h4>Reading supplement: quick glossary (appendix | not needed for the main line; skip freely if you have the background)</h4>
+<blockquote>
+<p>Short notes on some terms used above, for quick reference.</p>
+</blockquote>
+<ol>
+<li><strong>Polling</strong>: repeatedly checking completion status without blocking or parking.</li>
+<li><strong>Callback</strong>: a function registered to run after completion, instead of suspending the current execution flow in place.</li>
+<li><strong>Coloring constraint</strong>: the compile-time constraint of stackless coroutines — <code>await</code> only inside <code>async</code> functions, propagating along the call chain.</li>
+<li><strong>oneshot channel</strong>: a channel variant that carries exactly one message and is finished after that send.</li>
+<li><strong>parkHandle</strong>: the target task&rsquo;s context id recorded inside a waiter&rsquo;s context, used to locate the parked execution flow on wakeup.</li>
+<li><strong>Context</strong>: the complete execution state of a virtual thread — frame stack, state flags, and result slots.</li>
+</ol>
+<p>This post reflects NLang 0.11.x and may change later.
+Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
+Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

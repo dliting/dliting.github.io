@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Concurrent Language (Part 8): Concurrency and the Embedded Language · DLite's Blog</title>
+<meta name="description" content="Implementing a Concurrent Language (Part 8): Concurrency and the Embedded Language">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-11-06 · NLang</p>
+      <h1>Implementing a Concurrent Language (Part 8): Concurrency and the Embedded Language</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/170183969" target="_blank" rel="noopener">CSDN</a>
+      on 2026-11-06. <a href="https://blog.csdn.net/DLite/article/details/170183969" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>In desktop software whose plugins and interface are written in scripts, the hardest class of fault to track down is a script blocking the host. The symptoms are almost always the same: the window hangs at startup, the process is still there, CPU stays low, and the logs say nothing. It won&rsquo;t reproduce on the development machine, yet it reproduces every single time on the user&rsquo;s side.</p>
+<p>Dig deeper and you find it is not C++&rsquo;s own main loop that is stuck, but a script function. Attach a debugger and you learn that a plugin stopped while calling a function named <code>host.confirm</code> during startup. The pause is only the surface. Follow it down and you see that while the script sits stopped, the C++ thread is tied up by it too. Worse, the calls nest: the plugin calls <code>saveFile</code>, <code>saveFile</code> calls back into the plugin&rsquo;s <code>onProgress</code>, and <code>onProgress</code> calls <code>host.log</code>. Several layers pile up on the call stack, and when something goes wrong it is hard to say which layer is stuck. The situation seems to grow more complicated by the minute and the clock keeps ticking, and in the end you can only ask the user whether to restore the previous project.</p>
+<p>What makes this kind of fault draining is not the downtime; it is that afterwards nobody can say which side should fix it.</p>
+<p>Cross-language calls have two directions. <a href="/articles/concurrency-impl-7-native-calls/">Part 7</a> covered NLang calling C++ native code; this post covers C++ native code calling NLang. The latter is also called script embedding. Unlike launching a separate process to run a script, an embedded script and the host program (C++, say) run in the same process space.</p>
+<p>The word &ldquo;host&rdquo; does not denote the same party in the two posts. In this post, the host is the C++ side; in the previous post&rsquo;s native-call context, it was NLang&rsquo;s interpreter.</p>
+<p>With the call direction reversed, the questions that matter change too: whose thread is it, does a callback count as blocking, where does output go, can a reverse call stop and wait. Lua, V8, CPython, and JNI have all run into these questions, and their answers differ.</p>
+<h2>1. Putting the Script in the Process: What It Saves and What It Costs</h2>
+<p>Putting the script inside the process saves the handover cost of crossing a process boundary, and takes on the risk of a shared address space. The subprocess approach isolates thoroughly: a script crash does not drag the host down, and the two sides keep their own languages, versions, and crash handling; the price is that data must be serialized before it can cross the boundary, every call pays a round-trip delay, and debugging has to reach across two boundaries.</p>
+<p>Embedding skips all of that, at the cost that one wild pointer or one infinite loop in a script can strike the host directly. Both ledgers come down to the same sentence: whoever owns the process is on the hook for every cross-boundary agreement.</p>
+<p>A minimal embedding looks like this:</p>
+<div class="codehilite"><pre><span></span><code>#include &quot;nlang/embed/NLang.h&quot;
+
+int main() {
+    nlang::initialize();
+    nlang::Interpreter itp;
+    itp.load(&quot;app.ncu&quot;);
+    return itp.run();
+}
+</code></pre></div>
+
+<p>One <code>Interpreter</code> maps to one program: pick one of <code>load</code>, <code>runSource</code>, or <code>runFile</code>, <code>run</code> at most once — it returns the exit code of the script&rsquo;s <code>main</code> — and <code>call</code> as many times as you like. One choice is worth making up front: to run a second script, do you build another instance or reuse this one? My practice is to build another; two instances share no state between them, so there is no guessing how two programs might affect each other.</p>
+<p><code>load</code> takes a compiled <code>.ncu</code>. To run source directly, use <code>runSource</code>: it compiles internally and then executes, and the top-level <code>return</code> value becomes the exit code.</p>
+<h2>2. One Interpreter Instance, One Thread</h2>
+<p>In most languages, an interpreter instance has exactly one thread running behind it.</p>
+<p>The Lua manual spells it out: the <code>thread</code> type means a coroutine, nothing to do with OS threads; the library itself is reentrant and holds no global variables, but it offers no multi-thread synchronization mechanism either. If two threads share one state, serialization is up to the callers themselves. The common practice is to open one state per thread.</p>
+<p>V8&rsquo;s <code>Isolate</code> works the same way. The documentation says it may be entered by at most one thread at any instant; another thread that wants in must first synchronize through <code>v8::Locker</code>.</p>
+<p>JNI is more absolute: <code>JNIEnv</code> is valid only on the current thread. A native thread that wants to call Java must first attach with <code>AttachCurrentThread</code>, and detach with <code>DetachCurrentThread</code> when done.</p>
+<p>Their reason is the same one: an interpreter instance&rsquo;s state is in constant motion — the evaluation stack, the instruction pointer, the collection bookkeeping, the current exception — all of it changes with execution. This state can only be touched by one thread. Let two threads share one instance and they share one whole set of mutable state; what locking costs depends on how often the two sides contend, and once contention gets heavy, the time parallelism saved gets handed right back.</p>
+<p>For NLang, the simple case runs embedded scripts through <code>Interpreter</code>. One <code>Interpreter</code> instance has a single thread behind it. The tasks that run concurrently inside a script — those started by <code>thread.spawn</code>, those waiting on channels — all line up on that thread: when one suspends, the next steps up, and only one is interpreting bytecode at any instant.</p>
+<p>On this single thread, the script&rsquo;s internal concurrency works as usual: tasks started by <code>thread.spawn</code>, channels, and <code>Future/Promise</code> all take turns on this one thread, with no cross-thread sharing involved (the scheduling is covered in <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a>). Functions registered by the host are serialized for the same reason — only one runs at a time, so you never have to worry about the script mutating an object halfway through your own execution.</p>
+<p>But NLang does not stop there: it also supports multi-threaded concurrency for embedded scripts, which makes it more powerful than script languages limited to a single embedding thread. For a host to give its scripts multi-threading, it has to go below <code>Interpreter</code>, down to NLang&rsquo;s <code>VmExecutor</code> layer, and call <code>SetCarrierThreadCount(n)</code> before <code>Execute</code>. NLang&rsquo;s <code>Interpreter</code> can be seen as a thin wrapper over <code>VmExecutor</code>, supporting only single-carrier embedding.</p>
+<h2>3. Handing C++ Functions to the Script: No Library, No ABI</h2>
+<p>A script can use only what the script runtime hands it. To get at a value that only the C++ host knows, C++ must pass it in through a registered function.</p>
+<p>That takes one half from each side. C++ calls <code>registerHostFunction</code> with a name and a piece of code, and the script runtime records it in a table; the script declares a function of the same name, the two sides line up, and a call lands on that code.</p>
+<p>The whole Native Call machinery is useless here. In that direction the initiator is NLang: the C++ code lies in a separate dynamic library, exporting symbols per an ABI, and the loader still has to verify versions first. Here the initiator is C++; NLang is installed inside its process, and what gets registered is an ordinary piece of C++ code — no library to load, no ABI to check, no use for version probes. For example, suppose the script wants to know &ldquo;how long has it been since the last save&rdquo;. In the script:</p>
+<div class="codehilite"><pre><span></span><code>import io;
+native long msSinceSave();
+int main() {
+    long elapsed = msSinceSave();
+    io.print(&quot;${elapsed} ms since the last save&quot;);
+    return 0;
+}
+</code></pre></div>
+
+<p>On the C++ side, the registration looks like this:</p>
+<div class="codehilite"><pre><span></span><code>#include &lt;chrono&gt;
+#include &lt;cstdint&gt;
+#include &quot;nlang/embed/NLang.h&quot;
+
+nlang::Interpreter itp;
+static const auto savedAt = std::chrono::steady_clock::now();
+
+itp.registerHostFunction(&quot;host&quot;, &quot;msSinceSave&quot;,
+    [](const std::vector&lt;nlang::Value&gt;&amp;) {
+        auto ms = std::chrono::duration_cast&lt;std::chrono::milliseconds&gt;(
+            std::chrono::steady_clock::now() - savedAt).count();
+        return nlang::Value(int32_t(ms));
+    });
+</code></pre></div>
+
+<p>A registered function is called only when the script reaches that line, and at that moment the script stands right there. The script runtime always treats it as blocking; that protocol is detailed in <a href="/articles/concurrency-impl-7-native-calls/">Part 7</a>.</p>
+<p>Treating it as blocking costs something: however long this C++ runs is how long the script call waits, and other tasks on the same instance stand still for that stretch. What comes back is one firm rule: for code the host writes, the script runtime cannot see how long it will run — rather than guess, it treats every call as a rendezvous wait.</p>
+<p>Treating every callback as a rendezvous wait has counterparts in other languages too. However long a Lua C function runs inside <code>lua_pcall</code>, the caller waits that long; meanwhile no other thread can enter that state; Python&rsquo;s <code>PyObject_Call</code> holds the GIL, so no other thread gets in.</p>
+<p>In NLang, exceptions cross this call boundary in both directions. A C++ exception thrown by a callback becomes a <code>catch</code>able <code>Exception</code> on the script side; an exception thrown by the script keeps its original instance as it passes out through the callback, so the host receives the very same object. This is handy when writing a plugin system: an exception thrown by a plugin can be relayed to the user verbatim, with no need to construct a new one.</p>
+<h2>4. The Script&rsquo;s Output and Input</h2>
+<p>Output and input have no bearing on concurrency correctness, yet leave them out and integration with a logging panel or a command line jams up immediately. What they decide is a different matter: who decides what the script gets to see.</p>
+<p>A script&rsquo;s <code>print</code> does not reach the host&rsquo;s log panel; its default target is the process&rsquo;s standard output. To send <code>print</code> into the host&rsquo;s logging system, registering two callbacks is enough:</p>
+<div class="codehilite"><pre><span></span><code>#include &lt;cstdio&gt;
+#include &quot;nlang/embed/NLang.h&quot;
+
+nlang::Interpreter itp;
+
+itp.setOutputHandler(
+    [](const char* text) { std::printf(&quot;[nlang] %s&quot;, text); },
+    [](const char* text) { std::fprintf(stderr, &quot;[nlang-err] %s&quot;, text); });
+</code></pre></div>
+
+<p>Taking over output is something other runtimes do too; the difference is the scope you can manage. Python swaps out <code>sys.stdout</code> to steer <code>print</code> elsewhere; Lua&rsquo;s <code>print</code> is a C function in the standard library, so registering one of the same name replaces it; Node&rsquo;s <code>console</code> is a global object and can simply be overridden. Swapping at that level affects every script in the whole process; NLang makes it an instance-level registered callback, so two <code>Interpreter</code>s can each set their own.</p>
+<p>For a script to read from something else — say, input taken from the host&rsquo;s log panel — the host registers a function, and the host arranges where to read and how. Where output goes and where input is read from: the host settles both.</p>
+<h2>5. Calling the Script from C++, and When It Can Stop</h2>
+<p>The host has two ways to call into an NLang script.</p>
+<p>One is <code>call</code>, which invokes a script function once the script is running: when the host wants to call an NLang function, it goes through <code>call &lt;module name&gt;.&lt;function name&gt;</code>.</p>
+<p>Once <code>call</code> enters the script, control is handed over — and mid-execution, the script may turn around and use the VM again. Printing an object, for instance, triggers <code>toString</code>, which is tantamount to dispatching a new call into the VM in the middle of the script function&rsquo;s execution. The two layers nest into a ring: the VM waits for the user method to return while the user method is itself using the VM. <a href="/articles/concurrency-impl-6-gc-and-multicore/">Part 6</a> calls this window reentrant evaluation, and covers why it can still stop: the stack was moved onto the heap in the first place.</p>
+<p>Stopping in the middle means every stack frame in the ring must freeze at once. Again it leans on the stack living on the heap: just move a pointer, like rolling up a spread-out blueprint — the blueprint needs no redrawing, only a mark changes. Once frozen, the carrier goes off to run other tasks, and when the result comes back, execution picks up right where it left off. Earlier, waiting points inside this window were rejected outright — even <code>sleep</code> was not allowed inside <code>toString</code>; that has now been opened up.</p>
+<p>The other way is <code>run</code>: the host loads source through <code>runSource</code> or <code>runFile</code>, which compiles and runs it automatically. Script calls made through <code>run</code> can support multiple carriers, and thereby multi-threaded concurrency.</p>
+<p>On top of that, the two ways, <code>run</code> and <code>call</code>, can also be combined.</p>
+<p>If a script function is called via <code>call</code> outside a <code>run</code> execution window, parking is rejected across the board. Parking means a context yielding up its carrier; see <a href="/articles/concurrency-impl-1-choosing-a-model/">Part 1</a> for the full explanation. In this situation no carrier is running, so the moment something parks, nobody takes over. A context left suspended with no one to wake it ruins the instance, and the host&rsquo;s only recourse is to restart the process. The rejection looks strict, but it is the only policy that leaves no opening for that consequence.</p>
+<p>NLang therefore rules: outside a <code>run</code> execution window, any call that would stop the script is rejected. When that happens, it throws a catchable runtime error saying &ldquo;no carrier is running in this call window — stop here and nobody will take over&rdquo;. Rejected cases include <code>thread.yield</code>, <code>thread.sleep</code>, an unfinished <code>Future.get</code>, a contended lock, an empty channel, a full buffer, and so on. <code>thread.spawn</code> is rejected too, and the message names <code>spawn</code>: the new task has no carrier available to run it.</p>
+<p>A <code>call</code> triggered during a running <code>run</code> is not bound by this rule. In that case a carrier is running, parking works as usual, and contexts on other threads keep going.</p>
+<p>The difference between the two call windows above is only whether a carrier is running. Park with a carrier present, and yielding it still leaves someone to take over; park with no carrier, and you get an endless wait with nothing to wait on. So to call a script function via <code>call</code> outside <code>run</code>, either guarantee that it never suspends, or move the concurrent flow inside <code>run</code>.</p>
+<p>Other languages let the host call into scripts too, and mostly do it synchronously and blocking. Lua fetches the function with <code>lua_getglobal</code> and then runs <code>lua_pcall</code>, and the state stays held by the caller for the whole call; Python&rsquo;s <code>PyObject_Call</code>, JNI&rsquo;s <code>CallStaticIntMethod</code> family, and Node-API&rsquo;s <code>napi_call_function</code> work the same one-question-one-answer way — whatever the script waits for, the calling thread waits for.</p>
+<p>By comparison, NLang abstracts one more layer, splitting the window by whether a carrier is running: during <code>run</code> the script may park in the middle of a call, and outside <code>run</code> parking is always rejected. This layer is not superfluous — it concedes that sometimes the host thread is the scheduler thread, and sometimes it is not.</p>
+<p>Taken together with the native-call machinery from the previous post (script calls host) and the script embedding discussed here (host calls script), the two parallel mechanisms differ as follows:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Script calls host</th>
+<th>Host calls script</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Initiator</td>
+<td>bytecode</td>
+<td>C++</td>
+</tr>
+<tr>
+<td>Is a carrier running</td>
+<td>yes</td>
+<td>yes during <code>run</code>, no outside <code>run</code></td>
+</tr>
+<tr>
+<td>Can it park</td>
+<td>no — the callback occupies the carrier while it executes</td>
+<td>yes during <code>run</code>, rejected outside <code>run</code></td>
+</tr>
+<tr>
+<td>Who bears the cost of waiting</td>
+<td>one carrier</td>
+<td>the host&rsquo;s own thread</td>
+</tr>
+</tbody>
+</table>
+<h2>6. After Multiple Carriers, the Responsibility Lands on the C++ Side</h2>
+<p>For NLang as an embedded script, once the carrier count is turned up, the cross-boundary responsibilities have to be redrawn. Locks inside the script still belong to the VM; state shared between host and script plays by new rules.</p>
+<p>Once carriers multiply, callbacks into host native functions are no longer serialized: one may run at the same time as bytecode on another carrier, or at the same time as another callback. A cache, a file handle, a piece of interface state — as soon as both sides touch it, the host must synchronize it itself. The consequence of not synchronizing is not an immediate crash; it is two sides changing the same state at once, with the error surfacing far from its cause — the most time-consuming kind of bug to chase. That is not the script VM&rsquo;s responsibility: only the host knows which resources are shared, and the VM sees only the objects inside the script.</p>
+<p>An even easier mistake than sharing state is handing the same interpreter instance to two threads at once. An instance is not a concurrency primitive, for the same reason as Lua&rsquo;s state. One <code>Interpreter</code> is driven by one host thread at a time; two threads calling the same instance concurrently is misuse. Reentrancy protection is a check against exactly this misuse; it does no concurrency control. For concurrency, use one instance per thread, each running its own program.</p>
+<p>There is one more cost not written into the code: debugging after embedding requires someone who can read both the VM&rsquo;s stack and the host&rsquo;s call stack at the same time. That cost usually falls on whoever maintains the software, not on whoever wrote the first version.</p>
+<h2>Closing</h2>
+<p>Once a script is embedded, two concurrency models run side by side in the process. One lives in the bytecode (more complicated still once JIT is in the picture) and is the scheduler&rsquo;s to command; the other lives in C++ and is the host&rsquo;s to command. This is not a performance trade-off — it is two schedulers bound into one process, and if either side&rsquo;s assumptions break, the other side breaks with them. The agreements at the seam come down to a handful: host functions are always treated as blocking; callbacks into native functions must be short and must not throw exceptions; a window with no carrier running must not park; one interpreter instance is driven by one host thread.</p>
+<p>The script VM guarantees the script&rsquo;s own concurrency semantics; the C++ host guarantees the shared state across the boundary. With that line drawn clearly, when a plugin crashes you can split the stack by layer into which layers are C++ and which are script; when the host hangs, you no longer have to suspect that a script changed something it was never given leave to change.</p>
+<h2>References</h2>
+<ul>
+<li><a href="/articles/concurrency-impl-1-choosing-a-model/">Implementing a Concurrent Language (Part 1): Choosing a Concurrency Model</a><a href="/articles/concurrency-impl-1-choosing-a-model/">https://blog.csdn.net/DLite/article/details/169451720</a></li>
+<li><a href="/articles/concurrency-impl-2-locks-and-atomics/">Implementing a Concurrent Language (Part 2): Locks and Atomic Operations</a><a href="/articles/concurrency-impl-2-locks-and-atomics/">https://blog.csdn.net/DLite/article/details/169552814</a></li>
+<li><a href="/articles/concurrency-impl-3-channels/">Implementing a Concurrent Language (Part 3): Channels</a><a href="/articles/concurrency-impl-3-channels/">https://blog.csdn.net/DLite/article/details/169618102</a></li>
+<li><a href="/articles/concurrency-impl-4-futures-promises/">Implementing a Concurrent Language (Part 4): Future/Promise and Multi-way Waiting</a><a href="/articles/concurrency-impl-4-futures-promises/">https://blog.csdn.net/DLite/article/details/169735225</a></li>
+<li><a href="/articles/concurrency-impl-5-timers-and-scheduler/">Implementing a Concurrent Language (Part 5): Timers and the Scheduler</a><a href="/articles/concurrency-impl-5-timers-and-scheduler/">https://blog.csdn.net/DLite/article/details/169837599</a></li>
+<li><a href="/articles/concurrency-impl-6-gc-and-multicore/">Implementing a Concurrent Language (Part 6): Garbage Collection and Multiple Cores</a><a href="/articles/concurrency-impl-6-gc-and-multicore/">https://blog.csdn.net/DLite/article/details/169937936</a></li>
+<li><a href="/articles/concurrency-impl-7-native-calls/">Implementing a Concurrent Language (Part 7): Concurrency and Native Calls</a><a href="/articles/concurrency-impl-7-native-calls/">https://blog.csdn.net/DLite/article/details/170124784</a></li>
+</ul>
+<h2>Appendix: Glossary</h2>
+<p>If you run into an unfamiliar term, check here first; skipping it does not affect the main line.</p>
+<ol>
+<li><strong>Embedded language</strong>: fitting the script runtime into the host process and using an API to load, execute, and call scripts — the counterpart to the subprocess approach.</li>
+<li><strong>Reentrant evaluation</strong>: the execution window formed when the VM calls back into user code mid-operation, for example a <code>toString</code> override or a host callback.</li>
+<li><strong>Host</strong>: the side that owns the process and the main loop. In native calls this means NLang&rsquo;s script runtime; in embedding it means the C++ program.</li>
+</ol>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
+Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
