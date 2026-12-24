@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generic Types in NLang (Part 1): Choosing a Model · DLite's Blog</title>
+<meta name="description" content="Generic Types in NLang (Part 1): Choosing a Model">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-11-07 · NLang</p>
+      <h1>Generic Types in NLang (Part 1): Choosing a Model</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/170242246" target="_blank" rel="noopener">CSDN</a>
+      on 2026-11-07. <a href="https://blog.csdn.net/DLite/article/details/170242246" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>In Java, <code>List&lt;Integer&gt;</code> and <code>List&lt;String&gt;</code> use one and the same source for <code>add</code> and <code>get</code>. One body of generic source serving every instantiation (a concrete type such as <code>List&lt;Integer&gt;</code> or <code>List&lt;String&gt;</code>) is precisely the selling point of generics; how that sharing is implemented on the machine is a question the six mainstream languages answer in four groups: C++ and Rust compile a separate piece of machine code for each instantiation; C# makes <code>List&lt;int&gt;</code> and <code>List&lt;string&gt;</code> two types; Go and Swift keep the shared code and pass type information through extra hidden parameters at each call site; and Java is the case named in the opening sentence — there is only one body of code, and the type parameter is erased.</p>
+<p>The main difference between these generic implementations is not syntax: angle brackets, type parameters, and inference rules all look much alike. The real difference lies in what ends up stored in the machine: whether the code exists in one copy or many, how values of type <code>T</code> are stored, and whether the runtime knows what <code>T</code> is. These three questions are the skeleton of every generic implementation, and the answers decide not only performance, code size, and the distribution model (the form of artifact in which a library reaches its users), but even what a language can say.</p>
+<p>Before landing generics, NLang weighed the same three questions, and what it picked in the end is the dictionary route (dictionary: type information packaged up and passed along with the call — not a dictionary container). This post develops along those three questions: first one pass through each of the four mainstream routes, then a closing section on NLang&rsquo;s own three-stage selection and the language-level rules users see.</p>
+<h2>1. The Three Questions Every Generic Implementation Must Answer</h2>
+<p>The first question is how many copies of the compiled body there are. When the body of <code>add</code> compiles to machine code or bytecode, the compiler must decide whether to emit one copy per instantiation or one copy shared by all instantiations. Emitting a copy per instantiation is monomorphization; of the three sharing routes, type erasure shares most thoroughly, reification (building the concrete type at runtime), as C# does it, shares for reference types and keeps a separate copy per value type, and dictionaries either group sharing by the storage shape of the value — storage traits such as size in bytes and whether the value is a pointer (Go) — or ship one implementation carrying type metadata (Swift).</p>
+<p>The second question is how <code>T</code>&rsquo;s values are stored. An <code>int</code> is a bare 4-byte value, while a class instance is a handle pointing at a heap object. When a field or a container element is declared with type <code>T</code>, the compiler knows neither how many bytes to reserve nor whether the location holds a pointer. The four routes answer differently: monomorphization waits until the instantiation is settled and reserves space by the concrete type; erasure always stores a reference and boxes scalars first (wrapping them into a heap object); reification has the runtime build the layout per instantiation; and the dictionary route carries a type descriptor (the data inside the runtime that describes a type) along, with size and layout both living in the descriptor.</p>
+<p>The third question is whether the runtime recognizes <code>T</code>. Printing a type name, running a type test, performing a cast, catching and throwing exceptions — all require type information in the runtime&rsquo;s hands. The answers come in three grades: erasure does not even have the identity of the instantiation; monomorphization has the instantiation&rsquo;s identity (C++&rsquo;s <code>typeid</code> and Rust&rsquo;s <code>TypeId</code> can only tell whether two types are the same) but cannot produce a type descriptor usable to construct objects or inspect structure; reification and dictionaries carry full runtime type information.</p>
+<p>The four routes above are really different answers to the same three questions, and each set of answers is self-consistent. The order in which the questions get answered matters: value representation decides how expensive each route is, the demand for runtime type information further rules out routes that cannot carry type information, and the number of code bodies follows whichever route is chosen.</p>
+<h2>2. Monomorphization: One Copy of the Code per Instantiation</h2>
+<p>C++ templates are the most typical monomorphizing implementation: at compile time the template is copied once for each concrete type in use, and each copy is compiled independently. Rust follows the same road, and the official tutorial states the mechanism and the payoff plainly: monomorphization means substituting the concrete types in use into generic code at compile time, and using a generic type runs no slower than using a concrete one.</p>
+<p>Monomorphization&rsquo;s payoff is thorough performance. The machine code for <code>Vec&lt;i32&gt;</code> is written for <code>i32</code>: elements sit directly as bare values, with no boxing and no indirection, and the optimizer can inline functions and specialize for the concrete type (rewrite a version of the code just for that type). The C++ claim of zero-cost abstractions has real backing: at runtime there is no generic machinery at all, everything is settled at compile time.</p>
+<p>But monomorphization&rsquo;s troubles arrive with &ldquo;one copy per instantiation&rdquo; as well. Code size grows with instantiation combinations, and C++ programmers have long had the experience of templates stretching link times and fattening binaries. The distribution problem is more awkward: the side using the library (the consumer, below) must be able to instantiate the template. C++ libraries ship headers; Rust libraries ship rlib artifacts (the distributable files a build produces), which carry, alongside the compiled machine code, compiler-readable metadata so the consumer can instantiate on the spot; an artifact of pure machine code cannot carry template information.</p>
+<p>Beyond distribution, the information on the runtime side is equally thin: the runtime holds only the instantiation&rsquo;s identity. C++&rsquo;s <code>typeid</code> and Rust&rsquo;s <code>TypeId</code> can tell <code>Vec&lt;i32&gt;</code> from <code>Vec&lt;i64&gt;</code>, but that identity only tells whether two types are the same — it cannot answer questions about a type&rsquo;s structure, and objects cannot be built from it. The boundary between generics and the C interface (called the C interface boundary below) cannot be crossed either: generic functions cannot be exported to C, because C has no concept of instantiation.</p>
+<p>Monomorphization trades code size, compile time, and distribution capability for single-instance performance, and it suits a distribution model in which the consumer takes part in instantiation: headers and rlibs alike require the consumer to hold an instantiable definition.</p>
+<h2>3. Type Erasure: One Body of Code, <code>T</code> Wearing a Uniform Coat</h2>
+<p>Java chose the other extreme: a generic class compiles into one piece of bytecode, and at compile time all type parameters are erased. The Java Language Specification states the rule plainly: the erasure target of a type parameter (called a type variable in the specification) is its type bound (a constraint such as <code>T extends Number</code>); when the bound lists several types, the first is taken, and an unbounded <code>T</code> erases to <code>Object</code>. What the runtime holds is <code>List</code>, not <code>List&lt;String&gt;</code>; type arguments live only in signature metadata, for the compiler&rsquo;s checking.</p>
+<p>Erasure&rsquo;s sharing is total: one body of code, the smallest footprint, bytecode versions mutually compatible, old call code that predates generics spared recompilation, and <code>List</code> and <code>List&lt;String&gt;</code> one and the same class at runtime. But erasure pays its price in two places.</p>
+<p>The first is boxing. Type arguments can only be reference types or wildcards, so an <code>int</code> has to put on the <code>Integer</code> coat before it can enter a <code>List</code>. The cost of boxing comes in two tiers. Inside -128 to 127, the specification guarantees that whenever the boxed value comes from a constant expression, boxing the same value yields the same object, and mainstream JVM implementations such as HotSpot cache the whole range by default; outside the range the specification permits sharing but does not require it, and HotSpot creates a new object on every boxing by default. The one extra dereference on read (following the reference to fetch the value on the heap) is a fixed cost shared by both tiers; whether a new object is created on write is the difference between them.</p>
+<p>The second is that the runtime does not know <code>T</code>, so the language layer (the rules users see when they write code) has to route around the gap: <code>new T()</code> cannot be written, <code>instanceof List&lt;String&gt;</code> is illegal, objects carry no type arguments of their own, and reflection can recover type arguments only from the declared signature. This state of affairs has one more name: although every type parameter is erased, some types remain fully usable at runtime, and those types are called reifiable — not the same thing as reification in section 4, and the word will not be used again below.</p>
+<p>Erasure&rsquo;s trade-off is clear: sharing and compatibility pushed to the limit, paid for with boxing on hot paths and the absence of runtime type information. The boxing pain has a hidden premise: Java represents value types and reference types differently, a scalar such as <code>int</code> does not fit into a location made for object references, and boxing first is the only way in.</p>
+<h2>4. Reification: The Runtime Builds Types per Instantiation</h2>
+<p>C# walks the middle route: metadata keeps the type parameters, and the runtime constructs the concrete types per instantiation. Microsoft&rsquo;s &ldquo;Generics in the Runtime&rdquo; page states the mechanism: each distinct value-type argument gets its own specialized version, so <code>Stack&lt;int&gt;</code> and <code>Stack&lt;long&gt;</code> are two copies of code; reference types share — the first time one is constructed with any reference type, a specialized version storing object references is generated, and every later reference-type instantiation reuses it, because a reference is always the same size.</p>
+<p>Reification&rsquo;s payoff also follows straight from the mechanism: value types need no boxing, and the official documentation says plainly that generic collections storing value types usually perform better because no boxing is needed. The runtime knows <code>T</code>: <code>typeof(List&lt;int&gt;)</code> is a real type, and reflection, casts, and printing all work normally.</p>
+<p>But reification&rsquo;s price is runtime complexity. The runtime has to know how to construct types, cache instantiations, and decide when to use a specialized version and when to share, and that machinery is far bigger than erasure&rsquo;s &ldquo;throw the types away&rdquo;. Code size lands between monomorphization and erasure: one copy per value type.</p>
+<p>The C interface boundary still stops you on the C# route. The dotnet/runtime repository has a discussion titled &ldquo;Why are generics not supported with PInvoke&rdquo;, and the maintainer for P/Invoke interop (the mechanism by which .NET calls C-style native functions) gives three reasons: P/Invoke was designed to represent C&rsquo;s exported functions, and C has no concept of generics; the mechanism was written for .NET 1.0, before generics existed, and was not extended when generics arrived; and the current mechanism supports only a single IL stub (a short piece of forwarding intermediate-language code). Asked whether there is a technical obstacle, he answered that he cannot think of an obvious one under the current dynamic IL stub system, but the engineering would be substantial, and his personal assessment is that the payoff is small. The hardest of the three reasons lies on the far side of the boundary: C does not recognize <code>T</code>, and a generic function has no representation in C to be handed across. The maintainer also gives a workaround: a generic wrapper function that internally calls a P/Invoke declaration with no type arguments.</p>
+<p>Full runtime type information and runtime complexity are two faces of one thing here.</p>
+<h2>5. Dictionaries: One Body of Code, Type Information Passed as an Argument</h2>
+<p>Go 1.18&rsquo;s generics are the dictionary route fully implemented, and the implementation design document takes the mechanism down to engineering detail: every call to a generic function carries a hidden parameter called a dictionary, holding the type arguments&rsquo; runtime type descriptors, types derived from them (such as <code>*T</code> and <code>[]T</code>), interface method tables (used to find a method implementation when calling through an interface), and the rest. A generic function is never &ldquo;compiled once for all type arguments&rdquo;; the sharing boundary is drawn at groups.</p>
+<p>The grouping rule is necessary and sufficient: types that are all pointers form one group, and non-pointer types are grouped one by one by underlying type (the type left over after stripping type aliases). Go calls this grouping gcshape: all pointer types share one shape and are named by the same shape type, with <code>*uint8</code> standing for the group; slices, maps, and strings each have their own underlying type and form their own groups.</p>
+<p>The grouping is drawn finely as well: <code>int</code> and <code>float64</code> are in different groups, because integer and floating-point arithmetic differ anyway; <code>int16</code> and <code>int32</code> are also in different groups, because Go&rsquo;s shift rules differ by integer type and sharing one implementation would change the semantics. The fine drawing has one more purpose: it keeps built-in operators outside the dictionary — the implementation of <code>+</code> for a given type is fixed into the shape&rsquo;s instantiation at compile time, so the dictionary never needs to carry it.</p>
+<p>Swift walks a similar road with a different center of gravity: generic code keeps one general implementation, type parameter information is passed at the call, and a value whose layout is unknown is passed as a memory address rather than by value itself; metadata records are created on demand by the runtime, and the ABI (the binary-level convention for how arguments are passed and values are represented across a language boundary) promises every type a unique metadata record, with two metadata pointers comparing equal exactly when the two types are equal. Whether two types are equal therefore reduces to a single pointer comparison, with no field-by-field comparison left.</p>
+<p>For the demand that wants both one body of code and a runtime that knows <code>T</code>, the dictionary satisfies both at once: one body of code, shared up to the shape boundary; a runtime that knows <code>T</code>, because the dictionary carries the type information along. The number of copies therefore converges on shape combinations instead of exploding across type combinations. The price is indirection and convention: generic operations on <code>T</code> reach the type information through the dictionary before dispatching (finding and invoking the method to run); the calling convention changes with it, and every call crossing a generic context carries the hidden parameter — a non-generic function calling a generic function is no exception. The exclusion of built-in operators from the dictionary noted above is one place where this indirect cost is clawed back.</p>
+<p>Shape grouping carries one more cost: the finer the shapes are drawn, the more the instantiation count grows with shape combinations. The saving grace is that shape combinations are decided by the merged shapes: the type arguments in use are coalesced into shapes first, with all pointer-like arguments folding into the same shape, so the combination space is far smaller than that of the type arguments themselves.</p>
+<h2>6. The Four Routes Side by Side</h2>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Monomorphization</th>
+<th>Erasure</th>
+<th>Reification</th>
+<th>Dictionary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code body</td>
+<td>one per instantiation</td>
+<td>one</td>
+<td>per value type, shared for reference types</td>
+<td>Go one per shape, Swift one with metadata</td>
+</tr>
+<tr>
+<td>Representation of <code>T</code> values</td>
+<td>bare value</td>
+<td>boxed reference</td>
+<td>bare for value types, shared for references</td>
+<td>Go representation per shape, Swift layout per metadata</td>
+</tr>
+<tr>
+<td>Runtime knows <code>T</code></td>
+<td>instantiation identity only</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Boxing</td>
+<td>none</td>
+<td>every scalar boxed</td>
+<td>value types not boxed</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Code size</td>
+<td>grows with combinations</td>
+<td>smallest</td>
+<td>medium</td>
+<td>small (Go grows with shape combinations)</td>
+</tr>
+<tr>
+<td>Binary distribution</td>
+<td>must carry instantiable template info</td>
+<td>bytecode suffices</td>
+<td>metadata suffices</td>
+<td>must carry template and dictionary info (Go)</td>
+</tr>
+<tr>
+<td>C interface boundary</td>
+<td>cannot export</td>
+<td><code>T</code> invisible</td>
+<td>P/Invoke forbids</td>
+<td>hidden parameter cannot cross C</td>
+</tr>
+<tr>
+<td>Representatives</td>
+<td>Rust, C++</td>
+<td>Java</td>
+<td>C#/.NET</td>
+<td>Go 1.18, Swift</td>
+</tr>
+</tbody>
+</table>
+<p>The comparison table is only raw material; the judgment has to be made separately. The real question is not &ldquo;which route is best&rdquo; but &ldquo;given this language&rsquo;s value representation, distribution model, and runtime type information needs, which routes are open to it&rdquo;; once the requirements get specific, the routes that stay open may shrink to one.</p>
+<h2>7. What the Choice Really Depends On</h2>
+<p>The first decisive premise is value representation. In a language with a uniform value representation — every value occupies a storage location of the same size and heap objects always live as handles — the erasure and dictionary routes pay nothing extra for two value representations; in a language where <code>int</code> and objects are represented differently, erasure necessarily boxes, and monomorphization and reification come out natural instead. Java&rsquo;s boxing pain is not erasure&rsquo;s design mistake; it is a debt carried by the value representation.</p>
+<p>The second decisive premise is the demand for runtime type information, which sets the lower bound on the type information the runtime must carry. If a language needs generic instantiations in exception catching, type tests, or serialization, what it needs is complete type information usable for dispatch and construction: pure erasure lacks even the instantiation&rsquo;s identity and is ruled out on the spot; pure monomorphization has only the identity and cannot answer questions about a type&rsquo;s structure. Conversely, when that information is not needed, erasure&rsquo;s simplicity is hard to refuse.</p>
+<p>Beyond the premises stand two hard constraints. The first hides in the distribution model: it is easy to underestimate, but no less binding for that. Once the form of distribution is settled it is very hard to reverse — what the consumer ends up holding is decided by it, and it in turn pins the selection. Monomorphization requires the consumer to hold the template, and a language that distributes compiled artifacts never gets an instantiable template: JVM bytecode, .NET metadata, and NLang&rsquo;s current <code>.ncu</code> are all in this form, so monomorphization was never a candidate.</p>
+<p>The second hard constraint is the C interface boundary that all four routes face; they differ only in how they face it: monomorphization cannot export, erasure cannot see it, reification forbids it outright, and the dictionary&rsquo;s hidden parameter cannot cross C either. Crossing the boundary takes roughly two kinds of approach: either never let <code>T</code> across — precisely the wrapping idea the C# maintainer suggested, with whole batches of wrapper functions handed to a code generator at volume — or turn the type information into a data structure both sides can read and pass that across.</p>
+<h2>8. Where NLang Lands: A Three-Stage Selection</h2>
+<p>NLang&rsquo;s current runtime is a bytecode virtual machine: every variable&rsquo;s value sits in a fixed 8-byte storage slot, scalars go straight into the slot, heap objects go in as handles; the artifact is the compiled <code>.ncu</code>; and the host (the program that embeds and drives NLang) is C++, with a native function registration mechanism. These facts predate the selection and set the range of what is selectable.</p>
+<p>The selection started from &ldquo;the two forms are mutually exclusive&rdquo;: a generic class either binds its template to the host with all methods implemented in C++, or compiles the template with all methods going through bytecode, no mixing. That road was rejected quickly, because from the user&rsquo;s side the interface is awkward: the fact that one method in a class needs binding to the host does not mean the rest do.</p>
+<p>Rejected next was per-instantiation monomorphization, for three reasons: code volume inflates with instantiation combinations; across compilation units (library and user code compiled separately) the consumer must recompile the template code; and it runs against the existing architecture. Checking the code showed further that NLang&rsquo;s instantiations already share one template name carrying neither type arguments nor a package prefix: a generic class&rsquo;s class-metadata entry is registered by its unqualified name (the template name without a package prefix, such as <code>Box</code>), while ordinary classes use the fully qualified name (the full name with the package prefix, such as <code>a.Box</code>). A generic class template occupies exactly one entry in the runtime&rsquo;s class metadata (the runtime entry that describes a class, equivalent to the JVM&rsquo;s Klass or .NET&rsquo;s MethodTable), a generic interface one interface record, and a generic free function (a top-level function with type parameters) one function record in the function table. Instance-method dispatch already goes dynamically by name through the receiver object. The status quo, then, is not per-instantiation code duplication: introducing monomorphization would be introducing a new mechanism, not preserving an old one.</p>
+<p>What was adopted last is the dictionary model: each generic template yields exactly one record of its kind (generic classes a class-metadata entry, generic interfaces an interface record, generic free functions a function record), method bodies and function bodies are each compiled exactly once against the type parameters, and the type parameters in signatures and fields keep their parameterized form (the signature still reads <code>T</code>); instantiation happens at the compiler&rsquo;s resolution stage as signature substitution (replacing the <code>T</code>s in a signature with type arguments), for type checking to use. On the runtime side, by the current design, type information is carried by an instantiation descriptor: the descriptor records the type argument&rsquo;s name, the kind it resolves to (class, array, scalar, and so on), and its nested structure.</p>
+<p>In the current implementation there are two places the runtime keeps the descriptor at hand: a generic instance object occupies one cell in a side table maintained alongside the heap (in host memory), holding its own descriptor — its role is what the class pointer in the JVM object header or the method table pointer in the .NET object header does, except collected into an off-heap table indexed by object number; a call with no receiver has the call site deliver the descriptor into the callee&rsquo;s call frame. A call frame is the record a call owns alone, holding arguments, local variables, and the return location. The division of labor over where type information lives is covered in <em>Generic Types in NLang (Part 2): Instantiation Sharing</em>.</p>
+<p>Three architectural facts hold the dictionary route up; in NLang it walks with the existing architecture rather than against it. The first fact is the slot: a uniform 8-byte slot means a <code>T</code> field occupies exactly one slot for any type argument, a <code>T[]</code> field is one handle, and one template layout holds for every instantiation.</p>
+<p>The second fact is dispatch: methods dispatch dynamically by name through the receiver object, so member calls on <code>T</code> need no new mechanism.</p>
+<p>The third fact is the artifact: the <code>.ncu</code> artifact already serializes class metadata and function bytecode, and distribution across compilation units is &ldquo;one record plus one body of bytecode&rdquo;, sparing the consumer recompilation — exactly what monomorphization cannot give.</p>
+<p>What remains is the C interface boundary, which the descriptor answers. By the current design, the host interface ABI gains two callbacks, <code>typeArgCount</code> and <code>typeArgName</code>, which carry type-argument descriptors at call time; once wired in, the host can ask &ldquo;what is <code>T</code> this time&rdquo; when a native method is called. C# never let generics cross P/Invoke, and the maintainer&rsquo;s personal judgment was that the payoff cannot support the engineering; the difficulty was always the missing representation of <code>T</code> on the far side, and NLang describing <code>T</code> as a data structure supplies exactly that representation, which is what makes this boundary discussable at all (the C interface boundary itself is detailed in <a href="/articles/concurrency-impl-7-native-calls/">Implementing a Concurrent Language (Part 7): Concurrency and Native Calls</a>).</p>
+<h2>9. The Language Layer: What Users See</h2>
+<p>Once the selection is folded into the language layer, users need remember only a few rules.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Box&lt;T&gt; {
+    public T value;
+    public Box(T v) { this.value = v; }
+    public T get() { return this.value; }
+}
+
+class Pair&lt;K, V&gt; {
+    public K key;
+    public V value;
+    public Pair(K k, V v) { this.key = k; this.value = v; }
+}
+
+class Node&lt;T&gt; {
+    public T value;
+    public Node&lt;T&gt; next;
+    public Node(T v) { this.value = v; }
+}
+
+int main() {
+    Box&lt;int&gt; b = Box(7);
+    Box&lt;string&gt; s = Box(&quot;hello&quot;);
+    Pair&lt;string, int&gt; p = Pair(&quot;answer&quot;, b.get());
+    Node&lt;int&gt; head = Node(1);
+    head.next = Node(2);
+    List&lt;Array&lt;int&gt;&gt; grid = {};
+    grid.add([1, 2]);
+    grid.add([3, 4]);
+    io.print(&quot;box: &quot; + b.get() + &quot; / &quot; + s.get());
+    io.print(&quot;pair: &quot; + p.key + &quot; = &quot; + p.value);
+    io.print(&quot;chain: &quot; + head.value + &quot; -&gt; &quot; + head.next.value);
+    io.print(&quot;grid[1][0]: &quot; + grid[1][0]);
+    return 0;
+}
+</code></pre></div>
+
+<p>Actual output:</p>
+<div class="codehilite"><pre><span></span><code>box: 7 / hello
+pair: answer = 7
+chain: 1 -&gt; 2
+grid[1][0]: 3
+</code></pre></div>
+
+<p>The language-layer rules are four; the first two come straight from the selection above, the third draws the boundary of the instantiation mechanism, and the fourth comes from the existing design of array types. First, construction writes only the type name with no angle brackets, and the instantiation is read from the declared type, so in the line <code>Box&lt;int&gt; b = Box(7);</code> the angle brackets appear exactly once. Second, each instantiation is an incompatible type and method checking runs against the substituted signature: in the example <code>grid</code>&rsquo;s element type is <code>Array&lt;int&gt;</code>, its <code>add</code> accepts only that element type, and <code>grid.add("wrong")</code> is a compile error. Third, a generic class may refer to itself — <code>Node&lt;T&gt;</code>&rsquo;s <code>next</code> field is a <code>Node&lt;T&gt;</code>; but a field type that nests a new instantiation over itself, such as <code>A&lt;A&lt;T&gt;&gt;</code>, is rejected. Other nesting spellings are allowed, the self-nesting chain expands to at most 16 levels, and nestings whose arguments are all known are exempt from that limit. Fourth, <code>List&lt;Array&lt;int&gt;&gt;</code> and <code>List&lt;int[]&gt;</code> are two spellings of the same type, and elements fetched keep their array type.</p>
+<p>In the current design, every instantiation of the built-in containers <code>List</code> and <code>Dict</code> shares one runtime class, and elements share exactly one representation: always a handle pointing at a heap object. Scalars, <code>string</code>, and enums are boxed on insertion. What decides storage by reference is not the slot&rsquo;s size but the element access logic the built-in containers share: that logic must treat every element as a reference, and comparing by content means following the handle out to the value on the heap, so under that logic the handle is the only representation that holds for every type argument. A user generic class&rsquo;s <code>T</code> field is different: accessing it just moves 8 bytes into or out of the slot without reading the content; what sits in the slot follows the type argument, and a scalar goes straight in.</p>
+<p>Storage by reference is about storage, not value semantics. A scalar comes back as an unboxed copy, and changing the copy does not touch the container; a class element comes back as the same handle, and a change goes to the shared object. The comparisons in <code>indexOf</code> and <code>contains</code> split along the same line: boxed values compare by content, classes and arrays by handle identity. Boxing does not share equal values and has no small-integer cache like Java&rsquo;s; every boxing creates a fresh object on the heap, costing more space than the bare value, and for a bulk <code>List&lt;int&gt;</code> the allocation pressure is this design&rsquo;s real cost.</p>
+<p>Arrays, as a special kind of container, take another road: an <code>int[]</code> stores its elements compactly at their element width, unboxed.</p>
+<h2>Closing</h2>
+<p>The four routes above come down, at root, to four answers to the same three questions, and the choice among them is decided by the language&rsquo;s value representation, distribution model, and runtime type information needs — syntax is only the wrapping of the answer. As for the hard constraint of the C interface boundary, it is a limit all four routes share, and it does not change what the choice comes to.</p>
+<p>Route by route: a language whose consumer takes part in instantiation and does not require runtime type information suits monomorphization; a language whose values all occupy same-sized storage locations and which needs no runtime <code>T</code> suits erasure. The reification route has to be fed by a heavyweight runtime, and not every language can afford it. As for the demand that wants the code body fixed at compile time with no runtime-generated specializations while still carrying <code>T</code> into the runtime, the dictionary is so far the only route anyone has made work, and the indirect cost is its price.</p>
+<p>NLang&rsquo;s answer follows its own shape: the uniform slot lets one layout serve every instantiation, name-based dispatch removes the need for a new mechanism for calls on <code>T</code>, the binary artifact makes template-plus-descriptor necessary, and the native host gives the descriptor something to do.</p>
+<p>This post is Part 1 of the &ldquo;Generic Types in NLang&rdquo; series.</p>
+<h2>References</h2>
+<ul>
+<li>The Rust Programming Language 10-1: Generic Data Types https://doc.rust-lang.org/book/ch10-01-syntax.html</li>
+<li>Java Language Specification §4.5, §4.6, §4.7 https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html</li>
+<li>Java Language Specification §5.1.7 (boxing conversion) https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html</li>
+<li>Swift ABI: Type Metadata https://github.com/apple/swift/blob/main/docs/ABI/TypeMetadata.rst</li>
+<li>Swift ABI: Calling Convention https://github.com/apple/swift/blob/main/docs/ABI/CallingConvention.rst</li>
+<li>Go 1.18 Implementation of Generics via Dictionaries and Gcshape Stenciling https://github.com/golang/proposal/blob/master/design/generics-implementation-dictionaries-go1.18.md</li>
+<li>Microsoft docs: Generics in the Runtime https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/generics/generics-in-the-run-time</li>
+<li>Microsoft docs: Introduction to Generics https://learn.microsoft.com/en-us/dotnet/standard/generics/</li>
+<li>dotnet/runtime discussion: Why are generics not supported with PInvoke https://github.com/dotnet/runtime/discussions/46204</li>
+<li><a href="/articles/concurrency-impl-7-native-calls/">Implementing a Concurrent Language (Part 7): Concurrency and Native Calls</a></li>
+</ul>
+<h2>Appendix: Glossary</h2>
+<p>If you run into an unfamiliar term, check here first; skipping it does not affect the main line.</p>
+<ol>
+<li><strong>Monomorphization</strong>: at compile time, generating an independent copy of generic code for each concrete type in use.</li>
+<li><strong>Type erasure</strong>: erasing the type parameters at compile time so generic code compiles into one body of code, replacing <code>T</code> with its bound type, and an unbounded <code>T</code> with <code>Object</code>.</li>
+<li><strong>Reification</strong>: constructing concrete types at runtime per instantiation, with type arguments available at runtime.</li>
+<li><strong>Dictionary</strong>: hidden data passed along with a call&rsquo;s parameters, carrying type information such as the type arguments&rsquo; type descriptors, derived types, and method tables.</li>
+<li><strong>Instantiation</strong>: the process of filling type arguments into a generic definition to get a concrete type; this post also uses the word for the resulting concrete type — <code>List&lt;int&gt;</code>, for example, obtained by filling <code>int</code> into <code>List&lt;T&gt;</code>.</li>
+<li><strong>Type descriptor</strong>: structured data that identifies a type at runtime. In Go&rsquo;s dictionaries it means the runtime type descriptor of a concrete type (a <code>runtime._type</code> pointer); NLang&rsquo;s instantiation descriptor additionally records the type argument&rsquo;s name, kind, and nesting structure.</li>
+<li><strong>Side table</strong>: an auxiliary table maintained cell by cell alongside the heap: the i-th object on the heap stores its type descriptor in cell i of the table, and an array stores its element type descriptor. The table lives in host memory, outside the garbage collector&rsquo;s scan; keeping the descriptor stored here rather than in a slot on the object itself avoids disturbing the field offsets compiled into the bytecode.</li>
+<li><strong>Class metadata</strong>: the runtime entry that describes a class, holding its name, methods, and static area. Ordinary classes are registered by fully qualified name; generic classes by the template&rsquo;s unqualified name, one entry per generic template, shared by all instantiations. Equivalent to the JVM&rsquo;s Klass or .NET&rsquo;s MethodTable.</li>
+<li><strong>Boxing</strong>: converting a scalar value into a heap object so it can be stored in a location made for references.</li>
+<li><strong>Unboxing</strong>: restoring a boxed heap object to its original value, the inverse of boxing.</li>
+<li><strong>Slot</strong>: a fixed-size storage unit the virtual machine reserves for each variable location. In NLang&rsquo;s current runtime every slot is fixed at 8 bytes; scalars go straight into the slot and heap objects go in as handles.</li>
+<li><strong>Handle</strong>: a reference value pointing at an object on the heap, functioning as a garbage-collected pointer.</li>
+<li><strong>Artifact</strong>: a distributable file produced by the build or delivered with a library — C++ headers, Rust rlibs, NLang&rsquo;s <code>.ncu</code>.</li>
+<li><strong>Consumer</strong>: the side that uses a library, as opposed to the side that provides it.</li>
+<li><strong>Distribution and dispatch</strong>: these two words mean different things in this post. Distribution is what form of artifact a library hands to its users — headers, rlibs, bytecode artifacts; dispatch is how a single call finds the method to execute.</li>
+<li><strong>Language layer</strong>: the rules users see when they write code, as opposed to how things are implemented on the machine.</li>
+<li><strong>gcshape</strong>: Go&rsquo;s instantiation-sharing grouping: types that are all pointers, or that share an underlying type, form one group, and all types in a group share one instantiation of the code.</li>
+<li><strong>Stub</strong>: a short piece of code that automatically forwards a call to the real implementation; the IL stub mentioned in the text is the intermediate-language code .NET generates for P/Invoke native calls.</li>
+<li><strong>P/Invoke</strong>: the mechanism by which .NET calls C-style native functions.</li>
+<li><strong>Host</strong>: a program that embeds and drives another language&rsquo;s runtime; here, the C++ program that embeds NLang.</li>
+<li><strong>Frame (call frame)</strong>: a small record the runtime opens for each call, holding arguments, local variables, and the return location.</li>
+<li><strong>ABI (application binary interface)</strong>: the binary-level convention for how arguments are passed and values are represented across a language boundary.</li>
+<li><strong>Unqualified name and fully qualified name</strong>: an unqualified name is a type name with no package prefix, such as <code>Box</code>; a fully qualified name carries the prefix and is the complete name, such as <code>a.Box</code>. Generic class templates register their class metadata by unqualified name; ordinary classes by fully qualified name.</li>
+</ol>
+<h2>Getting and updating</h2>
+<p>This discussion is based on NLang 0.13.x and may change.</p>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generic Types in NLang (Part 4): Minting and Binding the Generic Type Descriptor · DLite's Blog</title>
+<meta name="description" content="Generic Types in NLang (Part 4): Minting and Binding the Generic Type Descriptor">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-11-14 · NLang</p>
+      <h1>Generic Types in NLang (Part 4): Minting and Binding the Generic Type Descriptor</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/170780587" target="_blank" rel="noopener">CSDN</a>
+      on 2026-11-14. <a href="https://blog.csdn.net/DLite/article/details/170780587" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Inside the same method of the generic class <code>Factory&lt;T&gt;</code> sit two lines of code that look almost identical.</p>
+<div class="codehilite"><pre><span></span><code>Box&lt;int&gt; a = Box(7);
+Box&lt;T&gt; b = Box(v);
+</code></pre></div>
+
+<p>When <code>T</code> is <code>int</code> and <code>v</code> is also 7, the two objects have exactly the same type and contents. Yet in NLang&rsquo;s disassembly the first construction instruction reads <code>boxes.Box&lt;int&gt;</code>, while the second carries only a number: <code>composition#2</code>.</p>
+<p>The compiler plainly knows the caller passed an <code>int</code> — so why is the second object&rsquo;s type left undecided until runtime?</p>
+<h2>1. Type Information in Shared Code</h2>
+<p>Suppose the program also uses <code>Factory&lt;string&gt;</code>. If the compiler generated two separate method bodies, one for <code>Factory&lt;int&gt;</code> and one for <code>Factory&lt;string&gt;</code>, it could replace <code>T</code> with the concrete type in each one. That is exactly monomorphization, the scheme Rust uses when it compiles generic functions.</p>
+<p>If the two calls share a single method body, the <code>T</code> on the second line has two possible values. Looking at that line alone, the virtual machine cannot tell whether it should create a <code>Box&lt;int&gt;</code> or a <code>Box&lt;string&gt;</code> this time.</p>
+<p>One fix is for the caller to pass the needed type information along with the call. Go 1.18&rsquo;s generic implementation is one example: the compiler prepares dictionaries for the shared code. If a function body needs the runtime type of <code>[]T</code>, the dictionary can carry the slice&rsquo;s type information with the arguments already substituted, so the function can look up the type it needs while executing.</p>
+<p>NLang also lets shared code take its type arguments from the calling context, but it splits the information needed to construct <code>Box&lt;T&gt;</code> across two places. The compiler records in the module how to compose the type; the virtual machine fetches the value of <code>T</code> from the current call frame when it executes the construction instruction. The payoff is that one record can be reused by different calls. The price is that when execution reaches this point, the virtual machine still has to complete a type binding.</p>
+<h2>2. Two Construction Instructions</h2>
+<p>Complete the opening snippet and save it as <code>boxes.n</code>. <code>Box</code>&rsquo;s <code>name()</code> method returns its own generic type name, which makes the result of each construction easy to observe.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Box&lt;T&gt; {
+    public T value;
+    public Box(T v) { value = v; }
+    public string name() { return typeName(Box&lt;T&gt;); }
+}
+
+class Factory&lt;T&gt; {
+    public void show(T v) {
+        Box&lt;int&gt; a = Box(7);
+        Box&lt;T&gt; b = Box(v);
+        io.print(a.name());
+        io.print(b.name());
+    }
+}
+
+int main() {
+    Factory&lt;int&gt; fi = Factory&lt;int&gt;();
+    Factory&lt;string&gt; fs = Factory&lt;string&gt;();
+    fi.show(7);
+    fs.show(&quot;abc&quot;);
+    return 0;
+}
+</code></pre></div>
+
+<p>Run <code>ncc build boxes.n</code> to compile, then <code>nvm boxes.ncu</code> to run it. The first two lines come from <code>fi.show(7)</code>, the last two from <code>fs.show("abc")</code>. The <code>boxes</code> in the output is the module name.</p>
+<div class="codehilite"><pre><span></span><code>boxes.Box&lt;int&gt;
+boxes.Box&lt;int&gt;
+boxes.Box&lt;int&gt;
+boxes.Box&lt;string&gt;
+</code></pre></div>
+
+<p>The first call shows no difference. On the second call, <code>a</code> is still a <code>Box&lt;int&gt;</code>, and only <code>b</code> follows <code>Factory</code>&rsquo;s type argument and becomes a <code>Box&lt;string&gt;</code>.</p>
+<p>Run <code>ndisasm -func show boxes.ncu</code> and pull the two object-allocating instructions out of the single <code>show</code> method body.</p>
+<div class="codehilite"><pre><span></span><code>0008: new 64 class=0 Box desc=boxes.Box&lt;int&gt;
+0035: new 64 class=0 Box desc=composition#2
+</code></pre></div>
+
+<p>Both instructions read <code>class=0 Box</code>. The 0 locates <code>Box</code>&rsquo;s class definition, but it cannot tell <code>Box&lt;int&gt;</code> from <code>Box&lt;string&gt;</code>. Telling the two apart takes a piece of metadata that records the concrete type arguments: a <strong>type descriptor</strong>.</p>
+<p>The <code>desc</code> field of both instructions actually holds an index into the module&rsquo;s descriptor table. The disassembler looks the entry up and chooses how to display it based on what the entry contains.</p>
+<ul>
+<li>A <strong>static entry</strong> records a type that is already settled. The entry referenced by the first instruction stores the full type name <code>boxes.Box&lt;int&gt;</code>, so the disassembler prints it directly.</li>
+<li>A <strong>composition record</strong> describes how to build a type. The record referenced by the second instruction names the template <code>boxes.Box</code> and says the first type argument must come from the current <code>Factory</code> instance&rsquo;s type information. The 2 in <code>composition#2</code> is that record&rsquo;s index in the table.</li>
+</ul>
+<p><img alt="Two new instructions in the same show method body. The first takes the descriptor for Box&lt;int&gt; directly; the second derives the descriptor for Box&lt;int&gt; or Box&lt;string&gt; from the T in the current call frame." src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding.png" /></p>
+<p>The easiest thing to confuse here is <strong>where the object&rsquo;s value and the type arguments come from</strong>. The <code>v</code> in <code>Box(v)</code> supplies the value to store in the object; the <code>Box&lt;T&gt;</code> on the left gives the type being constructed. Even though the runtime can see which object <code>v</code> points at, it cannot infer <code>T</code> from that.</p>
+<p>Add two classes to the same file, then put the following two calls before <code>return 0;</code> in <code>main</code>.</p>
+<div class="codehilite"><pre><span></span><code>// class definitions go before main
+class Animal { }
+class Cat : Animal { }
+
+// the following two lines go inside main
+Factory&lt;Animal&gt; f = Factory&lt;Animal&gt;();
+f.show(Cat());
+</code></pre></div>
+
+<p>The last output line is <code>boxes.Box&lt;boxes.Animal&gt;</code>. The object passed in is a <code>Cat</code> instance, but <code>Factory</code>&rsquo;s type argument is <code>Animal</code>. If the virtual machine constructed a <code>Box&lt;Cat&gt;</code> from the object&rsquo;s actual type, it would change what <code>Box&lt;T&gt;</code> means in the source.</p>
+<h2>3. When Type Parameters Are Bound</h2>
+<p>Back to the original two lines. They sit in the same method of the same generic class, yet only one of the instructions needs a composition record. The compiler&rsquo;s test is <strong>whether the target type still contains a type parameter that must come from the calling context</strong>.</p>
+<p>Nested types obey the same rule. For example, write <code>Box&lt;Box&lt;T&gt;&gt; c = Box(b);</code> after <code>b</code> is created. The outer and inner templates are both settled, but as long as there is a <code>T</code> anywhere inside, the whole type waits for runtime. Change it to <code>Box&lt;Box&lt;int&gt;&gt;</code> and the compiler writes out the full type name directly.</p>
+<p>Restore the original program, change only <code>a</code>&rsquo;s declaration to <code>Box&lt;T&gt; a = Box(v);</code>, recompile, and look at the two <code>new</code> instructions again.</p>
+<div class="codehilite"><pre><span></span><code>0006: new 64 class=0 Box desc=composition#1
+0033: new 64 class=0 Box desc=composition#1
+</code></pre></div>
+
+<p>Now both constructions read <code>T</code> from the same place and substitute it into <code>Box</code>. The compiler keeps a single composition record and both instructions reference it. The record&rsquo;s number changes from 2 to 1 as well. That number is meaningful only within the current artifact&rsquo;s table; it cannot be used to decide whether two compilations produced the same type.</p>
+<h2>4. Merging Descriptors Across Modules</h2>
+<p>Suppose modules A and B both reference <code>boxes.Box</code> defined in the same library. They compile separately, each numbering its descriptor table from 0. When the linker merges the two tables, it runs into both cases at once.</p>
+<p><img alt="The two modules' local descriptor tables merged into one. Entry 0 of A and entry 0 of B stand for different types, while A's entry 1 and B's entry 0 merge into a single Box&lt;string&gt; entry." src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking.png" /></p>
+<p>Take the two entry 0s first. A&rsquo;s entry 0 means <code>Box&lt;int&gt;</code>, B&rsquo;s means <code>Box&lt;string&gt;</code>. If the original indices were reused as-is, B&rsquo;s instructions meant to create a <code>Box&lt;string&gt;</code> would end up with the descriptor for <code>Box&lt;int&gt;</code>.</p>
+<p>Now look at the two green records in the picture. Their local indices are 1 and 0, but both record <code>boxes.Box&lt;string&gt;</code>. The linker keeps one copy and rewrites B&rsquo;s instructions that referenced local entry 0 to point at entry 1 of the merged table. This step is <strong>relocation</strong>.</p>
+<p>How the linker decides whether two records can merge depends on what they record.</p>
+<table>
+<thead>
+<tr>
+<th>Entry</th>
+<th>What the linker compares</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static entry</td>
+<td>The canonical type name, covering the template&rsquo;s qualified name and all type arguments</td>
+<td>Different packages can each define their own <code>Box</code></td>
+</tr>
+<tr>
+<td>Composition record</td>
+<td>The record&rsquo;s full encoding, including the template and where each type parameter comes from</td>
+<td>Taking the first type parameter and taking the second can give different results</td>
+</tr>
+</tbody>
+</table>
+<p>For example, one method of <code>Pair&lt;K, V&gt;</code> constructs both <code>Box&lt;K&gt;</code> and <code>Box&lt;V&gt;</code>. Even if some call happens to bind <code>K</code> and <code>V</code> both to <code>int</code>, the linker must not merge those two composition records. Switch to <code>Pair&lt;int, string&gt;</code> and the two constructions need different descriptors.</p>
+<h2>5. What the Runtime Can Cache</h2>
+<p>The opening program leaves one question. On the first call to <code>show</code>, the static entry and the composition record both end up with <code>Box&lt;int&gt;</code>. Will the virtual machine keep two identical descriptors for them?</p>
+<p>NLang builds a cache aligned with the descriptor-table indices when it loads a module. For a static entry, the virtual machine looks up the descriptor by canonical type name, creates it only when the lookup misses, and stores the pointer in the cache. Making the same type reuse one descriptor is called <strong>interning</strong>.</p>
+<p>The cache slot for a composition record is left empty. When the second <code>new</code> runs, the virtual machine reads <code>T</code> from the current call frame, composes the full type name, and looks it up in the same intern pool. The first call yields <code>boxes.Box&lt;int&gt;</code> and reuses exactly the descriptor the static entry already obtained. The two <code>Box</code> objects are allocated separately; only the descriptor is shared.</p>
+<p>Why not just write the pointer it just looked up back into the cache slot for <code>composition#2</code>? Because the second call still goes through this instruction, only now <code>T</code> has become <code>string</code>. A cache keyed on index 2 alone would wrongly reuse <code>Box&lt;int&gt;</code> on the second call.</p>
+<p>So the composition record itself can be reused, but the bound result depends on the calling context. To cache bound results, the cache key has to identify the record and also carry the type arguments it actually used.</p>
+<h2>References</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/book/ch10-01-syntax.html#performance-of-code-using-generics">The Rust Programming Language · Monomorphization of Generic Code</a></li>
+<li><a href="https://go.googlesource.com/proposal/+/master/design/generics-implementation-dictionaries-go1.18.md">Go 1.18 Generic Implementation · Dictionaries and Code Sharing</a></li>
+<li><a href="/articles/generics-impl-1-choosing-a-model/">Generic Types in NLang (Part 1): Choosing a Model</a></li>
+<li><a href="/articles/generics-impl-2-instantiation-sharing/">Generic Types in NLang (Part 2): Instantiation Sharing</a></li>
+<li><a href="/articles/generics-impl-3-runtime-safety-net/">Generic Types in NLang (Part 3): The Runtime Safety Net</a></li>
+</ul>
+<p>The examples and descriptions in this post correspond to NLang 0.13.x and may change. The disassembly output comes from NLang 0.13.24; instruction offsets and table indices may shift with compiler versions.</p>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
