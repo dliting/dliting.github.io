@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">CSDN</a>
-      on 2012-10-12. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">CSDN</a>
+      on 2012-10-12. <a href="https://blog.csdn.net/DLite/article/details/8064073" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>Most mainstream distributed-cluster consistency schemes absorb ideas from the PAXOS algorithm. Implementing Leslie Lamport&rsquo;s paper to the letter, however, is fairly complicated, so most real systems adopt some PAXOS variant. Lamport&rsquo;s key contribution was to formalize the distributed-consistency problem and prove it, providing theoretical guidance.</p>
 <p>To simplify implementations, common distributed systems either adopt a Master-Slaves structure or use some randomized algorithm to avoid breaking consistency. The classic Ethernet CSMA/CD scheme, for example, is in effect a randomized algorithm for a distributed-consistency problem. In general, a cluster with a Master has a simpler structure. Below is an election algorithm for the Master node that I worked out; besides PAXOS, it also borrows from the design of the OSPF protocol.</p>

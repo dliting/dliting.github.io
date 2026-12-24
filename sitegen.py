@@ -213,11 +213,10 @@ def build_en_home(ens, zh_total):
   <section class="hero">
     <h1>%(name)s</h1>
     <p class="tag">%(tag)s</p>
-    <p class="stat">%(ne)d English articles · %(nz)d originals in Chinese since 2006</p>
     <div class="chips">%(chips)s</div>
   </section>
   <section class="col">
-    <h2>Translated articles <span class="sub">in order of original publication</span></h2>
+    <h2>Articles <span class="sub">in chronological order</span></h2>
     <ul class="list">%(rows)s</ul>
     <p class="zh-more">The complete Chinese archive (%(nz)d articles, 2006–2026) is
       <a href="/zh/">here &#8594;</a></p>
@@ -240,12 +239,12 @@ def build_en_archive(ens):
     main = """
 <main class="wrap">
   <section class="col">
-    <h1 class="page-h">Articles <span class="sub">%d English translations</span></h1>
+    <h1 class="page-h">Articles <span class="sub">in chronological order</span></h1>
     %s
   </section>
-</main>""" % (len(ens), "".join(parts))
+</main>""" % ("".join(parts))
     io.open(os.path.join(ROOT, "articles", "index.html"), "w", encoding="utf-8").write(
-        page("Articles · DLite's Blog", "English translations, chronological", main, "en"))
+        page("Articles · DLite's Blog", "Technical writing in chronological order", main, "en"))
 
 
 def build_en_article(c, id2page):
@@ -257,12 +256,10 @@ def build_en_article(c, id2page):
     if src.get("url"):
         prov = """
     <div class="provenance">
-      <p>First published in Chinese on <a href="%s" target="_blank" rel="noopener">%s</a>
-      on %s. English translation published on this site%s.
-      <a href="%s" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="%s" target="_blank" rel="noopener">%s</a>
+      on %s. <a href="%s" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>""" % (
             esc(src["url"]), esc(src.get("site", "CSDN")), esc(src.get("date", "")),
-            (" " + m.get("translated", "")) if m.get("translated") else "",
             esc(src["url"]))
     main = """
 <main class="wrap">

@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169451720" target="_blank" rel="noopener">CSDN</a>
-      on 2026-10-29. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/169451720" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/169451720" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-29. <a href="https://blog.csdn.net/DLite/article/details/169451720" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>Anyone who writes interpreters or builds virtual machines eventually hits the same hard problem: when a function blocks mid-flight waiting for something, where does its execution state live?</p>
 <p>The everyday phenomena everyone knows — Go spinning up a million goroutines at the drop of a hat, one blocking <code>requests.get</code> in Python dragging the whole event loop to a halt, C#&rsquo;s <code>async</code> infecting every layer it touches — all trace back to this one question.</p>

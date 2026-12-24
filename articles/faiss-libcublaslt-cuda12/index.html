@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">CSDN</a>
-      on 2026-08-03. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">CSDN</a>
+      on 2026-08-03. <a href="https://blog.csdn.net/DLite/article/details/163446485" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>For large-scale vector retrieval, FAISS is widely deployed for its efficient GPU acceleration. But as the CUDA toolchain iterates, the symbol-linkage relationships between some dependency libraries change, often triggering runtime load failures. This post walks through troubleshooting a FAISS GPU startup failure on CUDA 12.5+, and a general fix that adds zero extra dependencies.</p>
 <h2>The symptom</h2>

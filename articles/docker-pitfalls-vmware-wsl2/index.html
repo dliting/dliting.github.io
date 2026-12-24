@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">CSDN</a>
-      on 2026-07-27. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">CSDN</a>
+      on 2026-07-27. <a href="https://blog.csdn.net/DLite/article/details/163241945" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>With its &ldquo;build once, run anywhere&rdquo; promise, Docker has become the mainstream approach to packaging and delivering applications. In practice, though, when containers run in nested environments — a VMware virtual machine, or WSL2 with a natively installed Docker Engine — you often hit non-obvious adaptation problems. Their symptoms are highly deceptive, readily steering troubleshooting toward network faults, service failures, or missing dependencies, burning enormous amounts of debugging time.</p>
 <p>This post rounds up the common deployment traps in these two typical host environments, analyzing root causes and workable solutions across four dimensions — network addressing, storage compatibility, timezone consistency, and the release process — as a reference for containerized deployment across environments.</p>

@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">CSDN</a>
-      on 2026-10-27. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-27. <a href="https://blog.csdn.net/DLite/article/details/169267566" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>Most people who have written interpreters know: the hard part of coroutines/virtual threads is never wrapping a <code>yield</code> — it is whether you can safely freeze and resume the entire call stack at an arbitrary execution point. NLang 0.10.0 replaced its underlying recursive interpreter with an on-heap frame-stack machine, and delivered virtual threads, a Mutex, and a Channel — a complete set of concurrency primitives.</p>
 <p>This release&rsquo;s through-line is concurrency: the language gained virtual threads, <code>Mutex</code>, and <code>Channel&lt;T&gt;</code>. To support these capabilities, the execution engine was rewritten from a recursive interpreter into a frame-stack machine. The preceding 0.9.1 through 0.9.9 did the groundwork: the <code>nlang</code> script runner went live, the embedding entry points were completed, and a batch of semantic problems that used to blow up at runtime got intercepted at compile time.</p>

@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/4218105" target="_blank" rel="noopener">CSDN</a>
-      on 2009-05-26. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/4218105" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/4218105" target="_blank" rel="noopener">CSDN</a>
+      on 2009-05-26. <a href="https://blog.csdn.net/DLite/article/details/4218105" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>Historically, Java did try to provide preemptive interruption, but it caused endless trouble — think of the now-deprecated Thread.stop, Thread.suspend, and Thread.resume discussed earlier. On the other hand, for the sake of robustness of Java application code, the language lowered the programming threshold, reducing the chance that programmers unfamiliar with the underlying mechanisms would inadvertently break the system.</p>
 <p>Today, Java&rsquo;s thread scheduling provides no preemptive interruption; instead it uses cooperative interruption. In fact, the principle of cooperative interruption is very simple: poll a flag that indicates an interrupt. We can implement it ourselves in any ordinary piece of code. For example:</p>

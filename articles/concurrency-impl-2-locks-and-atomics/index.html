@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169552814" target="_blank" rel="noopener">CSDN</a>
-      on 2026-10-30. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/169552814" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/169552814" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-30. <a href="https://blog.csdn.net/DLite/article/details/169552814" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>&ldquo;Locks are slow&rdquo; is a common stereotype among developers, but the real performance gap comes from two very different execution paths: the contended and the uncontended. With typical 2026 desktop numbers: in the uncontended case, acquiring a lock is just one hardware atomic instruction updating the lock state — the kernel is never entered — at a cost of a few dozen CPU cycles. Once contention appears, the flow switches to the slow path of queuing, kernel sleep, and waiting for the wakeup. The two paths differ by roughly two orders of magnitude: the fast path is tens of nanoseconds; the slow path can reach several microseconds.</p>
 <blockquote>

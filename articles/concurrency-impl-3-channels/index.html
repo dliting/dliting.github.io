@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">CSDN</a>
-      on 2026-10-31. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">CSDN</a>
+      on 2026-10-31. <a href="https://blog.csdn.net/DLite/article/details/169618102" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>In message-passing concurrency models, the channel is responsible for delivering data between execution units and for absorbing the waits caused by mismatched producer and consumer speeds. In actual implementations, the truly troublesome part is usually the latter: what to do with the buffer when the producer runs hot and the consumer cannot keep up; whether a wait should park a virtual thread or block a carrier outright; and once a channel closes, how to guarantee every waiting task is properly woken. Get these details wrong and you get the classic hard-to-reproduce bugs: memory that grows without bound, or tasks stuck forever.</p>
 <p><strong>Reading guide</strong>: this post is written for readers interested in the low-level mechanics of concurrency. You will get the best reading experience if you know the basics of threads, locks, and message passing; unfamiliar terms get short inline explanations, so newcomers can follow the main line too. A glossary sits in the appendix at the end — skip it freely if you have the background.</p>

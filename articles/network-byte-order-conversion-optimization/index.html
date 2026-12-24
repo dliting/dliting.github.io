@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/6187351" target="_blank" rel="noopener">CSDN</a>
-      on 2011-02-16. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/6187351" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/6187351" target="_blank" rel="noopener">CSDN</a>
+      on 2011-02-16. <a href="https://blog.csdn.net/DLite/article/details/6187351" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>As is well known, platforms differ in the byte order of memory accesses — the so-called big-endian and little-endian layouts. Therefore, to build portable communication programs, the usual practice is to standardize on big-endian as the network byte order and convert to host order as needed at the host end, using the <code>ntoh*</code> and <code>hton*</code> families of macros or functions.</p>
 <p>From an efficiency standpoint, however, this is somewhat wasteful for homogeneous platforms. On the x86 platforms we see every day, for example, each exchange makes the sender first convert data from little-endian to big-endian, and the receiver convert it back — the equivalent of two rounds of wasted work. And sometimes, even on heterogeneous platforms, if these conversions are implemented as function calls, they are wasted work.</p>

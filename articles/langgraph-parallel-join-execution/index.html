@@ -24,9 +24,8 @@
     </header>
     
     <div class="provenance">
-      <p>First published in Chinese on <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">CSDN</a>
-      on 2026-09-22. English translation published on this site 2026-12-23.
-      <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">CSDN</a>
+      on 2026-09-22. <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>In parallel workflows, &ldquo;many branches converging into one&rdquo; is itself a clear business requirement — wait for every branch to finish, then run the next step. That is essential-level logic. But with LangGraph, developers often run into a phenomenon that topology alone cannot predict: when several predecessor nodes all point at the same join node, that node&rsquo;s execution count is neither always equal to the number of incoming edges, nor always the &ldquo;run once after all predecessors complete&rdquo; that one expects. That extra cognitive and debugging burden is accidental complexity.</p>
 <p>In software engineering, complexity comes in two kinds:</p>
