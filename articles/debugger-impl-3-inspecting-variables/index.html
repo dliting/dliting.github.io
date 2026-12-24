@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Debugger (Part 3): Inspecting Variables at a Breakpoint · DLite's Blog</title>
+<meta name="description" content="Implementing a Debugger (Part 3): Inspecting Variables at a Breakpoint">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-20 · NLang</p>
+      <h1>Implementing a Debugger (Part 3): Inspecting Variables at a Breakpoint</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/172766867" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-20. <a href="https://blog.csdn.net/DLite/article/details/172766867" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>In GDB you run <code>print cache.value</code> and the cache comes back empty. Then you run <code>print cache.get()</code>, look at <code>cache.value</code> again, and it holds data. You have not pressed &ldquo;continue&rdquo; even once — who filled the cache?</p>
+<p>If <code>get()</code> loads data from a database and writes it back into the cache on a miss, that second command alone is enough to change the scene. Both commands start with <code>print</code>: one reads a field, the other makes the debugee execute a function call.</p>
+<h2>1. Function Calls in a Debugger</h2>
+<p>By default GDB allows calling functions in the debugee. When investigating this kind of problem, start by running <code>set may-call-functions off</code>. Try calling <code>cache.get()</code> again and GDB refuses. The switch restricts function calls only; you can still change variables with assignment expressions.</p>
+<p>In a multithreaded program, even a method that only reads data can leave a debugger waiting forever. Suppose thread A of a Java program hits a breakpoint and thread B pauses along with it, and at that moment B holds a lock. The debugger now has A call some object&rsquo;s <code>toString()</code> to display its contents, and that method happens to need the lock B holds. If only A resumes, A waits indefinitely for the paused B to release the lock.</p>
+<p>The Java Debug Wire Protocol (JDWP) accounts for this deadlock. When a debugger invokes a method through <code>ObjectReference.InvokeMethod</code>, the thread executing the method must be suspended because of a debug event. By default the virtual machine performs one resume operation on every thread suspended by debug events or commands, giving the other threads a chance to release their locks. If a thread was suspended more than once, a single resume is not enough to get it running again. After the call finishes, the virtual machine suspends all threads once more.</p>
+<p>A debugger can also pass <code>INVOKE_SINGLE_THREADED</code> to resume only the target thread, but then the deadlock described above may happen.</p>
+<p>When chasing a concurrency problem, if the IDE&rsquo;s variables window calls <code>toString()</code> on its own, turn that feature off for a while and inspect the fields directly.</p>
+<h2>2. When Variables Are Visible</h2>
+<p>Looking at fields directly has a prerequisite too. The debugger must know where a variable is stored and how to interpret the value inside it. NLang&rsquo;s command-line debugger <code>ndb</code> lets you watch both steps.</p>
+<p>Save the program below as <code>dbg_shallow.n</code>. The local variable <code>it</code> refers to an <code>Item</code> object, whose <code>loc</code> field in turn refers to a <code>Point</code> object.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Point {
+    public int x;
+    public int y;
+}
+
+class Item {
+    public string name;
+    public Point loc;
+}
+
+int main() {
+    Item it = Item{name: &quot;widget&quot;, loc: Point{x: 1, y: 2}};
+    int[] nums = [10, 20, 30];
+    char c = &#39;中&#39;;
+    io.print(it.name);
+    return 0;
+}
+</code></pre></div>
+
+<p>Run <code>ncc build dbg_shallow.n</code> to compile, then start the debugging session with <code>ndb dbg_shallow.ncu</code>. The program stops before the first statement of <code>main</code>. Inspect <code>it</code> and <code>nums</code> first.</p>
+<div class="codehilite"><pre><span></span><code><span class="go">Stopped: dbg_shallow.main (dbg_shallow.n:14)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it</span>
+<span class="go">it = null</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p nums</span>
+<span class="go">No local &#39;nums&#39; in frame 0.</span>
+</code></pre></div>
+
+<p>Neither variable has been initialized yet — why does one print <code>null</code> while the other cannot be found at all?</p>
+<p>On entry to <code>main</code>, the virtual machine has already reserved storage for both variables in the stack frame. Each variable has its own storage cell, usually called a slot. <code>ndb</code> also uses the current instruction position to decide whether execution has reached a variable&rsquo;s declaration. Line 14 is about to initialize <code>it</code>, so <code>it</code> is already visible, and its slot still holds a null reference. <code>nums</code> does not become visible until line 15.</p>
+<p>Now set a breakpoint at line 17. By the time execution reaches <code>io.print</code>, all three local variables have been initialized.</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b 17</span>
+<span class="go">Breakpoint 1 at dbg_shallow.main (dbg_shallow.n:17)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, dbg_shallow.main (dbg_shallow.n:17)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it</span>
+<span class="go">it = Item{name=&quot;widget&quot;, loc=&lt;Point&gt;}</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it.loc</span>
+<span class="go">No local &#39;it.loc&#39; in frame 0.</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p nums</span>
+<span class="go">nums = int[3]{10, 20, 30}</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p c</span>
+<span class="go">c = &#39;中&#39; (U+4E2D)</span>
+</code></pre></div>
+
+<h2>3. From Variable Name to Heap Object</h2>
+<p>The fact that <code>p it</code> can show <code>name</code> and <code>loc</code> means the debugger has already found the <code>Item</code> object on the heap. How does it get from a variable name to that object?</p>
+<p>Run <code>ndisasm -func dbg_shallow.main dbg_shallow.ncu</code> to see the disassembly. Two instructions that access <code>it</code> are excerpted below.</p>
+<div class="codehilite"><pre><span></span><code>0043: assign 80
+00b8: var_local 80 ; line 17
+</code></pre></div>
+
+<p>The <code>0043</code> and <code>00b8</code> on the left are the two instructions&rsquo; offsets within the function&rsquo;s bytecode, written in hexadecimal. The <code>80</code> on the right is a decimal byte offset measured from the start of the current stack frame&rsquo;s local variable area. <code>assign</code> writes an object reference into that slot, and the <code>var_local</code> on line 17 is about to read the reference out of it.</p>
+<p><img alt="Local variable it sits at offset 80 in the stack frame's local variable area, holding a reference to the Item object on the heap." src="/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png" /></p>
+<p>The debugger does not need to execute <code>var_local</code> to get this reference. The compiler recorded <code>it</code>&rsquo;s name, type, and storage offset; with that metadata the debugger reads the current stack frame and displays the object according to <code>Item</code>&rsquo;s field layout. Even if the next instruction never uses <code>it</code> at all, the variable is still inspectable. In a recursive call, every invocation has its own stack frame, so the same offset can stand for a different value.</p>
+<p>In an optimized native program, the same variable may live in a register for a stretch and later be written back to the stack. DWARF debug information can describe, with a <strong>location list</strong>, how to retrieve the value for each range of instruction addresses. If the program stops at an address where the debug information is not enough to recover the variable&rsquo;s value, GDB may print <code>&lt;optimized out&gt;</code>. Even while the variable is still in scope in the source, the debugger is not guaranteed to read it.</p>
+<h3>Reading and Displaying Fields</h3>
+<p>The example also contains an apparent contradiction. <code>p it</code> lists <code>loc</code>, yet <code>p it.loc</code> says the variable cannot be found.</p>
+<p>The reason is that <code>ndb</code>&rsquo;s <code>p</code> command accepts only local variable names. It searches the current stack frame for a variable named <code>it.loc</code> and never parses the dot as a field-access operation.</p>
+<p><code>ndb</code> expands only one level of object fields; for a nested object it prints the type name, which is why you see only <code>&lt;Point&gt;</code>. This keeps the output volume under control. Picture a doubly linked list: if every node printout recursively expanded <code>prev</code> and <code>next</code>, following <code>next.prev</code> would return to the original node immediately.</p>
+<p>Read-only inspection can still support level-by-level expansion. An IDE, for example, can wait until the user expands <code>loc</code> and only then follow the object reference to read <code>x</code> and <code>y</code>, never calling a method on the object along the way. The current version of <code>ndb</code> offers only the first-level preview.</p>
+<h2>4. Implementing Read-Only Inspection</h2>
+<p><code>ndb</code> and the NLang virtual machine run in the same process. After the program hits a breakpoint, the debug session notifies the front end through <code>OnStopped</code>, then calls <code>WaitUntilResume</code> to wait for execution to resume. Only during this pause may the front end query the call stack and variables through the read-only interface.</p>
+<p>In this interface, the front-end code runs on the virtual machine&rsquo;s own execution thread and must respect three constraints.</p>
+<ul>
+<li><strong>Do not execute NLang code.</strong> Read fields directly when displaying an object, avoiding a <code>toString()</code> call that could change state or even hit a breakpoint again.</li>
+<li><strong>Do not allocate objects on the NLang heap.</strong> The garbage collector already treats the current thread as paused and may start scanning the heap at any moment. When the debugger needs to assemble display text, it can allocate buffers on the C++ side.</li>
+<li><strong>Do not let C++ exceptions cross the callback boundary.</strong> If an exception propagates outward along the call stack, it may skip the cleanup steps before execution resumes.</li>
+</ul>
+<h2>5. Paused Threads and Garbage Collection</h2>
+<p>Put the earlier single-threaded example into a program with two worker threads. Thread A hits the breakpoint at line 17, thread B is still running, and a garbage collection (GC) that must pause all executing threads is then triggered.</p>
+<p>Normally, the virtual machine waits for every executing thread to reach a safepoint, confirming that none will keep modifying the heap, before starting a collection. If A is stopped in the debugger waiting for user input and GC is waiting for A to run to the next safepoint, then as long as the user does not press &ldquo;continue&rdquo;, B cannot return from that collection either.</p>
+<p>Two GC phases have to be told apart here. <strong>During synchronization, GC does not need to wait for A, which is already paused. When scanning root references, GC still has to examine A&rsquo;s stack.</strong></p>
+<p><img alt="With thread A paused, GC only waits for the still-running B to reach a safepoint. While scanning A's stack, GC starts from local variable it, follows Item's loc field, and finds the Point object." src="/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_gc.png" /></p>
+<p>When A enters the debugger&rsquo;s paused state, the virtual machine removes it from the threads GC has to wait for. If a GC is already waiting, A&rsquo;s exit counts as reaching a safepoint as well. If A happens to be the last thread to arrive, that collection completes first, and only then does A wait for debug commands. When the user asks to resume execution, A must rejoin GC synchronization first. If a collection is in progress, A must wait for it to finish before it can execute.</p>
+<p>Meanwhile, A&rsquo;s stack frame stays on its original worker thread. The object references the stack holds are where GC starts tracing live objects — these are <strong>GC roots</strong>. In this example, the collector finds <code>Item</code> from the local variable <code>it</code>, then follows <code>loc</code> to find the <code>Point</code>. Even if those two objects have no other references, they must be kept alive. The debugger shows only one level; the collector keeps following the references further.</p>
+<h3>Temporary References and GC Roots</h3>
+<p>Some references have no name in the source at all, and GC must not miss them either. Assume a left-to-right evaluation order and a program computing <code>f(g(), h())</code>. <code>g()</code> has just returned a new object when <code>h()</code> triggers a GC. At this point <code>f</code> has not started executing, and no local variable in the source receives the result of <code>g()</code>. If the collector scanned only the variables <code>info locals</code> can list, that object could be collected before it is ever passed to <code>f</code>.</p>
+<p>NLang stores this kind of intermediate result in the stack frame as an anonymous temporary. The compiler marks every non-parameter slot with two bits. One bit says the slot may hold a string handle; the other says it may hold a heap object index. If both bits are zero, GC skips the slot. If both are one, it checks the slot under both possibilities separately.</p>
+<p>The debugger filters visible variables by declaration position. GC looks for possible references by slot type, and it examines even the temporaries that have not been passed to <code>f</code> yet.</p>
+<h3>Shared Data During a Pause</h3>
+<p>During a debug pause, NLang stops the scheduler from dispatching new execution contexts. Code already running on other worker threads may still carry on. Suppose A placed the object <code>it</code> points at into a shared queue before hitting the breakpoint: B may take it out and change <code>name</code>. Run <code>p it</code> twice in a row and the reference stored in A&rsquo;s slot has not changed, yet the name on display may differ.</p>
+<p>Back to the cache problem from the opening. If the data changed between two inspections, first check whether the variables window called a method in the program, then look at which other threads can write to the same object. Both of these can happen before you ever press &ldquo;continue&rdquo;.</p>
+<h2>References</h2>
+<ul>
+<li><a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Calling.html">GDB manual · Calling Program Functions</a></li>
+<li><a href="https://dwarfstd.org/doc/DWARF5.pdf">DWARF 5 standard · Section 2.6, Location Descriptions</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/docs/specs/jdwp/jdwp-protocol.html#JDWP_ObjectReference_InvokeMethod">JDWP specification · ObjectReference.InvokeMethod</a></li>
+<li><a href="/articles/debugger-impl-1-where-breakpoints-stop/">Implementing a Debugger (Part 1): Where Breakpoints Stop</a></li>
+<li><a href="/articles/debugger-impl-2-resolving-binding-breakpoints/">Implementing a Debugger (Part 2): Resolving and Binding Breakpoints</a></li>
+</ul>
+<p>The examples and descriptions in this post correspond to NLang 0.13.22.</p>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

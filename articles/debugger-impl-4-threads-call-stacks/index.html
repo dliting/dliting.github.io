@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Debugger (Part 4): Threads and Call Stacks in Concurrent Debugging · DLite's Blog</title>
+<meta name="description" content="Implementing a Debugger (Part 4): Threads and Call Stacks in Concurrent Debugging">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-22 · NLang</p>
+      <h1>Implementing a Debugger (Part 4): Threads and Call Stacks in Concurrent Debugging</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/172875716" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-22. <a href="https://blog.csdn.net/DLite/article/details/172875716" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Two threads stop in the same function — why does the debugger show a different call path once you switch between them?</p>
+<p>This post looks at how a debugger reconstructs call stacks in a concurrent program. It starts with C++ code and x64 assembly to show how a debugger finds the caller from a return address, then uses the NLang virtual machine as an example to explain where the debugger looks for a task&rsquo;s stack frames after the task parks or changes carriers. It closes with two debugging experiments that show how to combine the call stack with scheduling state to tell whether a task is still waiting.</p>
+<h2>1. A Thread&rsquo;s Execution State</h2>
+<p>The C++ program below uses two threads, one to parse a file and one to copy it. Both use <code>readBlock</code> to read data into their own buffer.</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">void</span><span class="w"> </span><span class="nf">parse</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readBlock</span><span class="p">();</span>
+<span class="w">    </span><span class="n">decode</span><span class="p">();</span>
+<span class="p">}</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">copyFile</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readBlock</span><span class="p">();</span>
+<span class="w">    </span><span class="n">writeBlock</span><span class="p">();</span>
+<span class="p">}</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">start</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="kr">thread</span><span class="w"> </span><span class="n">parser</span><span class="p">(</span><span class="n">parse</span><span class="p">);</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="kr">thread</span><span class="w"> </span><span class="n">copier</span><span class="p">(</span><span class="n">copyFile</span><span class="p">);</span>
+<span class="w">    </span><span class="n">parser</span><span class="p">.</span><span class="n">join</span><span class="p">();</span>
+<span class="w">    </span><span class="n">copier</span><span class="p">.</span><span class="n">join</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>Suppose that when the program pauses, both threads happen to be inside <code>readBlock</code>. In GDB, <code>thread apply all bt</code> prints the call stack of every thread. For easy comparison, the first two backtrace lines of the two threads are listed side by side below.</p>
+<div class="codehilite"><pre><span></span><code>Thread 2             Thread 3
+#0  readBlock()      #0  readBlock()
+#1  parse()          #1  copyFile()
+</code></pre></div>
+
+<p>Each line stands for one function call that has not returned yet. Frame <code>#0</code> is <code>readBlock</code> in both threads; the difference only appears at <code>#1</code>. Thread 2 called <code>readBlock</code> from <code>parse</code>, while thread 3 called it from <code>copyFile</code>. The debugger tells the two calls apart through the return address each one saved on its own stack.</p>
+<p>Threads in the same process can run the same machine code, but every native thread has its own stack. On a function call, the program saves the return address on the stack, and often local variables and some register values as well. The space one function call occupies on the stack is called a <strong>stack frame</strong>. When the function returns, the program releases that frame and carries on with the caller&rsquo;s code.</p>
+<p>To find the current call, start with two registers of the x86-64 processor. The instruction pointer <code>RIP</code> tells the debugger which instruction the thread stopped on, and the stack pointer <code>RSP</code> gives the address of the current top of the stack. In the example above, the two threads&rsquo; <code>RIP</code> values can be identical while their <code>RSP</code> values point into their own stacks.</p>
+<p>When the OS switches the processor from one thread to another, it saves the register state the original thread needs in order to resume. The data on the stack stays in memory — normally no whole-stack copy is involved. When the original thread runs again, registers such as <code>RSP</code> are restored and the thread keeps using its original stack.</p>
+<p>Under GDB&rsquo;s default all-stop mode, when one thread hits a breakpoint the other threads pause too. Use <code>info threads</code> to see the thread numbers, then run <code>thread 2</code> and <code>bt</code>, and GDB unwinds from thread 2&rsquo;s registers and stack memory. Selecting a different thread only changes which execution state the debugger looks at; both threads are still stopped where they were.</p>
+<h2>2. Reconstructing the Call Stack from Return Addresses</h2>
+<p>Knowing where the top of the stack is, can we read the return address directly? That depends on how much stack space <code>readBlock</code> used after entering the function.</p>
+<p>The two simplified assembly excerpts below use Windows x64 as an example. Assume the compiler kept this call in place, and that <code>readBlock</code> allocates only 40 bytes of stack space on entry and pushes no registers of its own.</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">; the two call instructions in parse, other code omitted</span>
+<span class="w">    </span><span class="nf">call</span><span class="w"> </span><span class="no">readBlock</span>
+<span class="w">    </span><span class="nf">call</span><span class="w"> </span><span class="no">decode</span><span class="w">        </span><span class="c1">; execution resumes here after readBlock returns</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="c1">; the body of readBlock</span>
+<span class="nl">readBlock:</span>
+<span class="w">    </span><span class="nf">sub</span><span class="w">  </span><span class="no">rsp</span><span class="p">,</span><span class="w"> </span><span class="mi">28</span><span class="no">h</span><span class="w">      </span><span class="c1">; allocate 40 bytes</span>
+<span class="w">    </span><span class="c1">; ... read data; suppose the thread pauses here ...</span>
+<span class="w">    </span><span class="nf">add</span><span class="w">  </span><span class="no">rsp</span><span class="p">,</span><span class="w"> </span><span class="mi">28</span><span class="no">h</span><span class="w">      </span><span class="c1">; release these 40 bytes</span>
+<span class="w">    </span><span class="nf">ret</span><span class="w">                </span><span class="c1">; pop the return address, back to parse</span>
+</code></pre></div>
+
+<p>Executing <code>call</code> first pushes the address of the next instruction onto the stack, then jumps to the called function. The next instruction here happens to be <code>call decode</code>.</p>
+<p>The x86-64 stack grows toward lower addresses, so allocating space uses subtraction and releasing space uses addition. The assembly <code>28h</code> and the C++ <code>0x28</code> are different spellings of the same value: 40 in decimal. Suppose <code>RSP</code> was <code>0x1030</code> before the call; following the order of execution gives the address at the top of the stack after each step.</p>
+<table>
+<thead>
+<tr>
+<th>Instruction executed</th>
+<th><code>RSP</code> afterwards</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>call readBlock</code></td>
+<td><code>0x1028</code></td>
+<td>pushes the 8-byte return address, transfers to <code>readBlock</code></td>
+</tr>
+<tr>
+<td><code>sub rsp, 28h</code></td>
+<td><code>0x1000</code></td>
+<td>leaves 40 bytes; execution then pauses inside the function body</td>
+</tr>
+<tr>
+<td><code>add rsp, 28h</code></td>
+<td><code>0x1028</code></td>
+<td>on resuming, releases these 40 bytes</td>
+</tr>
+<tr>
+<td><code>ret</code></td>
+<td><code>0x1030</code></td>
+<td>pops the return address, back to <code>call decode</code></td>
+</tr>
+</tbody>
+</table>
+<p>Suppose the thread paused after the second step: neither <code>add</code> nor <code>ret</code> has run yet. To display <code>#1 parse</code>, the debugger simulates the effect of those two steps on a copy of the registers. All of this happens without resuming the thread.</p>
+<p><img alt="From the stack top 0x1000, skip 40 bytes toward higher addresses, read the return address at 0x1028, then step over 8 more bytes to recover the stack pointer from before the call." src="/assets/img/debugger-impl-4-threads-call-stacks/debugger_x64_unwind.png" /></p>
+<p>The debugger first adds <code>0x28</code> to <code>0x1000</code>, getting <code>0x1028</code>. <strong><code>0x1028</code> is where the return address is stored on the stack</strong>; the 8 bytes read from there are the address of the <code>call decode</code> instruction in <code>parse</code>. Stepping over those 8 bytes yields the stack pointer from before the call in <code>parse</code>: <code>0x1030</code>.</p>
+<p>With the caller&rsquo;s instruction address and stack pointer in hand, the debugger can keep working outward. Restoring the caller&rsquo;s execution state frame by frame like this is called <strong>stack unwinding</strong>.</p>
+<h3>Unwind Information</h3>
+<p>After reading the assembly it is easy to see that 40 bytes must be skipped. When the debugger meets an unfamiliar function, how does it know how much to skip?</p>
+<p>Some functions pick a fixed position in the stack frame and keep its address in a register. That address is the <strong>frame pointer</strong>. If every call also saves the previous frame&rsquo;s pointer on the stack by convention, the debugger can walk back along that chain. But the compiler may omit frame pointers, so the debugger needs something else.</p>
+<p>On Windows x64 the debugger can use <code>GetThreadContext</code> to obtain the register state of a paused thread. For a function like the one in the example, it can use <code>RIP</code> to find the function&rsquo;s entry in <code>.pdata</code>, which leads to the unwind information usually stored in <code>.xdata</code>. That record says how the function prologue adjusts the stack pointer, which registers it saves, and at which positions inside the function each step takes effect.</p>
+<p>Why record positions at all? If the breakpoint sits exactly on the <code>sub rsp, 28h</code> instruction, that instruction has not executed and <code>RSP</code> is still <code>0x1028</code>. The top of the stack already holds the return address, and skipping another 40 bytes would instead read the wrong thing.</p>
+<p>Unwind information gets the addresses back; symbol and line-number information then maps the addresses to function names and source lines. That also explains why a debugger can sometimes list a chain of return addresses yet show no matching source.</p>
+<h2>3. After a Task Leaves Its Thread</h2>
+<p>The two worker threads earlier each handled a file, so selecting the thread found its call stack. Now imagine a service that uses only a dozen or so OS threads while tens of thousands of tasks wait on network data. If you unwound all of those stacks, would you find where each task stopped?</p>
+<p>Take Java virtual threads as an example. Suppose <code>readBlock</code> is waiting for network data: the runtime can unload the virtual thread from the OS thread responsible for running it. The latter is the <strong>carrier thread</strong>, and it goes on to handle another request. When the data arrives, the same virtual thread may resume from <code>readBlock</code> on a different carrier. The Go runtime likewise maintains its own user stack for every live goroutine, and its scheduler can hand a goroutine to different OS threads to run.</p>
+<p>The same task can change threads, and the same thread can run different tasks one after another. If all you remember is the carrier thread&rsquo;s number, then the next time you pause, what you see may already be another request&rsquo;s call stack.</p>
+<p>NLang maintains an <strong>execution context</strong> for each task, recording the task&rsquo;s number, its state, and the stack frames saved when it parks. The <code>threads</code> command of NLang&rsquo;s command-line debugger <code>ndb</code> lists exactly these execution contexts. Even when a task has no carrier for the moment, the debugger can still find it by number.</p>
+<h2>4. The Call Stack Inside the Virtual Machine</h2>
+<p>Rewrite the opening <code>parse</code> and <code>readBlock</code> as a script and let the virtual machine interpret it. A native debugger looking at the carrier&rsquo;s stack now may see nothing but the interpreter looping over bytecode. Where are the script&rsquo;s function calls saved?</p>
+<p>In NLang, every time the interpreter executes a script function call it pushes a <code>CallFrame</code> record onto its own work stack and pops it when the function returns. This stack is the evaluation stack. In pseudocode, the fields the debugger mainly cares about are these.</p>
+<div class="codehilite"><pre><span></span><code>CallFrame {
+    func       // which function this call invokes
+    opPc       // which bytecode instruction inside the function execution has reached
+    localsBuf  // storage area for this call&#39;s local variables
+}
+</code></pre></div>
+
+<p>Suppose <code>main</code> in some task calls <code>parse</code> directly and <code>parse</code> calls <code>readBlock</code>. The frame array then holds <code>main</code>, <code>parse</code>, and <code>readBlock</code> from beginning to end. Reading the array from the end backwards lists <code>#0 readBlock</code>, <code>#1 parse</code>, and <code>#2 main</code>. The call relationships a native debugger has to infer from return addresses are already recorded here by the order of the array.</p>
+<p>To show source line numbers, the virtual machine looks up each frame&rsquo;s <code>opPc</code> in that function&rsquo;s line-number table (a mapping from bytecode offsets to source lines). Even while <code>parse</code> is waiting for <code>readBlock</code> to return, the line that made the call can be read from <code>parse</code>&rsquo;s own frame.</p>
+<h3>Frame Handoff</h3>
+<p>While a task runs, its frames live on the carrier&rsquo;s evaluation stack. Take <code>thread.join</code>: the task that calls it cannot continue until another task finishes. If that other task has not finished, the virtual machine moves the waiting task&rsquo;s frames back into its execution context so the carrier can run other tasks. When the task resumes, whichever carrier picks it up retrieves those frames.</p>
+<p><img alt="A parked task hands its frames back and retrieves them when it resumes. ndb looks up frames through the selected execution context — the current carrier's evaluation stack or the saved copies — and cannot directly read another carrier's active stack." src="/assets/img/debugger-impl-4-threads-call-stacks/debugger_vm_stack_lookup.png" /></p>
+<p>Running <code>t 2</code> in <code>ndb</code> selects context 2 and its frame 0. A following <code>bt</code> first queries the frame count, then reads the frames one by one. Which copy of the data is read depends on who holds these frames at that moment.</p>
+<ul>
+<li>If the task just hit a breakpoint on the current carrier, read that carrier&rsquo;s evaluation stack.</li>
+<li>If the task has already handed its frames back, read the saved frame array in the execution context.</li>
+<li>If another carrier is still executing the task, the current query cannot read its active stack directly. <code>threads</code> can list the task, but <code>bt</code> may have no frames to show.</li>
+</ul>
+<p>The last case is one readers may find puzzling. If the virtual machine knows which carrier the task is running on, what goes wrong with reading that carrier&rsquo;s evaluation stack directly?</p>
+<h2>5. Concurrency Problems When Reading the Stack</h2>
+<p>Keep the example where <code>main</code> calls <code>parse</code> and <code>parse</code> calls <code>readBlock</code>. Suppose that while the debugger reads the stack, another carrier is still executing this task. The debugger has just read <code>#0</code> as <code>readBlock</code> when the function returns. The former <code>parse</code> becomes <code>#0</code> and <code>main</code> becomes <code>#1</code>. If the debugger then reads <code>#1</code>, the stitched-together result says <code>main</code> called <code>readBlock</code> directly. Each read is correct on its own; together they describe a call chain that never existed.</p>
+<p>Would locking every read solve this? NLang uses the same lock to coordinate frame queries and frame handoffs, so one query never sees a half-handed-off stack. But the lock is released after each frame, and by the next query the stack may already have changed.</p>
+<p>In a multi-carrier environment, after a breakpoint hits, the scheduler pauses dispatching new tasks, yet tasks already on other carriers may still keep running. That is why the debugger restricts cross-carrier stack reads.</p>
+<p>Java&rsquo;s debugging interface also puts a time limit on stack-frame validity. Calling <code>ThreadReference.frames()</code> requires the target thread to be suspended already. Once the thread resumes execution, the <code>StackFrame</code> objects obtained earlier become invalid. Even if it stops on the same line again afterward, the frames have to be fetched anew.</p>
+<h3>Wakeup Before Frame Handoff</h3>
+<p>While a frame handoff is half done, the scheduler cannot rashly let the task run again. Suppose task A calls <code>join(B)</code>: the scheduler has recorded that A waits for B, while the original carrier is still moving A&rsquo;s frames back into its execution context. At that moment, B finishes on another carrier.</p>
+<p>The scheduler normally puts runnable tasks into the ready queue for idle carriers to pick up. If A goes into the queue the instant B ends, an idle carrier may pick up a task whose call stack is not complete. But if this wakeup is ignored, B — already finished — will never notify A again.</p>
+<p>NLang records in the task&rsquo;s state whether the wait condition has been met, and in an internal boolean variable <code>framesParked</code> whether the frames have been handed back. The code that parks the frames and the code that wakes the task both check these two conditions under the same lock, and whichever finishes last puts A back in the queue.</p>
+<table>
+<thead>
+<tr>
+<th>Event that happens first</th>
+<th>Event that happens second</th>
+<th>Who puts A back in the ready queue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A parks its frames, still waiting for B</td>
+<td>B ends and finds A&rsquo;s frames already in place</td>
+<td>the code that wakes A</td>
+</tr>
+<tr>
+<td>B ends and marks A <code>runnable</code>, frames not yet in place</td>
+<td>A parks its frames and finds the wait lifted</td>
+<td>the code that completes the frame handoff</td>
+</tr>
+</tbody>
+</table>
+<p>In the second order, there is a stretch during which A is already <code>runnable</code> but has not entered the ready queue. And even once A is in the queue, it must wait for a carrier to pick it before it can continue executing from <code>join</code>.</p>
+<h2>6. Reconstructing Wait Relationships from the Call Stack</h2>
+<p>If the call stack shows the program stopped on a <code>join</code> line, can we conclude that it is still waiting? The program below runs two experiments that change only the order of two lines of code.</p>
+<p><code>main</code> starts two worker tasks <code>a</code> and <code>b</code> with <code>thread.spawn</code>, then calls <code>thread.join</code> on each in turn to wait for them to finish — the same intent as the two <code>join</code> calls in the opening C++ code. NLang 0.13.22&rsquo;s <code>ndb</code> uses a single carrier thread: the main task parks its frames first, and only then do the worker tasks get a chance to run, matching the first order in the table above.</p>
+<p>Save the program as <code>sample.n</code>, compile it with the compiler <code>ncc</code> into <code>sample.ncu</code>, then load it with <code>ndb</code> to start debugging.</p>
+<div class="codehilite"><pre><span></span><code>import thread;
+
+int increment(int n) {
+    return n + 1;
+}
+
+class Worker {
+    public void run() {
+        int n = 1;
+        n = increment(n);
+    }
+}
+
+int main() {
+    Worker w = Worker{};
+    Thread a = thread.spawn(w.run);
+    Thread b = thread.spawn(w.run);
+    thread.join(a);
+    thread.join(b);
+    return 0;
+}
+</code></pre></div>
+
+<p>Type <code>b 4</code> to set a breakpoint on line 4 and <code>c</code> to continue. At the first hit, look at the task list and the current call stack.</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  parked-join  sample.main (sample.n:18)</span>
+<span class="go">* 1  runnable@0  sample.increment (sample.n:4)</span>
+<span class="go">  2  runnable  run (sample.n:0)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">bt</span>
+<span class="gp">#</span><span class="m">0</span><span class="w">  </span>sample.increment<span class="w"> </span><span class="o">(</span>sample.n:4<span class="o">)</span>
+<span class="gp">#</span><span class="m">1</span><span class="w">  </span>run<span class="w"> </span><span class="o">(</span>sample.n:10<span class="o">)</span>
+</code></pre></div>
+
+<p>The <code>*</code> marks task 1 <code>a</code> as the one the debugger has selected; <code>@0</code> means carrier 0 still holds its frames. <code>runnable</code> is the state recorded by the scheduler: the task is not blocked waiting on a resource, and at this moment it is stopped at the debug breakpoint; <code>parked-join</code> means the task parked at <code>join</code> and is waiting for another task to finish.</p>
+<p><code>bt</code> lists <code>increment</code> and the <code>run</code> that called it. Where did <code>main</code>, which created the task, go? <code>thread.spawn</code> created a separate execution context for <code>run</code>. Between <code>main</code> and <code>run</code> there is a task-creation relationship; the single-stack call relationship exists only between <code>run</code> and <code>increment</code>.</p>
+<p>Switching to context 0 finds <code>main</code>&rsquo;s own stack.</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">t 0</span>
+<span class="go">* 0  parked-join  sample.main (sample.n:18)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">bt</span>
+<span class="gp">#</span><span class="m">0</span><span class="w">  </span>sample.main<span class="w"> </span><span class="o">(</span>sample.n:18<span class="o">)</span>
+</code></pre></div>
+
+<p>At this moment <code>main</code> is waiting for <code>a</code> on line 18. Task 2 <code>b</code> also already has the entry frame for <code>run</code>, shown at <code>sample.n:0</code> because it has not started executing. Switching the query target neither woke <code>main</code> nor started <code>b</code> running.</p>
+<p>Type <code>c</code> once more. At the second hit of the same breakpoint, what <code>threads</code> shows has changed.</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  runnable  sample.main (sample.n:18)</span>
+<span class="go">  1  finished</span>
+<span class="go">* 2  runnable@0  sample.increment (sample.n:4)</span>
+</code></pre></div>
+
+<p>This time it is <code>b</code> running <code>increment</code>. <code>a</code> has finished, and the scheduler put <code>main</code> back in the ready queue. Because <code>b</code> was queued ahead of <code>main</code>, the carrier ran <code>b</code> first. <code>main</code> has not executed its next instruction yet, so the top of its stack still points at line 18.</p>
+<p>Run <code>t 0</code> and <code>bt</code> now, and note <code>main</code>&rsquo;s state and stack top. Then swap the two <code>join</code> calls on lines 18 and 19, rebuild, and repeat the experiment. When <code>b</code> hits the breakpoint, inspect <code>main</code> with the same commands. The two experiments produce exactly the same stack top, but different task states.</p>
+<table>
+<thead>
+<tr>
+<th>Code on line 18</th>
+<th><code>main</code>&rsquo;s stack top</th>
+<th><code>main</code>&rsquo;s state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>thread.join(a);</code></td>
+<td><code>#0  sample.main (sample.n:18)</code></td>
+<td><code>runnable</code>, waiting to be dispatched</td>
+</tr>
+<tr>
+<td><code>thread.join(b);</code></td>
+<td><code>#0  sample.main (sample.n:18)</code></td>
+<td><code>parked-join</code>, still waiting for <code>b</code></td>
+</tr>
+</tbody>
+</table>
+<p>After the swap, <code>main</code> waits for <code>b</code> first, and <code>b</code> is still stopped inside <code>increment</code>. The position on line 18 alone cannot tell &ldquo;still waiting&rdquo; from &ldquo;the wait is over, but execution has not continued&rdquo;.</p>
+<h2>Closing</h2>
+<p>The two threads at the start ran the same file-reading code, yet their stacks saved different return addresses. Following those back, the debugger finds <code>parse</code> in one and <code>copyFile</code> in the other. In NLang, a task&rsquo;s call chain does not change just because it changed carrier threads: find its stack frames by task number and you can reconstruct the chain.</p>
+<p>The call stack tells us how far the program has come; the scheduling state tells us whether it can go on. When investigating a stop at a <code>join</code>, if the caller is still waiting, use the <code>join</code> argument to find the task it waits for and inspect that task&rsquo;s call stack. If the caller is already runnable, the question to chase is why it has not been scheduled yet.</p>
+<h2>References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/windows/win32/procthread/context-switches">Windows threads and context switches</a>, <a href="https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadcontext">GetThreadContext</a>, and <a href="https://learn.microsoft.com/en-us/cpp/build/stack-usage?view=msvc-170">x64 stack usage</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170">Unwind information on Windows x64</a> and <a href="https://learn.microsoft.com/en-us/windows/win32/api/dbghelp/nf-dbghelp-stackwalk64">StackWalk64</a></li>
+<li><a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html">GDB backtraces</a> and <a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Thread-Stops.html">thread pause modes</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html">Java virtual threads and carrier threads</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/ThreadReference.html#frames()">ThreadReference.frames()</a>, and <a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/StackFrame.html">the validity of StackFrame</a></li>
+<li><a href="https://go.dev/src/runtime/HACKING">Goroutines and user stacks in the Go runtime</a></li>
+<li>
+<p>NLang 0.13.22&rsquo;s <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmExecutorDebug.cpp">frame queries</a>, <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmScheduler.cpp">frame handoff</a>, and <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmSchedulerJoin.cpp">waiter wakeups</a></p>
+</li>
+<li>
+<p><a href="/articles/debugger-impl-1-where-breakpoints-stop/">Implementing a Debugger (Part 1): Where Breakpoints Stop</a></p>
+</li>
+<li><a href="/articles/debugger-impl-2-resolving-binding-breakpoints/">Implementing a Debugger (Part 2): Resolving and Binding Breakpoints</a></li>
+<li><a href="/articles/debugger-impl-3-inspecting-variables/">Implementing a Debugger (Part 3): Inspecting Variables at a Breakpoint</a></li>
+<li><a href="/articles/concurrency-impl-1-choosing-a-model/">Implementing a Concurrent Language (Part 1): Choosing a Concurrency Model</a></li>
+<li><a href="/articles/concurrency-impl-2-locks-and-atomics/">Implementing a Concurrent Language (Part 2): Locks and Atomic Operations</a></li>
+<li><a href="/articles/concurrency-impl-3-channels/">Implementing a Concurrent Language (Part 3): Channels</a></li>
+<li><a href="/articles/concurrency-impl-4-futures-promises/">Implementing a Concurrent Language (Part 4): Future/Promise and Multi-way Waiting</a></li>
+<li><a href="/articles/concurrency-impl-5-timers-and-scheduler/">Implementing a Concurrent Language (Part 5): Timers and the Scheduler</a></li>
+<li><a href="/articles/concurrency-impl-6-gc-and-multicore/">Implementing a Concurrent Language (Part 6): Garbage Collection and Multiple Cores</a></li>
+<li><a href="/articles/concurrency-impl-7-native-calls/">Implementing a Concurrent Language (Part 7): Concurrency and Native Calls</a></li>
+<li><a href="/articles/concurrency-impl-8-embedded-language/">Implementing a Concurrent Language (Part 8): Concurrency and the Embedded Language</a></li>
+</ul>
+<h2>Appendix: Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Stack frame</strong></td>
+<td>the space one function call occupies on the stack, holding the return address, local variables, and some register values; released when the function returns</td>
+</tr>
+<tr>
+<td><strong>Return address</strong></td>
+<td>the address of the next instruction, pushed by the <code>call</code> instruction; execution resumes here after the called function returns</td>
+</tr>
+<tr>
+<td><strong>Stack pointer (RSP)</strong></td>
+<td>the register pointing at the current top of stack; decreases when stack space is allocated and increases when it is released</td>
+</tr>
+<tr>
+<td><strong>Instruction pointer (RIP)</strong></td>
+<td>the register pointing at the instruction about to execute; the debugger uses it to tell where a thread stopped</td>
+</tr>
+<tr>
+<td><strong>Stack unwinding</strong></td>
+<td>restoring the caller&rsquo;s execution state frame by frame in order to rebuild the whole call chain</td>
+</tr>
+<tr>
+<td><strong>Unwind information</strong></td>
+<td>records written by the compiler into <code>.xdata</code> and indexed by <code>.pdata</code>, saying how the function prologue adjusts the stack pointer, which registers it saves, and at which positions inside the function each step happens</td>
+</tr>
+<tr>
+<td><strong>Frame pointer</strong></td>
+<td>the fixed position in a stack frame used by convention to save the previous frame&rsquo;s pointer; the compiler may omit it, in which case the debugger relies on unwind information</td>
+</tr>
+<tr>
+<td><strong>Carrier thread</strong></td>
+<td>the host OS thread that actually executes a task; after a task parks it may continue on a different carrier</td>
+</tr>
+<tr>
+<td><strong>Execution context</strong></td>
+<td>NLang&rsquo;s scheduling unit, recording the task number, its state, and the stack frames saved while the task is not running; tasks with no carrier for the moment still exist by number</td>
+</tr>
+<tr>
+<td><strong>Evaluation stack</strong></td>
+<td>the interpreter&rsquo;s work stack while executing bytecode; the live <code>CallFrame</code>s of a running task live here</td>
+</tr>
+<tr>
+<td><code>CallFrame</code></td>
+<td>a record of one script function call, with the called function, <code>opPc</code> (which bytecode instruction inside the function execution has reached), and <code>localsBuf</code> (the storage area for this call&rsquo;s local variables)</td>
+</tr>
+<tr>
+<td><strong>Frame handoff</strong></td>
+<td>moving a parked task&rsquo;s <code>CallFrame</code>s from the carrier&rsquo;s evaluation stack back into its execution context, for a new carrier to retrieve when the task resumes</td>
+</tr>
+<tr>
+<td><strong>Task state</strong></td>
+<td>the scheduler&rsquo;s record of where a task stands: <code>runnable</code> can run, <code>parked-join</code> is parked at a <code>join</code>, <code>finished</code> has completed</td>
+</tr>
+<tr>
+<td><strong>Ready queue</strong></td>
+<td>the queue of tasks that meet the conditions to run, waiting for an idle carrier to pick them up</td>
+</tr>
+<tr>
+<td><code>framesParked</code></td>
+<td>an internal boolean marking whether a task&rsquo;s frames have been handed back to its execution context, checked under the same lock as the task state</td>
+</tr>
+<tr>
+<td><strong>Line-number table</strong></td>
+<td>one per function, mapping bytecode offsets to source lines; <code>bt</code> consults it with a frame&rsquo;s <code>opPc</code> when showing source lines</td>
+</tr>
+<tr>
+<td><code>ndb</code></td>
+<td>NLang&rsquo;s command-line debugger</td>
+</tr>
+</tbody>
+</table>
+<p>The examples and descriptions in this post correspond to NLang 0.13.22.</p>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

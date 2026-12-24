@@ -92,7 +92,7 @@ int main() {
 }
 </code></pre></div>
 
-<p>The excerpt below keeps the two call instructions and the addition instruction they both execute. <code>base</code> is the starting argument slot, <code>desc</code> is the call-site descriptor index, and <code>0xFFFF</code> means this call carries no descriptor; in both calls these two fields are identical, and they differ only in <code>own</code>. <code>add_t</code> is the addition instruction inside the shared body that dispatches on the type argument. <code>add&lt;int&gt;</code> is the addition instruction for the concrete kind; it shares its spelling with the call syntax <code>add&lt;int&gt;(...)</code>, and in the disassembly it names the instruction.</p>
+<p>The excerpt below keeps the two call instructions and the addition instruction they both execute. <code>base</code> is the starting argument slot, <code>desc</code> is the call-site descriptor index, and <code>0xFFFF</code> means this call carries no descriptor; in both calls these two fields are identical, and the two calls differ only in <code>own</code>. <code>add_t</code> is the addition instruction inside the shared body that dispatches on the type argument. <code>add&lt;int&gt;</code> is the addition instruction for the concrete kind; it shares its spelling with the call syntax <code>add&lt;int&gt;(...)</code>, and in the disassembly it names the instruction.</p>
 <div class="codehilite"><pre><span></span><code>sum.main
 0070: call [0] sum.add base=40 desc=0xffff own=0x0
 00a8: call [0] sum.add base=40 desc=0xffff own=0x1
@@ -124,7 +124,7 @@ sum.add
 </tbody>
 </table>
 <p>At call time, the virtual machine associates the chosen descriptor with the newly created call frame. Once inside <code>sum.add</code>, <code>add_t</code> must also say which type parameter to use. Its <code>ordinal</code> is 128, written <code>1000 0000</code> in 8-bit encoding. The highest bit being 1 means read the function&rsquo;s own type parameter; the remaining seven bits being 0 means take the first one.</p>
-<p>Methods of generic classes can encounter two sets of type parameters at once. The <code>Box&lt;E&gt;</code> below carries a method with a type parameter of its own:</p>
+<p>Methods of generic classes encounter two sets of type parameters at once. The <code>Box&lt;E&gt;</code> below carries a method with a type parameter of its own:</p>
 <div class="codehilite"><pre><span></span><code>class Box&lt;E: number&gt; {
     public E v;
     public Box(E x) { v = x; }
@@ -133,7 +133,7 @@ sum.add
 }
 </code></pre></div>
 
-<p>After compilation, <code>dbl</code> and <code>plus</code> each contain one <code>add_t</code>. <code>dbl</code>&rsquo;s <code>ordinal</code> is 0 and reads the class&rsquo;s <code>E</code>; <code>plus</code>&rsquo;s <code>ordinal</code> is 128 and reads the method&rsquo;s own <code>R</code>. A highest bit of 0 means look in the class&rsquo;s type parameters; 1 means look in the method&rsquo;s own. Both low seven bits are 0, each taking the first parameter of its set.</p>
+<p>After compilation, <code>dbl</code> and <code>plus</code> each contain one <code>add_t</code>. <code>dbl</code>&rsquo;s <code>ordinal</code> is 0 and reads the class&rsquo;s <code>E</code>; <code>plus</code>&rsquo;s <code>ordinal</code> is 128 and reads the method&rsquo;s own <code>R</code>. A highest bit of 0 means look in the class&rsquo;s type parameters; 1 means look in the method&rsquo;s own. The low seven bits of both are 0, each taking the first parameter of its set.</p>
 <p>Back to <code>sum.add</code>: <strong><code>own</code> selects the descriptor for this call, and <code>ordinal</code> then selects one type argument from it.</strong> The two runs carry exactly the same <code>ordinal</code>, yet read out <code>byte</code> and <code>int</code> respectively.</p>
 <p>The virtual machine maps the type it reads out to a table index and calls the matching function from the addition operation table <code>kAddTable</code>. The ordinary addition instruction <code>add&lt;int&gt;</code> uses this same table; the type comes directly from the instruction.</p>
 <p>The choice of addition could also be made at compile time. The Rust compiler <code>rustc</code> usually applies <strong>monomorphization</strong>. When the same generic <code>add</code> is used for both <code>i32</code> and <code>f64</code>, the compiler generates an instance for each of the two types, each calling the concrete type&rsquo;s addition. That skips NLang&rsquo;s step of reading a type and consulting a table at run time in <code>add_t</code>; the price is that the more instances there are, the larger the generated code may become.</p>
@@ -149,7 +149,7 @@ sum.add
 <h3>Same-Type Addition, Same-Type Result?</h3>
 <p>When designing generic constraints, whether <code>+</code> may be used and whether the result can be returned as <code>T</code> have to be considered separately.</p>
 <p>Java&rsquo;s <code>&lt;T extends Number&gt;</code> hits trouble at the first step. Numeric addition requires operands that are primitive numeric types, or that unbox to primitive numeric types. <code>Integer</code> unboxes to <code>int</code>; <code>BigDecimal</code>, which extends <code>Number</code> just the same, does not. The compiler knows only that <code>T</code>&rsquo;s bound is <code>Number</code>, cannot settle on a legal unboxing conversion for an arbitrary <code>T</code>, and rejects <code>a + b</code>.</p>
-<p>Calling <code>a.intValue() + b.intValue()</code> explicitly hits a second problem. The result is an <code>int</code>, which cannot be returned directly as <code>T</code>, and a fractional <code>Double</code> would also lose its fraction. To preserve <code>T</code>, the caller can pass in a <code>BinaryOperator&lt;T&gt;</code> and let the generic method call <code>op.apply(a, b)</code>.</p>
+<p>Calling <code>a.intValue() + b.intValue()</code> explicitly hits a second problem. The result is an <code>int</code>, which cannot be returned directly as <code>T</code>, and a <code>Double</code> with a fractional part would also lose its fraction. To preserve <code>T</code>, the caller can pass in a <code>BinaryOperator&lt;T&gt;</code> and let the generic method call <code>op.apply(a, b)</code>.</p>
 <p>Rust writes both conditions into the same constraint.</p>
 <div class="codehilite"><pre><span></span><code><span class="k">fn</span><span class="w"> </span><span class="nf">add</span><span class="o">&lt;</span><span class="n">T</span><span class="p">:</span><span class="w"> </span><span class="nc">std</span><span class="p">::</span><span class="n">ops</span><span class="p">::</span><span class="n">Add</span><span class="o">&lt;</span><span class="n">Output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="n">a</span><span class="p">:</span><span class="w"> </span><span class="nc">T</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">:</span><span class="w"> </span><span class="nc">T</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">T</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">a</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">b</span>
@@ -165,7 +165,7 @@ U twice&lt;U: ordered&gt;(U x) { return add&lt;U&gt;(x, x); }
 
 <p>The compiler must now prove that any type that can be passed to <code>twice</code> can also be passed to <code>add</code>. <strong>Checking a concrete type asks whether it belongs to a set; checking a type parameter asks whether one set is contained in the other.</strong></p>
 <p>NLang writes the containment between the two built-in families directly as decision rules: the same family matches, and <code>number</code> can satisfy <code>ordered</code>&rsquo;s requirement. What is needed here runs the opposite way. <code>U</code> could be <code>string</code>, and <code>add&lt;string&gt;</code> is illegal, so the compiler rejects <code>add&lt;U&gt;</code> even though <code>main</code> never calls <code>twice</code>.</p>
-<p>If <code>twice</code> only needs to double numbers, tightening the constraint to <code>U: number</code> makes it pass. If it should support any ordered type, something still has to say how two values combine, for example the caller passing in an operation.</p>
+<p>If <code>twice</code> only needs to double numbers, tightening the constraint to <code>U: number</code> makes it pass. If it should support any ordered type, you still have to say how two values combine — for example, by having the caller pass in an operation.</p>
 <h3>Different Types Under One Constraint</h3>
 <p>One more easily confused example. Add the function below on its own to the <code>sum.n</code> from §3 (setting aside §4&rsquo;s changes to the constraint for now), and the compiler rejects <code>a + b</code>.</p>
 <div class="codehilite"><pre><span></span><code>K sum&lt;K: number, V: number&gt;(K a, V b) {
@@ -189,7 +189,7 @@ T min&lt;T: Comparable&lt;T&gt;&gt;(T a, T b) {
 </code></pre></div>
 
 <p>The interface&rsquo;s type parameter is deliberately spelled <code>U</code> and the function&rsquo;s <code>T</code>, to make the two substitutions easy to follow. Checking <code>a.less(b)</code>, the compiler substitutes the function&rsquo;s <code>T</code> for <code>U</code> according to <code>Comparable&lt;T&gt;</code>, and <code>b</code> fits exactly. Checking <code>min&lt;Doc&gt;</code>, the function&rsquo;s <code>T</code> is then substituted for <code>Doc</code>, and the constraint becomes <code>Comparable&lt;Doc&gt;</code>.</p>
-<p>NLang checks this constraint against declared interface implementations. Even if <code>Doc</code> had a <code>less</code> method with the same signature, it would still have to implement <code>Comparable&lt;Doc&gt;</code> to satisfy the constraint. If a parameter instead declares <code>T: A &amp; B</code>, the compiler checks each entry of the constraint list from earlier and requires both to hold.</p>
+<p>NLang checks this constraint against declared interface implementations. Even if <code>Doc</code> had a <code>less</code> method with the same signature, it would still have to implement <code>Comparable&lt;Doc&gt;</code> to satisfy the constraint. If a parameter also declares <code>T: A &amp; B</code>, the compiler checks each entry of the constraint list from earlier and requires both to hold.</p>
 <h2>6. Where Constraint Checking Stops</h2>
 <p>Revert the experimental edits to <code>sum.n</code>, and run <code>ncc build sum.n</code> and <code>nvm sum.ncu</code> again. All three results are stored into <code>int</code> variables, yet the outputs come out as <code>128</code>, <code>-128</code>, and <code>128</code> in that order.</p>
 <table>
@@ -219,7 +219,7 @@ T min&lt;T: Comparable&lt;T&gt;&gt;(T a, T b) {
 </tbody>
 </table>
 <p>NLang&rsquo;s <code>byte</code> is an 8-bit signed integer. Both 100 and 28 fit in a <code>byte</code>, but their sum exceeds the maximum 127. <code>add&lt;byte&gt;</code> keeps the low 8 bits, <code>1000 0000</code>, which read as signed two&rsquo;s complement is −128. After the function returns, widening it to <code>int</code> still gives −128.</p>
-<p>Why can <code>byte x = 100;</code> compile while <code>byte z = x + y;</code> cannot? The compiler can check directly that the integer literal 100 falls within <code>byte</code>&rsquo;s range, but that rule applies to literals only. The type of <code>x + y</code> is <code>int</code>; to narrow the result to <code>byte</code> it must be written explicitly as <code>byte z = (x + y) as byte;</code>, and then <code>z</code> is −128.</p>
+<p>Why can <code>byte x = 100;</code> compile while <code>byte z = x + y;</code> cannot? The compiler can check directly whether the integer literal 100 falls within <code>byte</code>&rsquo;s range, but that rule applies to literals only. The type of <code>x + y</code> is <code>int</code>; to narrow the result to <code>byte</code> it must be written explicitly as <code>byte z = (x + y) as byte;</code>, and then <code>z</code> is −128.</p>
 <p>To make the generic call produce 128 as well, change the initialization to <code>int generic = add&lt;int&gt;(x, y);</code>. Now both parameters are <code>int</code>: <code>x</code> and <code>y</code> are converted to <code>int</code> when passed in, and the addition runs as <code>int</code> too.</p>
 <p>The three lines below are exactly the three assignments in §3&rsquo;s <code>sum.n</code> <code>main</code>, and what the diagram after them shows. The two <code>byte</code>s being added in <code>main</code> are still 100 and 28:</p>
 <div class="codehilite"><pre><span></span><code>int direct = x + y;
@@ -258,7 +258,7 @@ int main() {
 }
 </code></pre></div>
 
-<p><code>float</code> also belongs to <code>number</code>, so a call passes the type check. At run time, the virtual machine finds no implementation for floating-point numbers in the bitwise-and operation table, and only then throws.</p>
+<p><code>float</code> also belongs to <code>number</code>, so a call passes the type check. At run time, the virtual machine finds no implementation for floating-point numbers in the bitwise-and operation table, and only then throws an exception.</p>
 <p>One way to improve this is to define a separate type family for integers and let only type parameters under an integer constraint take part in bitwise and. A function still declaring <code>T: number</code> would then fail at <code>a &amp; b</code> in the body of <code>bitAnd</code>; switch to the integer constraint, and the body passes while a call passing <code>float</code> is rejected instead.</p>
 <p>When designing generic interfaces, read the constraints back from the operations the body uses: picking the smaller needs only comparison, summing also has to pin down a result type, and bitwise and needs integer operations. Write those requirements precisely into the declaration, and even when callers hold nothing but the compiled module, the compiler can point out which capability is missing at the wrong call site.</p>
 <h2>References</h2>

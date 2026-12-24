@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Debugger (Part 1): Where Breakpoints Stop · DLite's Blog</title>
+<meta name="description" content="Implementing a Debugger (Part 1): Where Breakpoints Stop">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-09 · NLang</p>
+      <h1>Implementing a Debugger (Part 1): Where Breakpoints Stop</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/172114827" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-09. <a href="https://blog.csdn.net/DLite/article/details/172114827" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>A breakpoint stops the program at a chosen position so a person can inspect the call stack and local variables and confirm how far execution has gotten. For a breakpoint written on a source line to take effect, the debugger first has to work out two things: which bytecode offsets that line corresponds to, and how the program is brought to a halt once it reaches those offsets.</p>
+<p>Drawing on NLang&rsquo;s implementation, this post first takes up three implementation routes — rewriting instructions, rewriting opcodes, and checking in the interpreter — and how each lands in different runtimes; then a program with a loop demonstrates what it means for one source line to bind several positions; next it explains how the line-number table maps source lines to bytecode offsets; and finally it covers what can be observed during a pause, and how pausing on a thrown exception catches the moment before the call stack unwinds.</p>
+<h2>1. Implementing Breakpoints</h2>
+<p>A breakpoint can be implemented at three levels: rewriting the machine instructions at the target position, rewriting bytecode opcodes, or checking each instruction as the interpreter dispatches it. The first two modify the code being executed, so reaching that code triggers the stop naturally; the third leaves the code untouched and relies on a check on the execution path.</p>
+<p>The most direct level is machine instructions. When GDB sets a software breakpoint on x86, it replaces the first byte of the target instruction with <code>INT3</code> (opcode <code>0xCC</code>). The processor raises a breakpoint exception on executing that byte, the operating system notifies the debugger, and at that point the original instruction has not yet executed. Resuming cannot simply run on: <code>0xCC</code> is still in place, and the instruction pointer returning to that address would trigger the breakpoint again. The usual sequence restores the original byte, sets the instruction pointer back to the breakpoint address, single-steps through the original instruction, and then inserts <code>INT3</code> back. CDB on Windows sets the same kind of breakpoint with <code>bp</code>. The processor also offers a set of debug registers for execution breakpoints that modify no code, but their number is small.</p>
+<p>Replacement can also happen at the bytecode level. HotSpot substitutes a breakpoint opcode for the target bytecode, V8 replaces the bytecode in a debug copy, and CPython&rsquo;s PEP 669 swaps in opcodes that report monitoring events on demand. The benefit is that machine code is left alone and only bytecode changes; the drawback is that patching usually has to happen at a safepoint — HotSpot stops its threads for this, and V8&rsquo;s route costs an extra copy of the bytecode in memory. In Java this mechanism is exposed through the JVM Tool Interface (JVM TI): the debugger registers breakpoints per method and per position inside the method, receives breakpoint events over the Java Debug Wire Protocol (JDWP), and then queries the paused thread&rsquo;s call stack and variables.</p>
+<p>The interpreter changes no code and checks on the execution path. Once Lua enables a line hook it enters the tracing logic and looks up the source line from the instruction&rsquo;s position, with a cost that depends on whether the hook is enabled. NLang takes this route too: no code modification, and no separate debug version of the execution loop. Positions come from the line-number table (one per function, recording the offset-to-source-line correspondence), shipped with the artifact and already kept apart from the instructions; an earlier implementation had no such step — <code>ncc</code> used to insert a debug instruction recording the source line before every statement (repository <code>docs/dev/debugger_position_metadata_design.md</code>), the position hung off the instruction, and ordinary execution had to execute it too.</p>
+<p>There is also the reverse route: instead of finding execution positions from a source line, map an execution position back to a source line. Most such mapping tables ship with the artifact: C/C++ puts them in DWARF&rsquo;s <code>.debug_line</code>, which can be stripped out and stored separately; the JVM puts them in the class file&rsquo;s <code>LineNumberTable</code>; CPython puts them in the code object&rsquo;s <code>co_lines()</code>. The lookup can also gain an extra mapping layer: when debugging bundled JavaScript, Chrome DevTools uses a source map to translate a running position back to the original source.</p>
+<p>However a breakpoint is made to work, one hit walks the same few steps between the debugger and the VM: register the breakpoint, notify and pause on the hit, query the call stack and variables during the pause, and resume execution when the continue command arrives.</p>
+<p><img alt="The control flow of a single breakpoint hit: the message round-trips between the debugger and the VM." src="/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_vm_control_data_flow.png" /></p>
+<p>The three mechanisms part company on one point: who is charged for the instant the program stops — whoever rewrote the code has to put it back, whoever consults a table pays one extra check on the execution path. Positions must finally be displayed as source lines, and that too rests on debug information shipped with the artifact: C/C++ has DWARF&rsquo;s line-number table, NLang has one line-number table per function (expanded in section 3).</p>
+<h2>2. A Line Breakpoint on the Loop Head</h2>
+<p>In the program below, the <code>for</code> on line 10 occupies a single source line, yet pressing continue over and over stops on that same line every time. Run through it for real with NLang&rsquo;s command-line debugger <code>ndb</code>: the program is saved as <code>dbg_anchor.n</code>, and the breakpoint is set on line 10.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+int add(int a, int b) {
+    int s = a + b;
+    return s;
+}
+
+int main() {
+    int total = 0;
+    for (int i = 1; i &lt;= 3; i = i + 1) {
+        total = add(total, i);
+    }
+    io.print(&quot;total: ${total}&quot;);
+    return 0;
+}
+</code></pre></div>
+
+<p>Compile with NLang&rsquo;s compiler <code>ncc</code> (<code>ncc build dbg_anchor.n</code>), then launch the program with <code>ndb</code>. On launch <code>ndb</code> stops at the entry point by default — here that is the first statement of <code>main</code> on line 9. At that point type <code>b 10</code> to set the breakpoint, then run <code>c</code> (continue) three times.</p>
+<div class="codehilite"><pre><span></span><code><span class="gp">$ </span>ndb<span class="w"> </span>dbg_anchor.ncu
+<span class="go">Stopped: dbg_anchor.main (dbg_anchor.n:9)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b 10</span>
+<span class="go">Breakpoint 1 at dbg_anchor.main (dbg_anchor.n:10)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, dbg_anchor.main (dbg_anchor.n:10)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, dbg_anchor.main (dbg_anchor.n:10)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, dbg_anchor.main (dbg_anchor.n:10)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">info locals</span>
+<span class="go">total = 1</span>
+<span class="go">i = 1</span>
+</code></pre></div>
+
+<p>All three output lines report breakpoint 1 hit, and all show the position as line 10. It looks like one place stopped three times; in fact three different positions inside the same line were each hit once — stopping before the initialization, before the first condition check, and before the first update of <code>i</code>. The next section&rsquo;s disassembly verifies that reading.</p>
+<p>The variables prove only the third: <code>total</code> is already 1 and <code>i</code> is still 1, so the loop body has run once and the instruction updating <code>i</code> has not executed yet. If you want to stop once at the start of each loop body instead, set the breakpoint on line 11: that line holds a single statement and compiles to a single execution position.</p>
+<h2>3. Source Lines and Bytecode Positions</h2>
+<p>A record is a pair (bytecode offset, source line number); the offset is an instruction&rsquo;s position within the function&rsquo;s bytecode. Collected per function into a table and shipped with the artifact, these records are the line-number table. A source line can hold several statements, each statement has its own starting offset in the bytecode, the line-number table registers per statement start, and so the same line appears as several records. This is not an NLang-only convention: the DWARF line-number program mentioned earlier flags a statement&rsquo;s first address with <code>is_stmt</code>, and the JVM&rsquo;s <code>LineNumberTable</code> likewise allows several records for one line.</p>
+<p>Execution must still answer &ldquo;is this offset a statement start&rdquo;, so each function gets a bitmap as well: for every line-numbered record in the line-number table, the bit at that record&rsquo;s offset is set in the map. Records with line number 0 are compiler-generated synthetic code and set no bit. Others keep no separate map: DWARF&rsquo;s line-number records carry an <code>is_stmt</code> flag of their own, and GDB and LLDB read that flag into their line tables and consult it when deciding; NLang spreads the same flag into a bitmap indexed by offset, turning the lookup into one array subscript. The bitmap is built once at start-up and cached per function; with debugging enabled, reaching an offset checks that bit first. When no debug front end is installed (the layer that receives stop and query requests on the debugger&rsquo;s behalf), this check compiles out of the dispatch loop and the bitmap is never built.</p>
+<p>The three stop points from the previous section (the statement-start positions reached by one execution) are exactly these records: <code>ndb</code> finds three records for line 10 and binds all three offsets to breakpoint 1. Every time one of these three positions is reached, the VM must decide whether to pause.</p>
+<p><img alt="The breakpoint on line 10 bound to three bytecode positions. After initialization the condition is checked; when the condition holds the loop body runs; after the loop variable is updated, control jumps back to the condition check." src="/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_model_loop_anchors.png" /></p>
+<p>The bitmap has exactly one use: the statement-start check. A frame stores no line number, only the offset currently being executed; when a backtrace or a debugger view needs a line number, that offset is looked up in the line-number table to find which record&rsquo;s range it falls in. The statement start is therefore the checkpoint: when execution reaches one, the debug hook (the integration point the VM leaves for the debugger) asks the session whether this position should stop.</p>
+<p>The decision comes in two layers: the line-number table and the bitmap only say &ldquo;a statement starts here, and this is its line number&rdquo;; whether to stop is the session&rsquo;s call, and the session further distinguishes between an initial pause, a breakpoint hit, and a met step condition.</p>
+<p>NLang&rsquo;s toolchain also includes a disassembler, <code>ndisasm</code>. Running <code>ndisasm -func dbg_anchor.main dbg_anchor.ncu</code> shows the line-number table in its landed form: hexadecimal offsets on the left, and the <code>; line N</code> at a line&rsquo;s end is one of the line-numbered records from that table.</p>
+<p>The excerpt below pulls out the starting points of the initialization, the condition check, the loop body, and the update of <code>i</code>; the last line is the back-edge:</p>
+<div class="codehilite"><pre><span></span><code>000e: const_i32 1     ; line 10
+001c: var_local 96    ; line 10
+0036: var_local 88    ; line 11
+005f: var_local 96    ; line 10
+0079: jump -&gt;001c
+</code></pre></div>
+
+<p>The back-edge lands on <code>001c</code>, exactly the condition-check record carrying <code>; line 10</code>; the back-edge itself sits on no statement start, so it has no line number. Reading off the line-number table, the line-10 breakpoint hits eight times in this example (the first three are the three seen in the previous section): the initialization once, the condition check four times, the update of <code>i</code> three times. At the last condition check <code>i</code> is already 4, the test evaluates to false, and the loop ends there.</p>
+<p>The <code>import io;</code> on line 1 of <code>dbg_anchor.n</code> has no corresponding execution position; setting <code>b 1</code> gives <code>No statement at 1.</code>. GDB does the opposite: a breakpoint set on a comment line moves to the next line that has code, and the echo prints where the breakpoint actually landed, such as <code>line 4</code> — that line should be checked after setting.</p>
+<p>NLang&rsquo;s compiler also offers the <code>--no-debug-info</code> option: compile with it and every line-number record is stripped from the artifact. The bitmap is still built but stays all zero (no records left to set bits), the debugger can bind no source breakpoints or single-step by statement for that code, and backtraces get no line numbers either. It is worth doing only when the artifact needs trimming.</p>
+<h2>4. State and Limitations During a Pause</h2>
+<p>Section 3 answered where the stops are; what remains is what happens after one. During a pause you can look up the source line that goes with the current position, the current frame&rsquo;s local variables, and the whole call stack; every one of these reads runs on the VM&rsquo;s own execution thread, and <code>ndb</code> reaches them only through read-only interfaces.</p>
+<p>Most debuggers and the debugee live in separate processes, so one state read has to move data across a process boundary; <code>ndb</code> keeps the VM inside its own process, the reads complete in-process, and nothing is shipped across. The command line and the <code>--machine</code> mode used by the IDE share the same debug session; the only difference is output aimed at a person versus output meant for an IDE to parse.</p>
+<p>Within the debug session&rsquo;s control, a read faces a scene that has already stopped: the one execution context (an independent flow of execution) that hit the breakpoint stops in place and opens a stop window — the stretch of time between the stop and the resumption of execution. The scheduler then closes the dispatch gate: the remaining execution contexts start no new dispatches, and those already running run until they reach their own next breakpoint or give up the scheduler; the stopped one never moves on. An all-stop debugger must first bring all threads to a halt at the same moment to guarantee that a snapshot read in one pass is mutually consistent; stopping only the one that hit and letting the other threads keep running keeps the stopped footprint minimal, at the cost that the scene you read represents only that instant. NLang chose the latter.</p>
+<p>Whether debugee code may run during a pause differs from debugger to debugger. GDB&rsquo;s <code>call</code> and <code>print f()</code> invoke functions of the debugee (the program being debugged, called the inferior in GDB&rsquo;s documentation) while it is paused, and the costs and limits get a detailed treatment in a later post. NLang forbids it; the boundary it guards is &ldquo;resume from exactly the original place&rdquo;: while reading, it executes no NLang code of the debugee, allocates no objects on the NLang heap, and lets no C++ exception propagate back into the VM&rsquo;s execution loop.</p>
+<h2>5. Pausing When an Exception Is Thrown</h2>
+<p>Breakpoints and stepping both happen on the normal execution path; an exception is a different path. Imagine a program reads a line of text and throws while converting it to an integer, with the caller handling it in a <code>catch</code>. If the only breakpoint sits inside the <code>catch</code>, then by the time the debugger stops that function&rsquo;s stack frame has already been removed, and the debugger never sees the input that was being processed. Pausing when the exception is thrown lets you inspect that frame and its callers while the call stack has not yet unwound — the input still sits in that frame&rsquo;s local variables.</p>
+<p>Breakpoints of this kind — stopping when an exception is thrown — are usually called exception breakpoints (catchpoints): GDB&rsquo;s <code>catch throw</code>, WinDbg&rsquo;s <code>sxe eh</code>, and LLDB&rsquo;s <code>breakpoint set -E</code> are instances of one and the same mechanism, and NLang&rsquo;s <code>catch on</code> is its counterpart (the <code>catch</code> command in <code>ndb</code>, listed by <code>help</code> in version 0.13.22).</p>
+<p>Type <code>catch on</code> at <code>ndb</code>&rsquo;s initial pause, then continue with <code>c</code>. An exception thrown during the run pauses the debugger at the throw point first, even one a <code>catch</code> would ultimately take; there, <code>bt</code> shows the call stack and <code>info locals</code> shows the current frame&rsquo;s local variables, before the exception is let go to keep propagating.</p>
+<p>When debugging a C++ program with GDB, <code>catch throw</code> sometimes lands first in the runtime library&rsquo;s throw code; looking up the stack with <code>bt</code> from there finds the frame that actually threw.</p>
+<p>This post has three points: one source line can correspond to several pausable positions; breakpoints can be implemented at the level of instructions, opcodes, or the execution path; and NLang runs no debugee code during a pause. Pausing on a thrown exception is the same position-and-decision machinery carried onto the other path. GDB gives it a class of its own: catchpoints are a distinct kind of breakpoint, and <code>catch</code> and <code>break</code> form two separate command sets; NLang does not — <code>catch on</code> merely turns the exception breakpoint on, and an exception reaching the throw point borrows the same stop-point decision. How breakpoints land on concrete positions and what can be queried after a stop — later posts take those up.</p>
+<h2>References</h2>
+<ul>
+<li>GDB manual: <a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Breaks.html">Setting Breakpoints</a>, <a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Catchpoints.html">Setting Catchpoints</a>, <a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Optimized-Code.html">Debugging Optimized Code</a></li>
+<li>GDB internals docs: <a href="https://www.sourceware.org/gdb/5/onlinedocs/gdbint.pdf#page=5">The implementation of software breakpoints</a></li>
+<li>Intel Software Development Manual: <a href="https://cdrdv2-public.intel.com/835781/325462-sdm-vol-1-2abcd-3abcd-4.pdf#page=3307">Breakpoint exception <code>#BP</code></a></li>
+<li>DWARF 5 standard: <a href="https://dwarfstd.org/doc/DWARF5.pdf">Line-number programs (§6.2)</a></li>
+<li>Microsoft debugger docs: <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/bp--bu--bm--set-breakpoint-"><code>bp</code> software breakpoint</a>, <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/controlling-exceptions-and-events">Controlling exceptions and events (<code>sxe</code>)</a></li>
+<li>OpenJDK HotSpot: <a href="https://code.googlesource.com/edge/openjdk/+/master/hotspot/src/share/vm/oops/method.cpp">Setting and restoring the breakpoint opcode</a>, <a href="https://peps.python.org/pep-0669/">CPython PEP 669</a>, <a href="https://peps.python.org/pep-0626/">CPython PEP 626 line numbers</a>, <a href="https://www.lua.org/source/5.4/ldebug.c.html">Lua 5.4 debug hooks</a></li>
+<li>Java debugging docs: <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/jpda/jpda.html">Architecture and the breakpoint event flow</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/jvmti.html">JVM TI</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/jdwp/jdwp-spec.html">JDWP</a></li>
+<li>LLDB docs: <a href="https://lldb.llvm.org/use/map.html">Breakpoint commands (including the GDB comparison)</a></li>
+<li>Chrome and V8 docs: <a href="https://chromedevtools.github.io/devtools-protocol/tot/Debugger/">DevTools debugging protocol</a>, <a href="https://chromium.googlesource.com/v8/v8/+/refs/heads/main/src/debug/debug.cc">V8 breakpoint implementation</a>, <a href="https://developer.chrome.com/docs/devtools/javascript/source-maps">Source maps</a></li>
+<li>NLang tool manual: <a href="https://github.com/dliting/nlang/blob/master/docs/user_manual/zh/cli-tools/ndb.md">ndb</a>, <a href="https://github.com/dliting/nlang/blob/master/docs/user_manual/zh/cli-tools/ncc.md">ncc</a>, <a href="https://github.com/dliting/nlang/blob/master/docs/user_manual/zh/cli-tools/ndisasm.md">ndisasm</a></li>
+</ul>
+<h2>Appendix: Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>breakpoint</strong></td>
+<td>A marker that makes the program pause at a given source location; at set time the debugger consults the line-number table, and it resolves to one or more locations</td>
+</tr>
+<tr>
+<td><strong>bytecode offset</strong></td>
+<td>An instruction&rsquo;s position within a function&rsquo;s bytecode, starting from 0</td>
+</tr>
+<tr>
+<td><strong>line-number table</strong></td>
+<td>One per function; maps the start of each offset range to a source line, with synthetic regions recorded as line number 0; shipped with the artifact</td>
+</tr>
+<tr>
+<td><strong>statement start</strong></td>
+<td>A statement&rsquo;s first offset in the bytecode; the line-number table registers per statement start, so a line holding several statements appears as several records</td>
+</tr>
+<tr>
+<td><strong>bitmap</strong></td>
+<td>A bit table, one per function, where one bit corresponds to one bytecode offset; a set bit means the offset is a statement start and reaching it requires one check for whether to pause; built only when debug hooks are installed</td>
+</tr>
+<tr>
+<td><strong>stop point</strong></td>
+<td>The statement-start location reached by one execution</td>
+</tr>
+<tr>
+<td><strong>front end</strong></td>
+<td>The layer installed in the VM that implements the stop callback and receives stop and query requests on the debugger&rsquo;s behalf</td>
+</tr>
+<tr>
+<td><strong>debug hook</strong></td>
+<td>The integration point the VM leaves for the debugger: installed, reaching a statement start calls back into the debugger; not installed, the check compiles out of the dispatch loop and the bitmap is not built</td>
+</tr>
+<tr>
+<td><strong>debugee</strong></td>
+<td>The program being debugged, called the inferior in GDB&rsquo;s documentation</td>
+</tr>
+<tr>
+<td><strong>stop</strong></td>
+<td>One occasion of a context reaching a position, halting there, and handing the scene to the debugger; while stopped, its call stack and local variables no longer change</td>
+</tr>
+<tr>
+<td><strong>execution context</strong></td>
+<td>An independent flow of execution, dispatched by the scheduler onto a thread to run</td>
+</tr>
+<tr>
+<td><strong>stop window</strong></td>
+<td>The exclusive period after a context stops in which the debugger presents that stop to the user: it opens when the context stops and closes when the user gives the resume command; only one stop is presented at a time, and later stops queue until it ends</td>
+</tr>
+<tr>
+<td><strong>dispatch gate</strong></td>
+<td>The gate the scheduler closes on new dispatches while a stop window is open: contexts are no longer dispatched to carriers to run, contexts already running on carriers are not recalled, and dispatching resumes only after all windows have closed</td>
+</tr>
+<tr>
+<td><strong>exception breakpoint (catchpoint)</strong></td>
+<td>A breakpoint that pauses when an exception is thrown, before the call stack has unwound</td>
+</tr>
+</tbody>
+</table>
+<p>The examples and descriptions in this post correspond to NLang 0.13.22.</p>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

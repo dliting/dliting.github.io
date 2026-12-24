@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bishon V2.2: Deployment Engineering for a Lightweight Local Knowledge Base · DLite's Blog</title>
+<meta name="description" content="Bishon V2.2: Deployment Engineering for a Lightweight Local Knowledge Base">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-08-08 · Artificial Intelligence</p>
+      <h1>Bishon V2.2: Deployment Engineering for a Lightweight Local Knowledge Base</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/163594417" target="_blank" rel="noopener">CSDN</a>
+      on 2026-08-08. <a href="https://blog.csdn.net/DLite/article/details/163594417" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Project: <a href="https://github.com/dliting/Bishon">GitHub - dliting/Bishon</a></p>
+<p>Bishon V2.0, released last month, replaced the multi-container microservice stack of traditional RAG solutions with a single-process architecture, proving out the lightweight route of &ldquo;one command to run a complete knowledge base&rdquo;. But between &ldquo;it runs&rdquo; and &ldquo;deployable, easy to operate&rdquo; there has always been an engineering gap.</p>
+<p>Bishon V2.2, released today, aims squarely at closing that gap: while keeping the single-process, low-dependency nature, it completes a full set of capabilities around the three scenarios of deployment, upgrades, and operations.</p>
+<h2>1. A Full-Scenario Deployment Pipeline, Ready Out of the Box</h2>
+<p>V2.0 supported bare-metal source runs only — developer-friendly, but some distance from standardized deployment. V2.2 builds three complete deployment systems: Docker online, Docker offline, and bare metal:</p>
+<ul>
+<li>A single <code>bash deploy.sh</code> walks the whole flow; an interactive wizard guides the choice of deployment mode, configuration persists automatically, and a non-interactive mode supports CI and batch deployment.</li>
+<li>The release package splits by component: the source package is only about 2 MB, with the Python environment, the models, and the image packaged separately. Later code updates transfer and upgrade the source package alone, with no need to re-upload tens of GB of full dependencies each time.</li>
+<li>The script system was rebuilt end to end and organized in layers — shared utilities, Docker-specific, bare-metal-specific — with a single entry-point script at the root, so the intent of every operation is obvious at a glance.</li>
+</ul>
+<h2>2. Networking and GPU: Solving the Typical Pain Points of Local Deployment</h2>
+<p>Two steps are the most failure-prone in local deployment — container network interconnectivity and making the GPU actually take effect. V2.2 solves both outright.</p>
+<p><strong>Networking</strong>, a new <code>--network host</code> mode lets the container share the host&rsquo;s network stack. When configuring a same-machine Ollama / vLLM deployment, <code>.env</code> can simply point at localhost — no more manually looking up the Docker bridge IP — and the network configuration persists, taking effect automatically after every restart.</p>
+<p><strong>GPU</strong>, the classic silent GPU failure inside Docker containers on WSL2 is fixed: missing driver files made CUDA initialization fail inside the container with no visible error, and every GPU capability quietly fell back to the CPU. The V2.2 launch scripts auto-mount the driver directories in a WSL environment, settling a problem that has long plagued the community with one line of configuration. The health-check endpoint also gains a GPU runtime probe that detects CUDA availability in real time, so provisioned hardware stops going to waste.</p>
+<h2>3. Incremental Upgrades: Data and Config Zero-Touch</h2>
+<p>V2.0 had no standardized upgrade path — updating code often meant reconfiguring. V2.2 adopts an overlay incremental upgrade:</p>
+<ul>
+<li>An upgrade overwrites code files only; knowledge-base data, configuration files, and runtime logs are preserved throughout and never touched by the upgrade scripts.</li>
+<li>Two modes are supported — a code-only upgrade and an upgrade with Python dependencies — with an automatic backup before the upgrade and a list of changes after it, so every operation is traceable.</li>
+</ul>
+<h2>4. Full-Chain Observability and Detail Polish</h2>
+<p>The V2.2 health-check endpoint is fully upgraded to cover every core component: LLM, embedding, reranking, OCR, the vector index, the database, and the GPU, with the live status of each capability queryable in real time.</p>
+<p>Beyond that, the release carries a long tail of detail fixes: environment-variable load ordering corrected, probes now send auth headers to stay compatible with more cloud APIs, OCR auto-detects GPU availability and degrades, built release packages ship with SHA256 integrity checks, model downloads default to mirrors in China, and images can be pushed to multiple container registries with one command.</p>
+<h2>5. Upgrade Notes</h2>
+<p>Upgrading from V2.0 to V2.2 takes three steps: rebuild the Docker image once, install with the new release package, and switch to host networking if needed. Existing knowledge-base data and configuration files are preserved intact — no re-ingestion required.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

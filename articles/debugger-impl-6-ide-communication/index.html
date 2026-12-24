@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementing a Debugger (Part 6): IDE–Debugger Communication · DLite's Blog</title>
+<meta name="description" content="Implementing a Debugger (Part 6): IDE–Debugger Communication">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-25 · NLang</p>
+      <h1>Implementing a Debugger (Part 6): IDE–Debugger Communication</h1>
+    </header>
+    
+    <p>When a program hits a breakpoint, how does the IDE know which line to highlight, and where does it get the call stack and the local variables? Does the debugger send the whole program state in one message?</p>
+<p>Below is the NLang IDE (nide) while it debugs <code>conc_semaphore.n</code>. The program is stopped on line 17 of <code>work</code>. Along the bottom, from left to right, are five execution contexts, the call stack of the selected task, and the variable <code>this</code> in the current frame.</p>
+<p><img alt="nide debugging conc_semaphore.n with execution context 1 selected: the call stack shows work and the variables window shows this" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_screenshot.webp" /></p>
+<p>The three windows look like they update at the same instant, yet their data comes from three different queries. This post first looks at how the IDE and the debugger divide the work and how messages divide into requests, responses, and events; then a small program replays the communication from setting a breakpoint to inspecting variables; finally, it looks at how program output, user input, and debug messages can share the same pipes without interfering with one another.</p>
+<h2>1. The IDE and the Debug Backend</h2>
+<p>An IDE knows how to open a source file, mark line numbers, and display a variable tree. What a line of source corresponds to — which machine instruction or bytecode offset — and where the local variables live must instead be answered by a debug backend that knows the target program.</p>
+<p>If an editor had to reimplement a layer of communication logic for every language it added, maintenance would quickly become a chore. Editors such as VS Code adopt the Debug Adapter Protocol (DAP), which standardizes the interface between the editor and the debug backend. The editor requests the call stack with DAP; the debug adapter calls the concrete debugger&rsquo;s or runtime&rsquo;s interface and reshapes the result into a list of stack frames the editor understands.</p>
+<p>NLang&rsquo;s toolchain is simpler. <code>ndb</code> is NLang&rsquo;s command-line debugger; nide starts it as a subprocess in <code>--machine</code> mode, sends commands through the child&rsquo;s standard input, and reads messages from its standard output. The debugger, the virtual machine, and the program run by the virtual machine all live inside that one child process. The two ends speak NLang&rsquo;s own text protocol, and the debugger&rsquo;s diagnostics go out on standard error.</p>
+<p><img alt="nide sets breakpoints and starts the program through pipes; after the virtual machine pauses, ndb reports the location and then returns stack frames, variables, and contexts on request" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_session.png" /></p>
+<p>The figure shows two messages that travel in the same direction but mean different things. <code>bp</code> is the reply to a set-breakpoint request, while <code>stopped</code> is a notice the debugger sends on its own initiative when the program pauses. When the latter arrives depends on how far the program has run.</p>
+<h2>2. Requests, Responses, and Events</h2>
+<p>Suppose nide sends the continue command, the program first prints a log line, and only a few seconds later hits a breakpoint. The first message nide receives is program output. The previous command alone gives no way to tell what will arrive next.</p>
+<p>DAP divides messages into requests, responses, and events. The <code>request_seq</code> in a response names the request it answers, and program output and pauses are reported through the <code>output</code> and <code>stopped</code> events. That way, even if an event arrives while a request is being processed, the client can still match each response to its request.</p>
+<p>NLang&rsquo;s protocol assigns no sequence numbers to requests. nide decides by message type, then uses the request name that follows <code>done</code> to confirm which result is complete. Setting a breakpoint, for example, draws a <code>bp</code> receipt; querying the call stack returns a number of <code>frame</code> records and one <code>done bt</code>. After continue is sent, the program may print logs, pause again, or simply exit.</p>
+<p>While waiting for these messages, the editor must still respond to the mouse and keyboard. nide starts the debugger through Qt&rsquo;s <code>QProcess</code>; when its standard output has data to read, Qt emits the <code>readyReadStandardOutput</code> signal, and only then does nide read and process the bytes that have arrived. Until the next batch of data arrives, the UI thread is free to handle user actions.</p>
+<h2>3. From Startup to Breakpoint Hit</h2>
+<p>The program below has only two call levels, which makes it easy to line every message up with the source. Save it as <code>demo.n</code>. Line 8 deliberately prints the word <code>stopped</code>, a tab, and the word <code>breakpoint</code>, to make the difference between program output and pause notices observable.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+int twice(int x) {
+    return x + x;
+}
+
+int main() {
+    io.write(&quot;stopped\tbreakpoint\n&quot;);
+    int n = 3;
+    twice(n);
+    return 0;
+}
+</code></pre></div>
+
+<p>In the same directory, compile with the compiler <code>ncc</code> by running <code>ncc build demo.n</code>, then run <code>ndb --machine demo.ncu</code>. You can now play the IDE in the terminal and send commands straight to the debugger. Below, <code>→</code> marks input and <code>←</code> a message returned by the debugger. The arrows are not typed; fields in returned messages are separated by tabs.</p>
+<p>The commonly used commands are: <code>b</code> to set a breakpoint on a line, <code>run</code> to start the program, <code>c</code> to continue, <code>bt</code> to query the call stack, <code>frame</code> to select a stack frame, <code>locals</code> to inspect local variables, and <code>contexts</code> to list the execution contexts.</p>
+<div class="codehilite"><pre><span></span><code>← hello 2
+→ b demo.n 4
+← bp    1   demo.n  4   bound
+→ run
+← stopped   initial 0   demo.main   demo.n  8   1   1   0
+→ c
+← output    stopped\tbreakpoint\n
+← stopped   breakpoint  1   demo.twice  demo.n  4   2   2   0
+</code></pre></div>
+
+<p>The 2 in <code>hello</code> is the protocol version. <code>b demo.n 4</code> asks for a breakpoint on line 4; the 1 in the <code>bp</code> receipt is the breakpoint number, and <code>bound</code> means the debugger has bound it to an executable location.</p>
+<p>At launch, nide waits until <code>hello</code> and the receipt for every breakpoint have arrived before it sends <code>run</code>. If the program races past line 4 first, setting the breakpoint later comes too late. What it waits for is &ldquo;a result for every breakpoint&rdquo;; a failed bind counts as a receipt too, under <code>unbound</code>.</p>
+<p>The first <code>stopped</code> points at line 8, with reason <code>initial</code>. This is the startup pause, taken just before the virtual machine executes the first statement of <code>main</code>. When nide receives it, it sends <code>c</code> automatically, which is why this step is normally not visible in the IDE.</p>
+<p>The next two lines both contain the word <code>stopped</code>. The first is an <code>output</code> message: the <code>stopped\tbreakpoint\n</code> after the message type is the content the program printed. Only the second line is the breakpoint notice. Unpacking its fields in order shows what the IDE needs in order to locate the source.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Example value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Message type, pause reason</td>
+<td><code>stopped</code>, <code>breakpoint</code></td>
+<td>paused by hitting a breakpoint</td>
+</tr>
+<tr>
+<td>Breakpoint number</td>
+<td><code>1</code></td>
+<td>matches the receipt received when the breakpoint was set</td>
+</tr>
+<tr>
+<td>Function, file, line</td>
+<td><code>demo.twice</code>, <code>demo.n</code>, <code>4</code></td>
+<td>current execution location</td>
+</tr>
+<tr>
+<td>Stack depth, frame count</td>
+<td><code>2</code>, <code>2</code></td>
+<td>paused at the innermost level with two frames on the stack; at a pause these two numbers are always equal</td>
+</tr>
+<tr>
+<td>Execution context number</td>
+<td><code>0</code></td>
+<td>the task that hit the breakpoint</td>
+</tr>
+</tbody>
+</table>
+<p>With this notice alone the IDE can already open <code>demo.n</code> and mark line 4. Who called <code>twice</code>, and what <code>x</code> was passed in — the notice has no answer yet.</p>
+<h2>4. One Pause, Three Queries</h2>
+<p>After nide receives the breakpoint notice, it clears the data shown from the last pause, then requests the call stack, the local variables of the innermost stack frame, and the list of execution contexts. Now type the same commands in the terminal.</p>
+<div class="codehilite"><pre><span></span><code>→ bt
+← frame 0   demo.twice  demo.n  4   0
+← frame 1   demo.main   demo.n  10  0
+← done  bt
+→ frame 0
+← done  frame
+→ locals
+← local x   int 3
+← done  locals
+→ contexts
+← context   0   runnable    0   demo.twice  demo.n  4
+← done  contexts
+</code></pre></div>
+
+<p>Look back at the opening screenshot and the source of the three windows&rsquo; data becomes clear.</p>
+<table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Command</th>
+<th>What it shows in <code>demo.n</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Execution contexts on the left</td>
+<td><code>contexts</code></td>
+<td>only task 0, held by carrier thread 0</td>
+</tr>
+<tr>
+<td>Call stack in the middle</td>
+<td><code>bt</code></td>
+<td><code>twice</code> stopped on line 4, its caller <code>main</code> on line 10</td>
+</tr>
+<tr>
+<td>Local variables on the right</td>
+<td><code>frame 0</code>, <code>locals</code></td>
+<td><code>twice</code>&rsquo;s parameter <code>x</code> is 3</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>runnable</code> here is the task state recorded by the scheduler: the task is not blocked waiting for a resource. At this moment the debugger is still holding it stopped at the breakpoint. The &ldquo;carrier thread&rdquo; in the table is the host OS thread that actually runs tasks; the <code>@0</code> in the screenshot&rsquo;s state column means the task is held by the carrier thread numbered 0.</p>
+<p>The records above pair each command with its result. In real communication nide can send these commands back to back, without waiting for one group of results to finish before requesting the next.</p>
+<p>A single query may return several records. A newline only marks the end of one message; <code>done bt</code> is what signals that the whole call stack is complete. Even when there are no local variables, the debugger still returns <code>done locals</code>. Otherwise the IDE could not tell &ldquo;this frame has no variables&rdquo; from &ldquo;the first variable record has not arrived yet&rdquo;.</p>
+<h3>Switching Stack Frames</h3>
+<p>Clicking the second line <code>main</code> in the call stack makes nide position the editor at line 10 and send the two commands below. The numbering on screen starts at 1; frame numbers in the protocol start at 0.</p>
+<div class="codehilite"><pre><span></span><code>→ frame 1
+← done  frame
+→ locals
+← local n   int 3
+← done  locals
+</code></pre></div>
+
+<p><code>frame 1</code> only changes the scope of later queries, which is why the debugger returns nothing but <code>done frame</code>. Had it sent another <code>frame</code> record as well, then following nide&rsquo;s logic for handling <code>bt</code> results, every click on the caller would add one more <code>main</code> to the window.</p>
+<p>The variables window now shows <code>main</code>&rsquo;s local variable <code>n</code>, while the program is still stopped on line 4 of <code>twice</code>. Switching stack frames changed the range over which variables are viewed; it did not make the function return early.</p>
+<h3>When Stack Frames Expire</h3>
+<p>If the program were resumed now, the original frame 0 would be gone once <code>twice</code> returns. At the next pause, even if number 0 shows up again, it may belong to a different call. nide therefore queries afresh every time a new pause arrives.</p>
+<p>DAP likewise separates pause notices from data queries. The editor first fetches stack frames with <code>stackTrace</code>, then scopes with <code>scopes</code>, and finally queries the variables inside with <code>variables</code>. For an object holding a thousand elements, the editor can wait until the user expands it before fetching the children. The stack frames and variable references belonging to this pause expire once execution resumes and cannot be carried over to the next pause.</p>
+<h2>5. Message Boundaries in the Pipe</h2>
+<p>The session transcripts above line up neatly one message per line, but what the pipe hands the IDE is a continuous run of bytes. A message the debugger writes in a single write may take the IDE several reads to finish, and a single read may also bring back several messages.</p>
+<p>DAP states the byte count of the body in the message header with <code>Content-Length</code>. After reading the header, the receiver collects exactly that many bytes, then decodes the body as UTF-8 and parses it as JSON. If the body contained the two Chinese characters for &ldquo;breakpoint&rdquo; directly, their length would count as 6 bytes.</p>
+<p>NLang marks the end of a message with a newline. On Windows it is actually a carriage return plus a newline, and that carriage return is dropped before decoding. Look again at the adjacent <code>output</code> and <code>stopped</code> messages from the session. In the original demo the printed word is Chinese, so its characters span several UTF-8 bytes; suppose the first read stops exactly at the second byte of one of them.</p>
+<p><img alt="One character's three UTF-8 bytes split across two reads; the receiver buffers the bytes and cuts whole lines into the program's output and the breakpoint notice" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_framing.png" /></p>
+<p>The character followed in the figure encodes to <code>E6 96 AD</code> in UTF-8; decoded separately, the two reads yield <code>E6 96</code> and <code>AD</code>, and neither can restore it. nide stores the bytes first and decodes only once a whole line has arrived. The simplified receive logic looks like this.</p>
+<div class="codehilite"><pre><span></span><code>buffer.append(the bytes just read)
+while the buffer contains LF:
+    take and remove the bytes up to and including the first LF
+    decode the bytes before the LF as UTF-8, dropping a trailing CR if present
+    split the fields on tab
+    unescape each field, then dispatch by message type
+</code></pre></div>
+
+<p>Why is the newline safe to look for before decoding? Every byte of a UTF-8 multibyte character is greater than <code>7F</code>, so a newline <code>0A</code> can never appear inside one. At the same time, the debugger has already turned newlines in message bodies into the two characters <code>\n</code>. In this way every <code>0A</code> in the byte stream marks the end of a message.</p>
+<p>The order of splitting fields and unescaping cannot be reversed either. If the <code>\t</code> in <code>stopped\tbreakpoint\n</code> were turned back into a tab character before splitting the fields, the printed word would be misread as a third field. The backslash itself must also be escaped; otherwise the two characters <code>\n</code> printed verbatim by the program could not be told apart from a real newline.</p>
+<p>For testing, record the raw bytes the debugger returns and make a cut at each byte position in turn, handing the two halves to the parser separately. Whether the cut lands inside a Chinese character, after a backslash, or between the carriage return and the newline, the resulting message sequence should be the same.</p>
+<h2>6. Program Input and Session End</h2>
+<p>The other direction of the pipe has a similar problem. If the program calls <code>io.readLine</code> and the user happens to type a <code>c</code>, how does it reach the program as an ordinary character?</p>
+<p>nide escapes the input, prepends <code>stdin</code> and a tab, and sends a data command. The debugger recognizes this prefix before trimming leading and trailing whitespace, so the indentation and trailing spaces the user typed are preserved. If the program is waiting for input, it can read the line straight away. If it has not started executing yet, or is stopped at a breakpoint, the input queues up for the next read. This data command gets no <code>done</code> reply, and it does not make the program continue from a breakpoint.</p>
+<p>Back to <code>demo.n</code>: type <code>c</code> in the terminal and let the program run to completion. The debugger reports exit code 0.</p>
+<div class="codehilite"><pre><span></span><code>→ c
+← exited    0
+</code></pre></div>
+
+<p>If the program were stuck in an infinite loop, never getting a chance to read debug commands, nide&rsquo;s &ldquo;Stop Debugging&rdquo; button would still work. It terminates the <code>ndb</code> child process directly, and the debugee ends along with it.</p>
+<p>When the process exits, the pipes may still hold unprocessed pause notices. nide makes &ldquo;ended&rdquo; the terminal state of the session, and once in that state it ignores late events. Otherwise, just after the user finishes debugging, the editor might display a pause mark again and wait for the user to step through a process that no longer exists.</p>
+<h2>Closing</h2>
+<p>Back to the opening debugging screen. From the pause notice the IDE learns the task and the source position, and highlights line 17 accordingly. The task list on the left, the call stack in the middle, and the variable values on the right come from the three queries issued after the pause. When the user switches stack frames, only the variables for that frame need to be queried again; the program does not take another step.</p>
+<p>This also gives leads for troubleshooting IDE debugging problems. If the source is already positioned correctly but the variables window is empty, first check which frame the IDE has selected, then look at what <code>locals</code> returned. Receiving only <code>done locals</code> means the query ended normally and this frame returned no variables. If not even the end marker arrived, keep digging: whether the command was sent at all, whether the debugger returned <code>err</code> or <code>error</code>, and whether half a message is still sitting in the pipe.</p>
+<h2>References</h2>
+<ul>
+<li>Microsoft: <a href="https://microsoft.github.io/debug-adapter-protocol/overview">DAP overview and the debugging flow</a>, <a href="https://microsoft.github.io/debug-adapter-protocol/specification">the protocol specification</a></li>
+<li>NLang: <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/ndb/MachineFrontEnd.h">the debugger-side protocol definition</a>, <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/nide/DebugClient.cpp">the IDE-side message handling</a>, <a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/nide/MainWindowDebug.cpp">the debug windows&rsquo; data queries</a></li>
+</ul>
+<p>The examples and descriptions in this post correspond to NLang 0.13.22.</p>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

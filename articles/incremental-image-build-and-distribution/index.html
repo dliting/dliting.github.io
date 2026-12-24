@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two Approaches to Incremental Image Build and Distribution · DLite's Blog</title>
+<meta name="description" content="Two Approaches to Incremental Image Build and Distribution">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-22 · Systems</p>
+      <h1>Two Approaches to Incremental Image Build and Distribution</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/172886189" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-22. <a href="https://blog.csdn.net/DLite/article/details/172886189" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>Services are usually shipped as container images: a Dockerfile describes the build steps, a builder produces the image step by step, the result is pushed into a registry, and each node pulls it. An image is a stack of read-only layers, and each step usually produces one layer. How much data a release has to transfer depends on which layer the change lands in.</p>
+<p>This post covers two ways to cut out the repetition. On the build side there is Buildx, Docker&rsquo;s command-line plugin that drives the BuildKit build engine: steps already computed last time can be reused directly. On the distribution side there is the registry — the image repository service — of which Docker Hub, Harbor, and the image services from the cloud vendors are all implementations; it decides by content whether an object already exists, and stops re-sending what is already there. Both rely on the same thing: layers, manifests, and digests.</p>
+<p>First, the problem. One release changes a single version number in the code: <code>v1</code> in <code>app.txt</code> becomes <code>v2</code>, and the asset file next to it is untouched by a single character. The build takes a few seconds, the log shows several <code>CACHED</code> lines, yet the push uploads several hundred megabytes again. The reason: that character and the several-hundred-megabyte assets live in the same layer — the content digest changes with it, and the whole layer has to be re-uploaded.</p>
+<p>Below we first work that number out, then look at how each method is used and where it saves, take apart the mechanics of layers and digests, verify the whole thing against a local registry, and close with a troubleshooting order keyed to symptoms.</p>
+<h2>1. How big a scope one character affects</h2>
+<p>Picture a static asset server: the image holds an asset bundle <code>assets.bin</code> of a few tens of megabytes and a text file <code>app.txt</code> with only one version-number line; each release changes only the latter. The two Dockerfiles are a whole-directory copy versus copying the assets first and the version file second.</p>
+<div class="codehilite"><pre><span></span><code><span class="c"># Variant A</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">scratch</span>
+<span class="k">COPY</span><span class="w"> </span>data/<span class="w"> </span>/app/
+
+<span class="c"># Variant B</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">scratch</span>
+<span class="k">COPY</span><span class="w"> </span>data/assets.bin<span class="w"> </span>/app/
+<span class="k">COPY</span><span class="w"> </span>data/app.txt<span class="w"> </span>/app/
+</code></pre></div>
+
+<p><code>scratch</code> means starting from an empty filesystem, so the layers contain only these two files and the comparison stays clean; real projects stack on top of a base image, and the mechanics are the same. The final <code>/app/</code> contents are identical under both layouts; the difference only shows up on the second release.</p>
+<p><strong>An image layer records what this step changed relative to the filesystem of the layer below it.</strong> Layout A&rsquo;s input is every file under <code>data/</code>, so when <code>app.txt</code> changes, the digest of that layer changes; when rebuilding, <code>/app/</code> is still empty relative to the layer below, and both files get written into the new layer again. When layout B runs the final <code>COPY</code>, the asset already lives in the layer below, so this layer records only the single file <code>app.txt</code>.</p>
+<p>Every layer carries an identifier computed from that layer&rsquo;s bytes, called the content digest. The table below abbreviates digests with letters: R is the asset layer, T the text layer, M the layer holding both together, and the digits mark the version; assume the receiver kept only v1 under the same layout.</p>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th>Layers in v1</th>
+<th>Layers in v2</th>
+<th>Content missing from the receiver</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One copy</td>
+<td>M1</td>
+<td>M2</td>
+<td>M2, containing the assets and the new text</td>
+</tr>
+<tr>
+<td>Separate copies</td>
+<td>R, T1</td>
+<td>R, T2</td>
+<td>T2, containing only the new text</td>
+</tr>
+</tbody>
+</table>
+<p>The later experiment measures both numbers: M2 is about 4 MB, T2 only 135 bytes. Both versions of the text file are 3 bytes themselves; the extra bytes come from archive information such as file names and permissions, plus compression overhead. M2 being a few tens of bytes larger than R likewise comes from the entry differences between the two layers. <strong>Change a single character, and layout A re-uploads the entire asset bundle, while layout B uploads one text layer.</strong></p>
+<p>There are two different comparisons here. <strong>When producing a layer, the comparison is between the current step and the layer below it. When shipping a version, the comparison is between the objects the new version references and the objects the receiver already has.</strong> Once that is understood, you can explain why a push after a one-character change depends on which files it was grouped with.</p>
+<h2>2. Method one: reusing build results with Buildx</h2>
+<p>In the example above the asset only needed copying; there is little in the build itself to save. In real projects the time goes into downloading dependencies, compiling, and packaging — and this step is also the easiest to rerun end to end. How much Buildx can save depends on whether the Dockerfile gives the builder something to judge by. Take a Python service: dependencies are listed in <code>requirements.txt</code>, the entry point is <code>src/main.py</code>, and <code>pip install</code> takes tens of seconds. First, a common layout.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
+<span class="k">WORKDIR</span><span class="w"> </span><span class="s">/app</span>
+<span class="k">COPY</span><span class="w"> </span>.<span class="w"> </span>.
+<span class="k">RUN</span><span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<span class="k">CMD</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;python&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;src/main.py&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>Working on your own machine with this layout, the most immediate impression is that builds get slow: you only changed <code>src/main.py</code>, so why does even <code>pip install</code> rerun?</p>
+<p>The builder can see the <code>RUN</code> command line, but it is hard for it to know in advance which files the command will read. An install script may read local packages, or generate code from the files in a directory. The <code>COPY . .</code> above has already put the new source into the install step&rsquo;s inputs. Even when the command and the dependency list are unchanged, the builder usually still has to execute it again.</p>
+<p>If installing dependencies only needs <code>requirements.txt</code>, that constraint can go straight into the Dockerfile.</p>
+<div class="codehilite"><pre><span></span><code><span class="c"># syntax=docker/dockerfile:1</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
+<span class="k">WORKDIR</span><span class="w"> </span><span class="s">/app</span>
+<span class="k">COPY</span><span class="w"> </span>requirements.txt<span class="w"> </span>./
+<span class="k">RUN</span><span class="w"> </span>--mount<span class="o">=</span><span class="nv">type</span><span class="o">=</span>cache,target<span class="o">=</span>/root/.cache/pip<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<span class="k">COPY</span><span class="w"> </span>src/<span class="w"> </span>./src/
+<span class="k">CMD</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;python&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;src/main.py&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>To verify the split took effect, build twice in a row: a full build first, then change one line of source and see whether the install step still shows <code>CACHED</code>. The command is <code>docker build --progress=plain .</code>. Assuming the base image is unchanged and the previous cache is still in place, the second build&rsquo;s log should show something like the result below; step numbers and timings are omitted here.</p>
+<div class="codehilite"><pre><span></span><code>COPY requirements.txt ./                          CACHED
+RUN --mount=type=cache,... pip install ...         CACHED
+COPY src/ ./src/                                  DONE
+</code></pre></div>
+
+<p>Without Buildx installed, drop <code>--progress=plain</code> and use <code>DOCKER_BUILDKIT=0 docker build .</code> instead. The log format differs; the steps that hit show <code>Using cache</code>.</p>
+<p>The install step&rsquo;s inputs are not just the single file <code>requirements.txt</code>. If the list also contains <code>-r base.txt</code>, <code>-c constraints.txt</code>, or local package paths, those files have to sit before the install step as well. A <code>.dockerignore</code> can exclude logs, virtual environments, and test output, keeping irrelevant files out of the build context.</p>
+<h3>What each of the two caches saves</h3>
+<p>The layout above uses both BuildKit&rsquo;s build-step cache and pip&rsquo;s own cache. Change the code once, then change a dependency, and two builds tell them apart.</p>
+<table>
+<thead>
+<tr>
+<th>What changed this time</th>
+<th>Install step</th>
+<th>The directory mounted at <code>/root/.cache/pip</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source only</td>
+<td>Step cache hits, install skipped</td>
+<td>pip never started, so it is not used</td>
+</tr>
+<tr>
+<td>One dependency updated</td>
+<td>Install command reruns</td>
+<td>pip can reuse the downloads and prebuilt wheels that still apply</td>
+</tr>
+<tr>
+<td>A fresh build machine that never imported the cache</td>
+<td>Reruns</td>
+<td>The directory is usually empty; dependencies have to be fetched again</td>
+</tr>
+</tbody>
+</table>
+<p><code>--mount=type=cache</code> lets the builder keep a directory across runs. The cache in that directory is not written into the image with this <code>RUN</code>; the packages installed into the Python environment are. The builder may reclaim caches, so the build must still succeed even when the mounted directory is empty.</p>
+<h3>Which changes invalidate the cache</h3>
+<p>BuildKit represents the build process as a dependency graph. Deciding whether a step can be reused comes down to the operation itself, the upstream results it depends on, and the files the step copies from the build context. Along one dependency chain, an upstream change affects the steps downstream. Stages with no dependency between them can reuse their caches independently.</p>
+<p>Two examples are easy to misjudge. For <code>COPY</code> and <code>ADD</code>, changing only a file&rsquo;s modification time (mtime) does not invalidate the cache, while metadata such as file permissions may affect the decision. For a plain <code>RUN pip install ...</code>, the remote package source publishing a newer version also does not proactively invalidate the cache. When an update is needed, the dependency list should be updated explicitly or the step made to rerun. Checking whether the base image has an update is what <code>--pull</code> is for; it solves a different problem from <code>--no-cache</code>, which disables step caching.</p>
+<h3>Reusing results on ephemeral build machines</h3>
+<p>Step caches stay on the local machine by default, and a new machine starts without them. Buildx can export the cache to an image registry and import it on the next build — a capability <code>docker build</code> does not have. The following is prepared for CI environments that allocate a fresh machine every time; replace <code>repo</code> with your own registry address and run <code>docker login</code> first.</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">repo</span><span class="o">=</span>registry.example.com/team/app
+docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>--progress<span class="o">=</span>plain<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cache-from<span class="w"> </span><span class="s2">&quot;type=registry,ref=</span><span class="nv">$repo</span><span class="s2">:buildcache&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cache-to<span class="w"> </span><span class="s2">&quot;type=registry,ref=</span><span class="nv">$repo</span><span class="s2">:buildcache,mode=max&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tag<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$repo</span><span class="s2">:v2&quot;</span><span class="w"> </span>--push<span class="w"> </span>.
+</code></pre></div>
+
+<p><code>v2</code> is what the runtime nodes pull; <code>buildcache</code> is what the next build imports. <code>mode=max</code> also exports the build cache for intermediate stages, which suits multi-stage builds where compilation is expensive. Do not expect it to carry pip&rsquo;s cache-mount directory along to the new machine as well.</p>
+<p>If the log shows most steps already hitting yet the whole pipeline is still slow, time the cache import, the build, the cache export, and the image push separately. Exporting one very large intermediate result can sometimes cost more than recomputing it next time would.</p>
+<p>The legacy builder has none of these capabilities: it executes steps one by one in order, keeps its cache on the local machine only, ignores <code># syntax</code> and <code>--mount</code>, and cannot export caches or build multi-platform images. From Docker 23.0, <code>docker build</code> goes through BuildKit by default; you fall back to legacy only on earlier versions or when <code>DOCKER_BUILDKIT=0</code> is set explicitly.</p>
+<h2>3. Method two: reusing image layers with the registry</h2>
+<p>Back to the asset service from section 1. Even with every build step hitting, pushing the image to an empty registry still uploads every object it needs. The registry side can do exactly one thing: compare by content digest, and stop re-sending objects that already exist.</p>
+<p>Before pushing, the client queries the target repository for each object one at a time to check whether it exists.</p>
+<div class="codehilite"><pre><span></span><code><span class="err">HEAD /v2/team/app/blobs/sha256:&lt;digest&gt;</span>
+</code></pre></div>
+
+<p>A <code>200</code> means the object is there and is skipped directly. On <code>404</code>, if another repository on the same registry service has it, the client may try a cross-repository mount, which requires server support and the corresponding permissions; only when there is nothing reusable does it upload the data. The upload follows the order in the lower half of the diagram: <code>POST</code> creates a session, <code>PATCH</code> appends data, <code>PUT</code> completes the upload and the server verifies the digest; the protocol also supports single-shot uploads. Once the config and each layer are ready, the client publishes the manifest that references them.</p>
+<p><img alt="Object graph and upload flow for a single-platform image" src="https://i-blog.csdnimg.cn/direct/193453f3d7f54be3987a3b9f003d1416.png#pic_center" /></p>
+<p><em>The upper half shows the objects a manifest references: the green layer is already in the repository and skipped directly, only the orange layer needs uploading; the lower half is the upload of one missing object, and several objects can upload in parallel.</em></p>
+<p>Once the image lands in the repository, the same rules keep applying downstream to whoever receives it.</p>
+<h3>Why new nodes pull more slowly</h3>
+<p>After the push, the receiver changes from one repository to every runtime node. Suppose a service&rsquo;s base environment and dependencies are 792 MB and the application layer 8 MB, 800 MB in total. The new version replaces only the application layer, still 8 MB. The numbers below are estimates of compressed sizes in decimal MB.</p>
+<table>
+<thead>
+<tr>
+<th>Receiver</th>
+<th>Already has</th>
+<th style="text-align: right;">Missing layer data</th>
+<th style="text-align: right;">Ideal transfer time at 100 Mbit/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The repository still holding the old version</td>
+<td>base environment and dependencies</td>
+<td style="text-align: right;">8 MB</td>
+<td style="text-align: right;">0.64 s</td>
+</tr>
+<tr>
+<td>A node still holding the old layers</td>
+<td>base environment and dependencies</td>
+<td style="text-align: right;">8 MB</td>
+<td style="text-align: right;">0.64 s</td>
+</tr>
+<tr>
+<td>A new node</td>
+<td>nothing</td>
+<td style="text-align: right;">800 MB</td>
+<td style="text-align: right;">64 s</td>
+</tr>
+</tbody>
+</table>
+<p>100 Mbit/s works out to 12.5 MB per second. Counting only layer data, an old node needs <code>8 ÷ 12.5 = 0.64</code> seconds, a new node <code>800 ÷ 12.5 = 64</code> seconds. Ten new nodes each pulling from the repository put about 8 GB of traffic on the registry egress.</p>
+<p>These numbers leave out request round trips, the config, the manifest, retries, and decompression. If the download volume is small yet pulls are still slow, keep checking CPU usage during decompression, disk throughput, and small-file counts. If the image is already in place, look at application initialization and readiness probes.</p>
+<p>In Kubernetes, this mechanics shows up directly in release speed. <code>imagePullPolicy: Always</code> re-resolves the manifest from the registry every time, and layers already present locally are still reused; conversely, using <code>IfNotPresent</code> while repeatedly overwriting the same tag can leave different nodes running different versions — only by recording the image digest at deploy time and keeping the old manifest and the objects it references within the rollback window can you get that exact version back.</p>
+<p>The cache on nodes is not permanent either. kubelet reclaims the least recently used images when image usage passes the threshold (85% by default), and reclaimed layers have to be downloaded again next time. A rolling update pulls once per node; with many nodes and large images, registry egress gets tight. To spread the load in advance, a DaemonSet can pre-warm the image on every node; to cut pulls for real, go back to layering and image size.</p>
+<p>Compared with build-side reuse, the savings at this layer are steadier. Buildx caching is best effort: a Dockerfile change, a base-image update, a cache cleanup, a machine that never imported the cache — any of them can make it miss, and you are computing from scratch again for several minutes. The registry only looks at content digests: even if the build machine loses every cache and reinstalls all dependencies from scratch, as long as the resulting layers are byte-identical, the push still skips them, and nodes still pull only the few megabytes of changed code layer. The price is that it demands layers cut finely enough: when code and dependencies are crammed into one layer, and that layer changes, no amount of reuse can save it.</p>
+<h3>Do you still need a registry on one machine</h3>
+<p>A familiar situation on a development machine: <code>docker build</code> clearly succeeded, yet after deployment the Pod reports the image not found. First look at where the build result was exported, then at whether the process running the service can reach that image. Docker Engine and Kubernetes, even when both use containerd, may connect to different instances, or use different namespaces.</p>
+<ul>
+<li>For local development, if build and run share the image store, the local image can be used directly; to bring a single-platform build result into Docker, use <code>docker buildx build --load</code>.</li>
+<li>When many machines update frequently, each node pulls only the layers it is missing according to what it already has — the registry cuts exactly the duplicate downloads.</li>
+<li>For offline delivery, <code>docker save</code> exports an image archive. Even piped straight to the receiving end, there is no negotiation of already-present layers before sending: the receiver can dedupe on import, but the bytes that already flowed through the pipe cannot be given back.</li>
+</ul>
+<h2>4. The mechanics behind both methods</h2>
+<p>Both methods work because of the same object structure: a manifest references a config and a set of layers, and every object carries a digest computed from its content. Nobody needs to know what the previous version was; if the digests match, the object can be reused.</p>
+<h3>Manifests, config, and layers</h3>
+<p>Take a single-platform image. Pulling <code>app:v2</code>, the client first resolves the tag and obtains the image manifest. The manifest references one config and an ordered set of filesystem layers. A multi-platform image usually adds one more index level above, where the client first selects the manifest matching its operating system and processor architecture.</p>
+<p>Back to the two-layer example from the opening. Below is an excerpt of the v2 manifest covering the fields used to compute the transfer; digests are still abbreviated R and T2, and sizes are in bytes.</p>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;layers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;digest&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R&quot;</span><span class="p">,</span><span class="w">  </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4195783</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;digest&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;T2&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">135</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>The repository has R and T1. The client checks v2&rsquo;s references one by one, skips R, uploads T2. It does not even need to know the old tag was called v1. As long as the target repository can serve R — even if R originally came from a different image — the result is the same.</p>
+<h3>Two kinds of digest</h3>
+<p>When troubleshooting, note that the <code>RootFS.Layers</code> shown by <code>docker image inspect</code> and the digests in the manifest cover different bytes.</p>
+<table>
+<thead>
+<tr>
+<th>Where you look</th>
+<th>Bytes the digest covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The manifest&rsquo;s <code>layers[i].digest</code></td>
+<td>The layer object (blob) actually distributed, usually a gzip-compressed tar archive</td>
+</tr>
+<tr>
+<td>The config&rsquo;s <code>rootfs.diff_ids[i]</code>, i.e. <code>RootFS.Layers</code> here</td>
+<td>The uncompressed tar byte stream; this digest is called the DiffID</td>
+</tr>
+</tbody>
+</table>
+<p>Draw the two paths side by side and the difference is clear: a filesystem change is first archived into a tar, then compressed into a blob, and the two digests are computed on either side of the compression.</p>
+<p><img alt="Two digest paths for the same layer content" src="https://i-blog.csdnimg.cn/direct/0d51a63609404ebf8ee1f48917edc8ed.png#pic_center" /></p>
+<p><em>Left: the digest computed when the layer is produced, written into the config; right: the digest computed when the object is distributed, written into the manifest. Switching compression methods changes only the right one.</em></p>
+<p><code>COPY</code>&rsquo;s cache compares only file content and permissions, so <code>touch</code> usually does not invalidate it. Regenerating the layer, however, can change the digest: the same tar under a different compression keeps the DiffID unchanged but changes the digest in the manifest; and even with every file body identical, a different archive order, permissions, or timestamps change the tar byte stream. Whether timestamps are included and how things are normalized is up to each builder&rsquo;s own approach.</p>
+<h3>Chunked uploads are not incremental distribution</h3>
+<p>&ldquo;Chunked&rdquo; here invites a comparison with file-sync tools. Suppose one 500 MB layer changes a single file inside it; the new layer is still 500 MB and the repository does not have it. Split the upload into ten requests and you still transfer about 500 MB in total. <strong>Chunking decides how much one request carries; the way the image is layered decides which whole objects can be skipped across versions.</strong></p>
+<p><img alt="Cutting requests into pieces and layering the image are two different things" src="https://i-blog.csdnimg.cn/direct/49ed13c8ddda425bb7f38b0455098446.png#pic_center" /></p>
+<p><em>Left: the change lands inside one big layer; however finely the upload is split, the total remains the size of that layer. Right: layers cut by change frequency — the big stable layer&rsquo;s digest is unchanged, so it is skipped directly.</em></p>
+<h2>5. Verification: computing the delta from two manifests</h2>
+<p>The math from the opening needs verifying. Both comparisons read manifests only, with no container started: the first group keeps the asset fixed and changes only the version number, to see how layer granularity affects the transfer volume; the second does not even touch the version number and adds one label instruction, to see whether a config change brings a new file layer.</p>
+<h3>Preparing the two layouts</h3>
+<p>These commands run on Docker Engine for Linux and need Bash, curl, and Python 3; run them in order inside the same Bash session.</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">work</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
+<span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="nv">reg</span><span class="o">=</span><span class="k">$(</span>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--rm<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1::5000<span class="w"> </span>registry:2<span class="k">)</span>
+<span class="nv">addr</span><span class="o">=</span><span class="k">$(</span>docker<span class="w"> </span>port<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$reg</span><span class="s2">&quot;</span><span class="w"> </span><span class="m">5000</span>/tcp<span class="k">)</span>
+curl<span class="w"> </span>-fsS<span class="w"> </span>--retry<span class="w"> </span><span class="m">5</span><span class="w"> </span>--retry-connrefused<span class="w"> </span><span class="s2">&quot;http://</span><span class="nv">$addr</span><span class="s2">/v2/&quot;</span>
+mkdir<span class="w"> </span>data
+head<span class="w"> </span>-c<span class="w"> </span><span class="m">4194304</span><span class="w"> </span>/dev/urandom<span class="w"> </span>&gt;<span class="w"> </span>data/assets.bin
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;FROM scratch\nCOPY data/ /app/\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>together
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;FROM scratch\nCOPY data/assets.bin /app/\nCOPY data/app.txt /app/\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>apart
+</code></pre></div>
+
+<p><code>curl</code> returning <code>{}</code> means the registry is ready. Real assets often run to a hundred or two hundred megabytes; shrinking to 4 MiB here is what makes the two pushes&rsquo; byte counts comparable on a local machine. The asset is random data because it is incompressible, standing in for the hardest-to-compress kind of real asset.</p>
+<p>The next block defines a function that builds a given version, pushes it to the registry, and saves the manifest locally. With Buildx installed it builds with BuildKit, turning off the extra provenance attestations so the single-platform manifest can be read directly; without Buildx it falls back to the built-in builder.</p>
+<div class="codehilite"><pre><span></span><code>publish<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">layout</span><span class="o">=</span><span class="nv">$1</span><span class="w"> </span><span class="nv">version</span><span class="o">=</span><span class="nv">$2</span>
+<span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">tag</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$addr</span><span class="s2">/</span><span class="nv">$layout</span><span class="s2">:</span><span class="nv">$version</span><span class="s2">&quot;</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span>docker<span class="w"> </span>buildx<span class="w"> </span>version<span class="w"> </span>&gt;/dev/null<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>--load<span class="w"> </span>--provenance<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--progress<span class="o">=</span>plain<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>-f<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">&quot;</span><span class="w"> </span>-t<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span>.<span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span><span class="k">else</span>
+<span class="w">    </span><span class="nv">DOCKER_BUILDKIT</span><span class="o">=</span><span class="m">0</span><span class="w"> </span>docker<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">&quot;</span><span class="w"> </span>-t<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span>.<span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span><span class="k">fi</span>
+<span class="w">  </span>docker<span class="w"> </span>push<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span>curl<span class="w"> </span>-fsS<span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="s2">&quot;http://</span><span class="nv">$addr</span><span class="s2">/v2/</span><span class="nv">$layout</span><span class="s2">/manifests/</span><span class="nv">$version</span><span class="s2">&quot;</span><span class="w"> </span>-o<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">-</span><span class="nv">$version</span><span class="s2">.json&quot;</span>
+<span class="o">}</span>
+
+<span class="k">for</span><span class="w"> </span>v<span class="w"> </span><span class="k">in</span><span class="w"> </span>v1<span class="w"> </span>v2<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;%s\n&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>data/app.txt
+<span class="w">  </span>publish<span class="w"> </span>together<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>publish<span class="w"> </span>apart<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">break</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>On the second push of <code>apart</code>, the asset layer usually reports <code>Layer already exists</code>. To know exactly how many bytes that saved, pull <code>digest</code> and <code>size</code> straight out of the two manifests.</p>
+<h3>Comparing layer digests</h3>
+<p>Put the old version&rsquo;s digests into a set, then check each layer of the new version one by one. For every digest found missing, add up its size. The block below saves this logic as <code>compare.py</code> so it can be reused verbatim later.</p>
+<div class="codehilite"><pre><span></span><code>cat<span class="w"> </span>&gt;<span class="w"> </span>compare.py<span class="w"> </span><span class="s">&lt;&lt;&#39;PY&#39;</span>
+<span class="s">import json</span>
+<span class="s">import sys</span>
+
+<span class="s">def read_manifest(path):</span>
+<span class="s">    with open(path, encoding=&quot;utf-8&quot;) as f:</span>
+<span class="s">        manifest = json.load(f)</span>
+<span class="s">    if &quot;layers&quot; not in manifest:</span>
+<span class="s">        raise ValueError(f&quot;{path} is not a single-platform manifest; select a platform first&quot;)</span>
+<span class="s">    return manifest</span>
+
+<span class="s">old, new = map(read_manifest, sys.argv[1:])</span>
+<span class="s">seen = {layer[&quot;digest&quot;] for layer in old[&quot;layers&quot;]}</span>
+<span class="s">total = 0</span>
+<span class="s">for layer in new[&quot;layers&quot;]:</span>
+<span class="s">    digest = layer[&quot;digest&quot;]</span>
+<span class="s">    if digest not in seen:</span>
+<span class="s">        print(&quot;New layer&quot;, digest, layer[&quot;size&quot;], &quot;bytes&quot;)</span>
+<span class="s">        total += layer[&quot;size&quot;]</span>
+<span class="s">        seen.add(digest)</span>
+<span class="s">print(&quot;New layer total&quot;, total, &quot;bytes&quot;)</span>
+<span class="s">print(&quot;Config changed&quot;, old[&quot;config&quot;][&quot;digest&quot;] != new[&quot;config&quot;][&quot;digest&quot;])</span>
+<span class="s">PY</span>
+
+python3<span class="w"> </span>compare.py<span class="w"> </span>together-v1.json<span class="w"> </span>together-v2.json
+python3<span class="w"> </span>compare.py<span class="w"> </span>apart-v1.json<span class="w"> </span>apart-v2.json
+</code></pre></div>
+
+<p>The table below is one measured run on Docker Engine 29.1.3 with the classic image store, the legacy builder, and <code>registry:2</code> — that is, the fallback path the script above takes when Buildx is absent. Building with BuildKit will shift the numbers, whose sources are random data, archive metadata, and the compressor. When comparing, the thing to watch is whether the asset layer&rsquo;s digest was preserved.</p>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th style="text-align: right;">v2 layer compressed sizes (bytes)</th>
+<th style="text-align: right;">Layer data new versus v1 (bytes)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One copy</td>
+<td style="text-align: right;">4,195,825</td>
+<td style="text-align: right;">4,195,825</td>
+</tr>
+<tr>
+<td>Separate copies</td>
+<td style="text-align: right;">4,195,783 + 135</td>
+<td style="text-align: right;">135</td>
+</tr>
+</tbody>
+</table>
+<p>How large is the sum of all v2 layers? Separate copies comes to 4,195,918 bytes, 93 bytes more than one copy. But for a receiver that already has v1, separate copies ships 4,195,690 bytes less. <strong>The full image is slightly bigger; the update transfers less.</strong> A brand-new node has no old layers available on first pull and naturally enjoys none of this saving.</p>
+<p>What the script computes is the layer data missing when the receiver holds exactly the corresponding v1. A real repository may still keep other versions, allowing more objects to be reused. On the other hand, the config, the manifest, and the HTTP exchanges also produce traffic. Measuring actual transfer volume still requires the registry&rsquo;s access logs or network metrics.</p>
+<h3>What if only the config changes</h3>
+<p>Keep <code>v2</code> in <code>data/app.txt</code>, append one label instruction to the layered layout, and push it as v3.</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;LABEL demo.revision=&quot;3&quot;\n&#39;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>apart
+publish<span class="w"> </span>apart<span class="w"> </span>v3<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python3<span class="w"> </span>compare.py<span class="w"> </span>apart-v2.json<span class="w"> </span>apart-v3.json
+</code></pre></div>
+
+<p>If the existing file layers are reused, the expected output is as follows.</p>
+<div class="codehilite"><pre><span></span><code>New layer total 0 bytes
+Config changed True
+</code></pre></div>
+
+<p><code>LABEL</code> goes into the image config; the filesystem does not change. The config&rsquo;s digest changes, and the manifest referencing it changes with it. At that point, even though the image digest differs, the receiver downloads no filesystem layer at all. Changing only the last <code>CMD</code> usually shows the same phenomenon.</p>
+<p>When the experiment is done, <code>docker image rm</code> the temporary tags and <code>docker stop "$reg"</code> to stop the registry; the manifests and scripts stay in <code>$work</code> for later review.</p>
+<h2>6. Summary</h2>
+<p>Back to the opening character. What it changes is the content digest of its layer, and that layer happens to carry several hundred megabytes of assets. Put the assets alone in a stable lower layer and the receiver only needs to fetch the new text layer; at build time the asset does not move, so that layer does not get rebuilt either. <strong>Buildx lets builds skip repeated steps; the registry lets transfers skip objects that already exist. Both depend on the same thing: where the layer boundaries fall.</strong></p>
+<p>Each method has its price, and which to use depends on which leg is slow.</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Buildx (incremental build)</th>
+<th>Registry (incremental distribution)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What it saves</td>
+<td>build steps rerun repeatedly</td>
+<td>duplicate layer uploads and downloads</td>
+</tr>
+<tr>
+<td>When it works</td>
+<td>Dockerfile layered by change frequency, cache recoverable</td>
+<td>layer content byte-identical, and the peer still holds the old objects</td>
+</tr>
+<tr>
+<td>Who benefits</td>
+<td>this machine and build machines wired to the same cache backend</td>
+<td>every pusher and puller, with no client changes</td>
+</tr>
+<tr>
+<td>Price</td>
+<td>cache storage to maintain; import and export themselves cost time and traffic</td>
+<td>the repository must retain old objects, costing storage; after a tag is overwritten, old versions may be reclaimed</td>
+</tr>
+<tr>
+<td>Where it cannot help</td>
+<td>on cache misses, or switching machines without an exported cache, a full build is still required</td>
+<td>a changed layer is re-uploaded whole, and first pulls have nothing to reuse</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td>the legacy builder runs steps in order, keeps its cache local, and ignores <code>--mount</code> and multi-platform</td>
+<td><code>docker save</code> packages shipped directly, with no negotiation of existing layers before sending</td>
+</tr>
+<tr>
+<td>Edge over the other</td>
+<td>saves repeated computation, once per build no matter how many times the pipeline runs, independent of cluster size</td>
+<td>needs no Dockerfile changes and no build-machine access to a cache backend; one upload is reusable by all downstream nodes</td>
+</tr>
+</tbody>
+</table>
+<p>The registry&rsquo;s advantage is coverage: it asks nothing of the build side and no configuration from clients; upload once and every puller skips existing layers by digest, with the payoff scaling with node count and image copy count — though when layers are cut too coarsely it cannot help either. Buildx&rsquo;s advantage is frequency: build the same pipeline over and over, and what you save are the installs and compiles that would otherwise rerun every single time. The two do not conflict, and real projects usually use them together.</p>
+<p>Applied to your own project, first look at which step of the release is slow. The four rows below are ordered along the pipeline; the first two have their problem on the build side — check Buildx&rsquo;s caches — and the last two on the distribution side — check the registry&rsquo;s objects.</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check first</th>
+<th>Adjustment worth trying</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One source line changed, dependency install ran again</td>
+<td>the first unexpectedly missed step in the build log</td>
+<td>copy the dependency lists and the source separately</td>
+</tr>
+<tr>
+<td>Fast locally, slow once on CI</td>
+<td>whether the cache import succeeded, and how long the export took</td>
+<td>reuse the builder, export intermediate results on demand</td>
+</tr>
+<tr>
+<td>Build is fast, the push is still slow</td>
+<td>which big layers swapped digests between the two manifests</td>
+<td>separate stable assets, check archive order and compression settings</td>
+</tr>
+<tr>
+<td>Push is fast, only new nodes start slowly</td>
+<td>first-pull data volume, registry egress, and decompression time</td>
+<td>shrink the final image, pre-pull on demand, control concurrency</td>
+</tr>
+</tbody>
+</table>
+<p>When deciding whether to split layers, pull up the manifests of the last few releases, find by size the layers whose digests keep changing, and check whether they contain large files that rarely change. Files that always update together usually pay little for being split. <strong>Only content whose update frequencies differ greatly, kept apart, gives the next release a chance to skip the heaviest part.</strong></p>
+<h2>Further reading</h2>
+<ul>
+<li>Docker docs: <a href="https://docs.docker.com/build/cache/invalidation/">Build cache invalidation rules</a>, <a href="https://docs.docker.com/build/cache/optimize/">Cache mounts and optimization</a>, <a href="https://docs.docker.com/build/cache/backends/registry/">Registry cache backend</a></li>
+<li>OCI spec: <a href="https://github.com/opencontainers/image-spec/blob/main/manifest.md">Image manifest</a>, <a href="https://github.com/opencontainers/image-spec/blob/main/config.md">Image configuration and DiffID</a>, <a href="https://github.com/opencontainers/distribution-spec/blob/main/spec.md">Image distribution specification</a></li>
+<li>Runtime environments: <a href="https://docs.docker.com/engine/storage/containerd/">Docker&rsquo;s containerd image store</a>, <a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes image pull policies</a></li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
