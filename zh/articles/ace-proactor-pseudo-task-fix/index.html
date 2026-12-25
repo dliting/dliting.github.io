@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>解决ACE_Proactor中psudo_task不能正常结束的问题 · DLite 的技术博客</title>
+<meta name="description" content="解决ACE_Proactor中psudo_task不能正常结束的问题">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2012-06-03 · C/C++编程</p>
+      <h1>解决ACE_Proactor中psudo_task不能正常结束的问题</h1>
+    </header>
+    <p><code>ACE_Proactor</code> 的 psudo_task 是一个单独的后台线程，目的是模拟某些系统不支持的异步操作，比如 Win2000 中的 <code>Connect()</code> 调用。</p>
+<p>然而，由于 ACE 的程序不完善，在调用 <code>ACE_Proactor::end_proactor_event_loop()</code> 后，无法结束 psudo_task 线程。通常的解决办法是删除 proactor 实例。</p>
+<p>更多关于这个问题的讨论可以参见：http://tech.groups.yahoo.com/group/ace-users/message/34524</p>
+<p>(https://blog.csdn.net/DLite/article/details/7627482)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

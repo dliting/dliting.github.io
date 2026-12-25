@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不要在namespace定义内包含文件 · DLite 的技术博客</title>
+<meta name="description" content="不要在namespace定义内包含文件">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-06-17 · C/C++编程</p>
+      <h1>不要在namespace定义内包含文件</h1>
+    </header>
+    <p>今天在写 C++ 程序时，有一个有关命名空间中包含文件引发的 bug，花费了好大一会儿才找到原因，特此记录。</p>
+<p>简化后的程序片段如下，其中 a.h 和 a.inl 分别是头文件和内联函数定义文件。</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// a.h</span>
+<span class="k">namespace</span><span class="w"> </span><span class="nn">myns</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="nf">foo</span><span class="p">();</span>
+<span class="w">    </span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;a.inl&quot;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="c1">// a.inl</span>
+<span class="kr">inline</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">myns::foo</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">bar</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>编译后，函数 <code>foo()</code> 将出现两个不同的声明：</p>
+<ol>
+<li><code>myns::foo();</code></li>
+<li><code>myns::myns::foo();</code></li>
+</ol>
+<p>且第 1 个函数没有定义，将导致链接失败。</p>
+<p>这是因为 a.inl 被包含在 <code>namespace myns { ... }</code> 内部，而 a.inl 中又写了 <code>myns::foo()</code> 前缀，于是实际定义的函数变成了 <code>myns::myns::foo()</code>，与头文件中声明的 <code>myns::foo()</code> 不匹配。</p>
+<p>一种解决办法是去掉 a.inl 文件中定义的命名空间前缀，但这么做会导致定义不明确，使用了隐含的命名空间。</p>
+<p>所以最好的办法是：在命名空间的声明范围内，不要包含其他文件。如果需要包含文件，应该放到命名空间外面。</p>
+<p>(https://blog.csdn.net/DLite/article/details/6552748)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

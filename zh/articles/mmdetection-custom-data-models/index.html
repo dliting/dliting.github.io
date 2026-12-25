@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不修改MMDetection源码使用自定义数据和模型 · DLite 的技术博客</title>
+<meta name="description" content="不修改MMDetection源码使用自定义数据和模型">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2023-06-19 · 人工智能</p>
+      <h1>不修改MMDetection源码使用自定义数据和模型</h1>
+    </header>
+    <p>刚开始用 MMDetection 框架，希望使用自己的模型和训练数据集，因此粗略看了官方教程和网上的一些资料。然而，这些资料大多数都需要修改 MMDetection 安装目录下的文件，这显然不是一种很好的做法。下面以目标检测为例，我通过自己摸索，总结了一种非侵入式的模型和 MMDetection 数据配置方法。</p>
+<h2>1、安装和配置 MMDetection</h2>
+<p>通过源码安装 MMDetection，具体安装方式参考官网 GET STARTED — MMDetection 3.0.0 documentation。</p>
+<p>为方便在项目中引用，我们创建一个软链接，将 mmdetection 的根目录映射为当前项目工作目录下的一个子目录，假设为 &ldquo;mm/mmdetection/&rdquo;。这里安装的是 mmdet 3.0.0 版本。</p>
+<h2>2、准备自定义数据集</h2>
+<p>官方推荐 COCO 数据集，但我发现 COCO 的描述文件将不同的图片耦合到了一起，且当图片比较多的时候，这个文件很大，不利于调试和修改。因此我改用 VOC 格式，每个图片使用一个描述文件。假设数据目录为 &ldquo;data&rdquo;。</p>
+<p>假设目标有 7 种类型：<code>Car</code>、<code>Bus</code>、<code>Truck</code>、<code>Motor</code>、<code>Bike</code>、<code>Rider</code>、<code>Person</code>。</p>
+<p>本地项目的目录结构如下：</p>
+<div class="codehilite"><pre><span></span><code>├─data
+│  ├─readme.txt
+│  └─VOC2007
+│     ├─Annotations
+│     ├─ImageSets
+│     │  └─Main
+│     └─JPEGImages
+├─mm
+│  ├─config
+│  ├─mmdetection
+│  └─models
+</code></pre></div>
+
+<h2>3、创建数据集配置文件 mm/config/da_dataset.py</h2>
+<div class="codehilite"><pre><span></span><code><span class="n">_base_</span> <span class="o">=</span> <span class="p">[</span><span class="s1">&#39;../mmdetection/configs/_base_/datasets/voc0712.py&#39;</span><span class="p">]</span>
+
+<span class="n">batch_size</span> <span class="o">=</span> <span class="mi">8</span>
+<span class="n">num_workers</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">data_root</span> <span class="o">=</span> <span class="s1">&#39;data/&#39;</span>
+<span class="n">imageset_dir</span> <span class="o">=</span> <span class="s1">&#39;VOC2007/ImageSets/Main/&#39;</span>
+
+<span class="n">metainfo</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s1">&#39;classes&#39;</span><span class="p">:</span> <span class="p">(</span><span class="s1">&#39;Car&#39;</span><span class="p">,</span> <span class="s1">&#39;Bus&#39;</span><span class="p">,</span> <span class="s1">&#39;Truck&#39;</span><span class="p">,</span> <span class="s1">&#39;Motor&#39;</span><span class="p">,</span> <span class="s1">&#39;Bike&#39;</span><span class="p">,</span> <span class="s1">&#39;Rider&#39;</span><span class="p">,</span> <span class="s1">&#39;Person&#39;</span><span class="p">),</span>
+    <span class="s1">&#39;palette&#39;</span><span class="p">:</span> <span class="p">[(</span><span class="mi">106</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">228</span><span class="p">),</span> <span class="p">(</span><span class="mi">119</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">32</span><span class="p">),</span> <span class="p">(</span><span class="mi">165</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">42</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">192</span><span class="p">),</span>
+                <span class="p">(</span><span class="mi">197</span><span class="p">,</span> <span class="mi">226</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">100</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">142</span><span class="p">)]</span>
+<span class="p">}</span>
+
+<span class="n">backend_args</span> <span class="o">=</span> <span class="kc">None</span>
+
+<span class="n">train_pipeline</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;LoadImageFromFile&#39;</span><span class="p">,</span> <span class="n">backend_args</span><span class="o">=</span><span class="n">backend_args</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;LoadAnnotations&#39;</span><span class="p">,</span> <span class="n">with_bbox</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;Resize&#39;</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">600</span><span class="p">),</span> <span class="n">keep_ratio</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;RandomFlip&#39;</span><span class="p">,</span> <span class="n">prob</span><span class="o">=</span><span class="mf">0.5</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;PackDetInputs&#39;</span><span class="p">)</span>
+<span class="p">]</span>
+
+<span class="n">test_pipeline</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;LoadImageFromFile&#39;</span><span class="p">,</span> <span class="n">backend_args</span><span class="o">=</span><span class="n">backend_args</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;Resize&#39;</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">600</span><span class="p">),</span> <span class="n">keep_ratio</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="c1"># avoid bboxes being resized</span>
+    <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;LoadAnnotations&#39;</span><span class="p">,</span> <span class="n">with_bbox</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span>
+        <span class="nb">type</span><span class="o">=</span><span class="s1">&#39;PackDetInputs&#39;</span><span class="p">,</span>
+        <span class="n">meta_keys</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;img_id&#39;</span><span class="p">,</span> <span class="s1">&#39;img_path&#39;</span><span class="p">,</span> <span class="s1">&#39;ori_shape&#39;</span><span class="p">,</span> <span class="s1">&#39;img_shape&#39;</span><span class="p">,</span>
+                   <span class="s1">&#39;scale_factor&#39;</span><span class="p">))</span>
+<span class="p">]</span>
+
+<span class="n">train_dataloader</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span>
+    <span class="n">num_workers</span><span class="o">=</span><span class="n">num_workers</span><span class="p">,</span>
+    <span class="n">persistent_workers</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">sampler</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;DefaultSampler&#39;</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">batch_sampler</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;AspectRatioBatchSampler&#39;</span><span class="p">),</span>
+    <span class="n">dataset</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+        <span class="n">_delete_</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="nb">type</span><span class="o">=</span><span class="p">{{</span><span class="n">_base_</span><span class="o">.</span><span class="n">dataset_type</span><span class="p">}},</span>
+        <span class="n">metainfo</span><span class="o">=</span><span class="n">metainfo</span><span class="p">,</span>
+        <span class="n">data_root</span><span class="o">=</span><span class="n">data_root</span><span class="p">,</span>
+        <span class="n">ann_file</span><span class="o">=</span><span class="n">imageset_dir</span> <span class="o">+</span> <span class="s1">&#39;train.txt&#39;</span><span class="p">,</span>
+        <span class="c1">#data_prefix=dict(img=data_root + &#39;VOC2007/&#39;),</span>
+        <span class="n">data_prefix</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">sub_data_root</span><span class="o">=</span><span class="s1">&#39;VOC2007/&#39;</span><span class="p">),</span>
+        <span class="n">filter_cfg</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+            <span class="n">filter_empty_gt</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_size</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">bbox_min_size</span><span class="o">=</span><span class="mi">32</span><span class="p">),</span>
+        <span class="n">pipeline</span><span class="o">=</span><span class="n">train_pipeline</span><span class="p">,</span>
+        <span class="n">backend_args</span><span class="o">=</span><span class="n">backend_args</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+
+<span class="n">val_dataloader</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span>
+    <span class="n">num_workers</span><span class="o">=</span><span class="n">num_workers</span><span class="p">,</span>
+    <span class="n">persistent_workers</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">drop_last</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">sampler</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;DefaultSampler&#39;</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">dataset</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+        <span class="n">data_root</span><span class="o">=</span><span class="n">data_root</span><span class="p">,</span>
+        <span class="n">test_mode</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">metainfo</span><span class="o">=</span><span class="n">metainfo</span><span class="p">,</span>
+        <span class="n">ann_file</span><span class="o">=</span><span class="n">imageset_dir</span> <span class="o">+</span> <span class="s1">&#39;val.txt&#39;</span><span class="p">,</span>
+        <span class="c1">#data_prefix=dict(img=data_root + &#39;VOC2007/&#39;),</span>
+        <span class="n">data_prefix</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">sub_data_root</span><span class="o">=</span><span class="s1">&#39;VOC2007/&#39;</span><span class="p">),</span>
+        <span class="n">pipeline</span><span class="o">=</span><span class="n">test_pipeline</span>
+   <span class="p">)</span>
+<span class="p">)</span>
+
+<span class="n">test_dataloader</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span>
+    <span class="n">num_workers</span><span class="o">=</span><span class="n">num_workers</span><span class="p">,</span>
+    <span class="n">persistent_workers</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">drop_last</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">sampler</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;DefaultSampler&#39;</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">dataset</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+        <span class="n">data_root</span><span class="o">=</span><span class="n">data_root</span><span class="p">,</span>
+        <span class="n">test_mode</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">metainfo</span><span class="o">=</span><span class="n">metainfo</span><span class="p">,</span>
+        <span class="n">ann_file</span><span class="o">=</span><span class="n">imageset_dir</span> <span class="o">+</span> <span class="s1">&#39;test.txt&#39;</span><span class="p">,</span>
+        <span class="n">data_prefix</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">img</span><span class="o">=</span><span class="n">data_root</span> <span class="o">+</span> <span class="s1">&#39;VOC2007/&#39;</span><span class="p">),</span>
+        <span class="n">pipeline</span><span class="o">=</span><span class="n">test_pipeline</span>
+   <span class="p">)</span>
+<span class="p">)</span>
+
+<span class="c1"># Pascal VOC2007 uses `11points` as default evaluate mode, while PASCAL</span>
+<span class="c1"># VOC2012 defaults to use &#39;area&#39;.</span>
+<span class="n">val_evaluator</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;VOCMetric&#39;</span><span class="p">,</span> <span class="n">metric</span><span class="o">=</span><span class="s1">&#39;mAP&#39;</span><span class="p">,</span> <span class="n">eval_mode</span><span class="o">=</span><span class="s1">&#39;11points&#39;</span><span class="p">)</span>
+
+<span class="n">test_evaluator</span> <span class="o">=</span> <span class="n">val_evaluator</span>
+</code></pre></div>
+
+<h2>4、创建自定义模型类</h2>
+<p>创建一个 Faster-RCNN 的子类，放在 mm/models/env_models.py 中，代码如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">mmdet.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">MODELS</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mmdet.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigType</span><span class="p">,</span> <span class="n">OptConfigType</span><span class="p">,</span> <span class="n">OptMultiConfig</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mmdet.models.detectors.faster_rcnn</span><span class="w"> </span><span class="kn">import</span> <span class="n">FasterRCNN</span>
+
+<span class="nd">@MODELS</span><span class="o">.</span><span class="n">register_module</span><span class="p">()</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">EnvFaterRCNN</span><span class="p">(</span><span class="n">FasterRCNN</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
+                 <span class="n">backbone</span><span class="p">:</span> <span class="n">ConfigType</span><span class="p">,</span>
+                 <span class="n">rpn_head</span><span class="p">:</span> <span class="n">ConfigType</span><span class="p">,</span>
+                 <span class="n">roi_head</span><span class="p">:</span> <span class="n">ConfigType</span><span class="p">,</span>
+                 <span class="n">train_cfg</span><span class="p">:</span> <span class="n">ConfigType</span><span class="p">,</span>
+                 <span class="n">test_cfg</span><span class="p">:</span> <span class="n">ConfigType</span><span class="p">,</span>
+                 <span class="n">neck</span><span class="p">:</span> <span class="n">OptConfigType</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                 <span class="n">data_preprocessor</span><span class="p">:</span> <span class="n">OptConfigType</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+                 <span class="n">init_cfg</span><span class="p">:</span> <span class="n">OptMultiConfig</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
+            <span class="n">backbone</span><span class="o">=</span><span class="n">backbone</span><span class="p">,</span>
+            <span class="n">neck</span><span class="o">=</span><span class="n">neck</span><span class="p">,</span>
+            <span class="n">rpn_head</span><span class="o">=</span><span class="n">rpn_head</span><span class="p">,</span>
+            <span class="n">roi_head</span><span class="o">=</span><span class="n">roi_head</span><span class="p">,</span>
+            <span class="n">train_cfg</span><span class="o">=</span><span class="n">train_cfg</span><span class="p">,</span>
+            <span class="n">test_cfg</span><span class="o">=</span><span class="n">test_cfg</span><span class="p">,</span>
+            <span class="n">init_cfg</span><span class="o">=</span><span class="n">init_cfg</span><span class="p">,</span>
+            <span class="n">data_preprocessor</span><span class="o">=</span><span class="n">data_preprocessor</span><span class="p">)</span>
+</code></pre></div>
+
+<h2>5、创建基础运行配置文件 mm/config/da_base.py</h2>
+<div class="codehilite"><pre><span></span><code><span class="n">_base_</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s1">&#39;da_dataset.py&#39;</span><span class="p">,</span>
+    <span class="s1">&#39;../mmdetection/configs/_base_/schedules/schedule_1x.py&#39;</span><span class="p">,</span>  <span class="c1"># 训练策略</span>
+    <span class="s1">&#39;../mmdetection/configs/_base_/default_runtime.py&#39;</span>         <span class="c1"># 默认运行设置</span>
+<span class="p">]</span>
+
+<span class="n">checkpoint_config</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">interval</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+
+<span class="n">log_config</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">interval</span><span class="o">=</span><span class="mi">100</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<h2>6、创建特定模型相关的配置文件 mm/config/da_faster-rcnn.py</h2>
+<div class="codehilite"><pre><span></span><code><span class="n">_base_</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s1">&#39;../mmdetection/configs/_base_/models/faster-rcnn_r50_fpn.py&#39;</span><span class="p">,</span>
+    <span class="s1">&#39;da_base.py&#39;</span>            <span class="c1"># 默认运行设置</span>
+<span class="p">]</span>
+
+<span class="n">custom_imports</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="n">imports</span><span class="o">=</span><span class="p">[</span><span class="s1">&#39;env_models&#39;</span><span class="p">],</span>
+    <span class="c1">#imports=[&#39;mmdet.models.detectors.env_models&#39;],</span>
+    <span class="n">allow_failed_imports</span><span class="o">=</span><span class="kc">False</span>
+<span class="p">)</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;EnvFaterRCNN&quot;</span><span class="p">,</span>
+    <span class="n">roi_head</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span>
+        <span class="c1"># head 中的 num_classes 以匹配数据集中的类别数</span>
+        <span class="n">bbox_head</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">num_classes</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+
+<span class="n">max_epochs</span> <span class="o">=</span> <span class="mi">100</span>
+
+<span class="n">train_cfg</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">type</span><span class="o">=</span><span class="s1">&#39;EpochBasedTrainLoop&#39;</span><span class="p">,</span> <span class="n">max_epochs</span><span class="o">=</span><span class="n">max_epochs</span><span class="p">,</span> <span class="n">val_interval</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="n">param_scheduler</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="nb">dict</span><span class="p">(</span>
+        <span class="nb">type</span><span class="o">=</span><span class="s1">&#39;LinearLR&#39;</span><span class="p">,</span> <span class="n">start_factor</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">by_epoch</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">begin</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="mi">500</span><span class="p">),</span>
+    <span class="nb">dict</span><span class="p">(</span>
+        <span class="nb">type</span><span class="o">=</span><span class="s1">&#39;MultiStepLR&#39;</span><span class="p">,</span>
+        <span class="n">begin</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+        <span class="n">end</span><span class="o">=</span><span class="n">max_epochs</span><span class="p">,</span>
+        <span class="n">by_epoch</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">milestones</span><span class="o">=</span><span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="mi">70</span><span class="p">,</span> <span class="mi">90</span><span class="p">,</span> <span class="mi">99</span><span class="p">],</span>
+        <span class="n">gamma</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<h2>7、训练</h2>
+<p>在安装了 Python 的命令行环境下执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">set</span><span class="w"> </span><span class="nv">PYTHONPATH</span><span class="o">=</span>./mm/models
+python<span class="w"> </span>mm/mmdetection/tools/train.py<span class="w"> </span>mm/config/da_faster-rcnn.py
+</code></pre></div>
+
+<p>上面第一行把自定义模型源码目录加入到 Python 运行环境中；第二行执行真正的训练过程。</p>
+<p>至此，已经全部配置完成。注意，我们并没有改动 MMDetection 的任何源码或目录。</p>
+<h2>8、解决问题</h2>
+<p>MMDetection 的 VOC 评估数据类别显示不对，有 bug，顺手改了，位于 mmdetection/mmdet/evaluation/metrics/voc_metric.py 第 127 行。改为如下形式：</p>
+<div class="codehilite"><pre><span></span><code>            <span class="k">if</span> <span class="n">dataset_type</span> <span class="ow">in</span> <span class="p">[</span><span class="s1">&#39;VOC2007&#39;</span><span class="p">,</span> <span class="s1">&#39;VOC2012&#39;</span><span class="p">]:</span>
+<span class="c1">#                dataset_name = &#39;voc&#39;</span>
+                <span class="n">dataset_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dataset_meta</span><span class="p">[</span><span class="s1">&#39;classes&#39;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/131292855)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code更新失败解决方案 · DLite 的技术博客</title>
+<meta name="description" content="Claude Code更新失败解决方案">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-24 · 人工智能</p>
+      <h1>Claude Code更新失败解决方案</h1>
+    </header>
+    <p>更新 Claude Code 时遇到了网络相关报错，<code>claude update</code> 一直不成功。搞清楚它的更新逻辑之后，把排查过程和一套更稳的升级步骤记录下来，方便后续碰到同类问题查阅。</p>
+<h2>现象</h2>
+<p>执行 <code>claude update</code> 检查新版本，直接抛出如下错误：</p>
+<div class="codehilite"><pre><span></span><code>Current version: 2.1.233
+Checking for updates to latest version...
+Error: Failed to install native update
+TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/claude-code-releases/latest after 3 attempt(s): connect ECONNREFUSED 35.190.46.17:443
+</code></pre></div>
+
+<p>报错信息提示，可以运行 <code>claude doctor</code> 做进一步自检。</p>
+<h2>排查过程</h2>
+<p>先确认安装方式：执行 <code>Get-Command claude</code>，可以看到是原生独立程序，路径在 <code>C:\Users\dliting\.local\bin\claude.exe</code>，不是通过 npm 这类包管理器安装，先排除包管理层面带来的异常。</p>
+<p>接着做基础网络排查：域名 <code>downloads.claude.ai</code> 解析正常，能够解析到 <code>35.190.46.17</code>，DNS 本身没问题。但直接访问这个地址的 443 端口会连接失败，ping 也超时，直连链路不通，连接在网络层就被拒绝。</p>
+<p>原来本地平时会跑一个流量转发服务，监听地址是 <code>127.0.0.1:7897</code>，系统网络设置也已经指向这个地址。走这条本地转发通道去请求更新接口，可以正常返回 200 状态码，顺利拿到最新版本号 <code>2.1.309</code>。</p>
+<p>这里有个关键结论：问题根源是直连链路不通，并不是服务端针对区域做限制；借助本地转发通道就能正常拉取版本信息。日志里的 <code>ECONNREFUSED</code> 属于网络层面拒绝，不是接口返回 4xx/5xx 这类应用层报错。</p>
+<p>很容易踩的一个坑：Claude Code 的原生更新器不会读取 Windows 系统网络设置，只会识别 <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> 环境变量。就算系统面板里已经配好转发通道，更新命令依旧会尝试直连。</p>
+<h2>解决步骤</h2>
+<h3>第一步：临时注入转发环境变量，尝试自动更新</h3>
+<p>先在 PowerShell 里临时带上转发环境变量，再执行更新：</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">$env:HTTPS_PROXY</span> <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="nv">$env:HTTP_PROXY</span>  <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="n">claude</span> <span class="n">update</span>
+</code></pre></div>
+
+<p>这种方式可以正常通过版本检测，但有明显短板：更新包接近 300MB，程序自带的下载能力稳定性一般，网络稍有波动就容易中断，而且不支持断点续传，反复重试很容易卡在下载阶段。如果你的网络环境波动比较大，不太建议依赖内置下载，优先用下面的手动下载方案。</p>
+<h3>第二步：借助 curl 断点续传下载安装包</h3>
+<p>官方发布地址格式固定，后端支持 HTTP Range 断点续传，用 curl 下载会可靠很多。</p>
+<p>先拉取最新版本号：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">curl</span><span class="p">.</span><span class="n">exe</span> <span class="n">-x</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">7897</span> <span class="n">-s</span> <span class="n">https</span><span class="p">://</span><span class="n">downloads</span><span class="p">.</span><span class="n">claude</span><span class="p">.</span><span class="n">ai</span><span class="p">/</span><span class="n">claude-code-releases</span><span class="p">/</span><span class="n">latest</span>
+</code></pre></div>
+
+<p>拿到版本号之后执行续传下载；一旦中途断了，重新运行这条命令，就会接着已经下载好的部分继续：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">curl</span><span class="p">.</span><span class="n">exe</span> <span class="n">-x</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">7897</span> <span class="n">-L</span> <span class="p">-</span><span class="n">-retry</span> <span class="n">20</span> <span class="p">-</span><span class="n">-retry-all-errors</span> <span class="p">-</span><span class="n">-retry-delay</span> <span class="n">5</span> <span class="n">-C</span> <span class="p">-</span> <span class="p">`</span>
+  <span class="n">-o</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="p">`</span>
+  <span class="s2">&quot;https://downloads.claude.ai/claude-code-releases/2.1.309/win32-x64/claude.exe&quot;</span>
+</code></pre></div>
+
+<p>当时下载中途停在 25MB，重跑命令后，很快补完剩下两百多兆内容。</p>
+<h3>第三步：SHA256 文件校验</h3>
+<p>下载完成后建议核对文件哈希，防止文件损坏。官方 <code>manifest.json</code> 里提供了各个平台安装包对应的 SHA256 值。PowerShell 校验命令：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">Get-FileHash</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="n">-Algorithm</span> <span class="n">SHA256</span>
+</code></pre></div>
+
+<p>比对哈希值和官方清单一致，就代表文件完整无误。</p>
+<h3>第四步：执行官方安装替换</h3>
+<p>下载下来的文件就是官方原生程序包，自带 install 子命令，可以直接完成程序替换、Shell 集成。这一步同样需要带上转发环境变量，避免安装过程中的网络请求失败：</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">$env:HTTPS_PROXY</span> <span class="p">=</span> <span class="s1">&#39;http://127.0.0.1:7897&#39;</span>
+<span class="p">&amp;</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="n">install</span>
+</code></pre></div>
+
+<p>看到输出 <code>Claude Code successfully installed!</code> 代表安装完成，执行 <code>claude --version</code> 核对版本即可。</p>
+<h2>结果</h2>
+<p>本次升级：<code>2.1.233 → 2.1.309</code>，版本验证正常。整个流程只使用临时环境变量，没有改动系统级网络配置，后续可以自行清理下载目录里的安装包。</p>
+<p>你可以让 AI 把整套流程整理成脚本，自动识别本地转发端口、断点续传、哈希校验，再调用官方安装逻辑。之后再遇到更新问题，直接运行脚本，不用重复敲一堆命令。</p>
+<h2>补充小提示</h2>
+<ul>
+<li>本地转发的地址和端口，按你自己本机的服务配置修改，不一定是 <code>127.0.0.1:7897</code>；</li>
+<li>如果你的网络直连就可以正常访问 <code>downloads.claude.ai</code>，不需要额外配置转发，直接执行 <code>claude update</code> 就行；</li>
+<li>下载大文件尽量选用支持断点续传的工具，程序自带的下载能力比较单薄，网络不稳的时候体验很差。</li>
+</ul>
+<p>(https://blog.csdn.net/DLite/article/details/168936699)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

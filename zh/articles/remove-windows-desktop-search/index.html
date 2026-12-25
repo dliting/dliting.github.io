@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手工删除Windows桌面搜索的方法 · DLite 的技术博客</title>
+<meta name="description" content="手工删除Windows桌面搜索的方法">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2008-09-20 · 系统与底层</p>
+      <h1>手工删除Windows桌面搜索的方法</h1>
+    </header>
+    <p>最近不慎被Windows自动更新装上了桌面搜索。</p>
+<p>这个玩意速度很慢不说，关键是还查不到文件。</p>
+<p>要卸载桌面搜索，正常情况可以通过控制面板或执行 <code>%WINDOWS%$NtUninstallKB917013$/</code> 里的文件删除。如果在你本机上找不到卸载文件，可以通过手工搞定。</p>
+<p>下面这种方法也适用于其他较复杂的Windows程序卸载。步骤如下：</p>
+<ol>
+<li>To find the setup configuration file &ldquo;update.inf&rdquo; in the distributive</li>
+<li>To collect in some special folder the files: spuninst.exe, updspapi.dll（在 <code>%WINDOWS%/$NtUninstallKBxxxxxx</code> 目录下随便找一份）</li>
+<li>To convert the setup information from update.inf to uninstall information file spuninst.inf and put spuninst.inf to the same folder as in spuninst.exe</li>
+<li>To run spuninst.exe - that&rsquo;s all!</li>
+</ol>
+<p>也可以直接复制下面的内容作为 spuninst.inf ：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[Version]</span>
+<span class="w">    </span><span class="na">Signature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;$Windows NT$&quot;</span>
+<span class="w">    </span><span class="na">NtServicePackVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">0</span>
+<span class="w">    </span><span class="na">NtServicePackVersionText</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;KB917013&quot;</span>
+<span class="w">    </span><span class="na">NtServicePackVersionFullText</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Windows Desktop Search 3.01&quot;</span>
+<span class="w">    </span><span class="na">NtServicePackPreviousVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">512</span>
+<span class="w">    </span><span class="na">NtServicePackPreviousVersionText</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;No KB917013&quot;</span>
+<span class="w">    </span><span class="na">IEVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;0.0.0.0&quot;</span>
+<span class="w">    </span><span class="na">DisplayTitle</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;KB917013&quot;</span>
+<span class="w">    </span><span class="na">SP_TITLE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Windows Desktop Search 3.01&quot;</span>
+<span class="w">    </span><span class="na">RebootRequired</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s">1</span>
+
+<span class="k">[SourceDisksNames]</span>
+<span class="w">    </span><span class="na">1</span><span class="o">=</span><span class="s">&quot;Windows Desktop Search Source Files&quot;</span>
+
+<span class="k">[SourceDisksFiles]</span>
+<span class="w">    </span><span class="na">msscolmn.txt</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">gathrprm.txt</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">schema.txt</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msscntrs.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssitlb.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">searchprotocolhost.exe</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">searchfilterhost.exe</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">searchindexer.exe</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssph.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssphtb.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssprxy.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssrch.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msstrc.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">propdefs.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">tquery.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msscb.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">gsrvctr.h</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">gsrvctr.ini</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">gthrctr.h</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">gthrctr.ini</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">idxcntrs.h</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">idxcntrs.ini</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msshsq.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">structuredqueryschema.bin</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">structuredqueryschematrivial.bin</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">xmlfilter.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">rtffilt.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">srchadmin.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">propsys.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">searchindexer.exe.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssrch.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">tquery.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssphtb.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mssph.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">srchadmin.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">propsys.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">dsksrch.chm</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">deskbar.cfg</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">deskbar.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">dbsetup.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">dbres.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">wordwheel.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">wwres.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlDl.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnldlps.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlExt.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlExtRes.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlNamespaceMgr.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlRed.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">WdsMktTools.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">wdsShell.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">wdsView.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">WindowsSearch.exe</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">WindowsSearchRes.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">MarketStrings.cfg</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mapine.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mapineres.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">dbres.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">msnlExtRes.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">WindowsSearchRes.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">wwres.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">mapineres.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">oeph.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">OEphRes.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">OEphRes.dll.mui</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncPH.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncRes.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncCplExt.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncNE.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncDMS.dll</span><span class="o">=</span><span class="s">1</span>
+<span class="w">    </span><span class="na">UncRes.dll.mui</span><span class="o">=</span><span class="s">1</span>
+
+<span class="k">[DestinationDirs]</span>
+<span class="w">    </span><span class="na">System32.Files</span><span class="w">                  </span><span class="o">=</span><span class="w"> </span><span class="s">11</span><span class="w">     </span><span class="c1">; %windir%/system32 (replace if exist)</span>
+<span class="w">    </span><span class="na">Search.Config.Files</span><span class="w">             </span><span class="o">=</span><span class="w"> </span><span class="s">16419, &quot;Microsoft/Search/Config&quot;</span><span class="w"> </span><span class="c1">; .../All Users/Application Data/Microsoft/Search/Config</span>
+<span class="w">    </span><span class="na">Search.Data.Config.Files</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="s">16419, &quot;Microsoft/Search/Data/Config&quot;</span><span class="w"> </span><span class="c1">; .../All Users/Application Data/Microsoft/Search/Data/Config</span>
+<span class="w">    </span><span class="na">Mui.Name.Files</span><span class="w">                  </span><span class="o">=</span><span class="w"> </span><span class="s">11, &quot;%WDS_MARKET%&quot;</span><span class="w"> </span><span class="c1">; %windir%/system32/&lt;en-US style locale&gt;</span>
+<span class="w">    </span><span class="na">Mui.ID.Files</span><span class="w">                    </span><span class="o">=</span><span class="w"> </span><span class="s">11, &quot;mui/%WDS_MARKET_LCID%&quot;</span><span class="w"> </span><span class="c1">; %windir%/system32/mui/&lt;lcid&gt;</span>
+<span class="w">    </span><span class="na">WindowsDesktopSearch.UI.Files</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s">16422, &quot;%WDSAppsSubDir%&quot;</span><span class="w"> </span><span class="c1">; Program Files/Windows Desktop Search</span>
+<span class="w">    </span><span class="na">Ext.files</span><span class="w">                       </span><span class="o">=</span><span class="w"> </span><span class="s">16422, &quot;%WDSAppsSubDir%&quot;</span><span class="w"> </span><span class="c1">; Program Files/Windows Desktop Search</span>
+<span class="w">    </span><span class="na">Ext.Mui.Files</span><span class="w">                   </span><span class="o">=</span><span class="w"> </span><span class="s">16422, &quot;%WDSAppsSubDir%/%WDS_MARKET%&quot;</span><span class="w"> </span><span class="c1">; Program Files/Windows Desktop Search/%WDS_MARKET%</span>
+<span class="w">    </span><span class="na">OEPH.Files</span><span class="w">                  </span><span class="o">=</span><span class="w"> </span><span class="s">11</span><span class="w">     </span><span class="c1">; %windir%/system32 (replace if exist)</span>
+<span class="w">    </span><span class="na">OEPH.Mui.Files</span><span class="w">              </span><span class="o">=</span><span class="w"> </span><span class="s">11, &quot;%WDS_MARKET%&quot;</span><span class="w"> </span><span class="c1">; %windir%/system32/&lt;en-US style locale&gt;</span>
+<span class="w">    </span><span class="na">UNCPH.Files</span><span class="w">                 </span><span class="o">=</span><span class="w"> </span><span class="s">11</span><span class="w">     </span><span class="c1">; %windir%/system32 (replace if exist)</span>
+<span class="w">    </span><span class="na">UNCPH.Mui.Files</span><span class="w">             </span><span class="o">=</span><span class="w"> </span><span class="s">11, &quot;%WDS_MARKET%&quot;</span><span class="w"> </span><span class="c1">; %windir%/system32/&lt;en-US style locale&gt;</span>
+
+<span class="k">[ProductCatalogsToInstall.delete.files]</span>
+
+<span class="w">    </span><span class="na">KB917013.cat</span>
+
+<span class="k">[ProcessesToRunBeforeUninstall]</span>
+<span class="w">    </span><span class="na">&quot;%SystemRoot%/System32/cmd.exe /c &quot;&quot;%SystemRoot%/System32/unlodctr.exe UGatherer&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="na">&quot;%SystemRoot%/System32/cmd.exe /c &quot;&quot;%SystemRoot%/System32/unlodctr.exe UGTHRSVC&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="na">&quot;%SystemRoot%/System32/cmd.exe /c &quot;&quot;%SystemRoot%/System32/unlodctr.exe wsearchidxpi&quot;&quot;&quot;</span>
+
+<span class="k">[Configuration]</span>
+<span class="w">    </span><span class="na">UninstallationType</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Hotfix&quot;</span>
+<span class="w">    </span><span class="na">UnInstallLogFileName</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;KB917013Uninst.log&quot;</span>
+<span class="w">    </span><span class="na">EventLogKeyName</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;NtServicePack&quot;</span>
+<span class="w">    </span><span class="na">ProductName</span><span class="w">           </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;&quot;</span>
+<span class="w">    </span><span class="na">CustomizationDll</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;&quot;</span>
+<span class="w">    </span><span class="na">WaitTimeForServiceStop</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">0</span>
+<span class="w">    </span><span class="na">OverwriteThirdParty</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="s">0</span>
+<span class="w">    </span><span class="na">RestartDevice</span><span class="w">          </span><span class="o">=</span><span class="w"> </span><span class="s">0</span>
+<span class="w">    </span><span class="na">ServiceFileInUseDetect</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;0&quot;</span>
+<span class="w">    </span><span class="na">UninstallCustomizationDLL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">wss_SpCustom.dll</span>
+
+<span class="k">[GlobalRegistryChanges]</span>
+<span class="w">    </span><span class="na">DelReg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">Del.Reg</span>
+
+<span class="k">[Del.Reg]</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows/Windows Search</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Desktop Search</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search Service</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;CurrentVersion&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;DataDirectory&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;InstallDirectory&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;DefaultColumnFile&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;UseLowPriorityConfiguration&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;SetupCompletedSuccessfully&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search, &quot;indexer</span><span class="o">:</span><span class="s">ci:MaxRestrictionNodes&quot;</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/Applications</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/CatalogNames</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/ContentIndexCommon</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/CrawlScopeManager</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/Databases</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/DataDirectory</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/Gather</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/Gathering Manager</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/Indexer</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/InstallDirectory</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/PerformanceCounters</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/SearchService</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/UsnNotifier</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Search/PreviousSettings</span>
+<span class="w">    </span><span class="na">HKCU, Software/Microsoft/Windows Search</span>
+<span class="w">    </span><span class="na">HKCU, Software/Microsoft/Windows Desktop Search</span>
+
+<span class="k">[Del.Reg.PerfCounters.Uninstall]</span>
+<span class="w">    </span><span class="na">HKLM, System/CurrentControlSet/Services/UGatherer</span>
+<span class="w">    </span><span class="na">HKLM, System/CurrentControlSet/Services/UGTHRSVC</span>
+<span class="w">    </span><span class="na">HKLM, System/CurrentControlSet/Services/wsearchidxpi</span>
+
+<span class="k">[Product.Del.Reg.UI]</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Search-ms</span>
+<span class="w">    </span><span class="na">HKLM, Software/Classes/CLSID/{70804ECC-7272-4dc8-AFFC-97CD66AAA282}</span>
+<span class="w">    </span><span class="na">HKLM, Software/Classes/Search.MapPI</span>
+<span class="w">    </span><span class="na">HKLM, Software/Microsoft/Windows Desktop Search</span>
+</code></pre></div>
+
+<p>上述方法，我参考了：http://forums.microsoft.com/MSDN/ShowPost.aspx?PostID=1456784&amp;SiteID=1</p>
+<p>(https://blog.csdn.net/DLite/article/details/2955103)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

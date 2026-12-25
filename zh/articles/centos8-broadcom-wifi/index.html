@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CentOS8 Broadcom无线网卡配置 · DLite 的技术博客</title>
+<meta name="description" content="CentOS8 Broadcom无线网卡配置">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2020-06-18 · 系统与底层</p>
+      <h1>CentOS8 Broadcom无线网卡配置</h1>
+    </header>
+    <p>查看网卡型号等硬件信息：</p>
+<div class="codehilite"><pre><span></span><code>lspci<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-i<span class="w"> </span>wireless
+</code></pre></div>
+
+<p>我的网卡信息如下：</p>
+<div class="codehilite"><pre><span></span><code>2:00.0 Network controller: Broadcom Inc. and subsidiaries BCM4352 802.11ac Wireless Network Adapter (rev 03)
+</code></pre></div>
+
+<p>因为现在有了 akmod，所以这个驱动不需要手工编译配置了，只需下载并安装驱动：</p>
+<div class="codehilite"><pre><span></span><code>dnf<span class="w"> </span>install<span class="w"> </span>https://download1.rpmfusion.org/free/el/rpmfusion-free-release-8.noarch.rpm
+dnf<span class="w"> </span>install<span class="w"> </span>https://download1.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-8.noarch.rpm
+dnf<span class="w"> </span>install<span class="w"> </span>akmod-wl
+</code></pre></div>
+
+<p>重启：</p>
+<div class="codehilite"><pre><span></span><code>reboot
+</code></pre></div>
+
+<p>然后查看是否加载内核驱动成功：</p>
+<div class="codehilite"><pre><span></span><code>lsmod<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-i<span class="w"> </span>wl
+</code></pre></div>
+
+<p>如果没有加载成功，有可能是缺少数字签名造成的，一种解决办法是在 BIOS 里把 Secure Boot 禁用。</p>
+<p>如果一切正常，最后在系统设置界面就可以连接 WiFi 了。</p>
+<p>参考：<a href="https://access.redhat.com/discussions/4058171">Red Hat 讨论区</a></p>
+<p>(https://blog.csdn.net/DLite/article/details/106836076)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

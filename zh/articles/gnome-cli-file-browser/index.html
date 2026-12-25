@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GNOME命令行下操作文件浏览器 · DLite 的技术博客</title>
+<meta name="description" content="GNOME命令行下操作文件浏览器">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-08-22 · 系统与底层</p>
+      <h1>GNOME命令行下操作文件浏览器</h1>
+    </header>
+    <p>在 Windows 中用命令行窗口操作时，有时要切换到资源管理器并指向当前路径，用简单的命令 <code>start .</code> 就可以实现。在 GNOME 的桌面环境下一般用 Nautilus 作为文件浏览器，今天试了一下，实现上述功能可以用以下命令：</p>
+<div class="codehilite"><pre><span></span><code>nautilus<span class="w"> </span>--browser<span class="w"> </span><span class="nv">$PWD</span>
+</code></pre></div>
+
+<p>也可以用更简单的：</p>
+<div class="codehilite"><pre><span></span><code>nautilus<span class="w"> </span>--browser<span class="w"> </span>.
+</code></pre></div>
+
+<p>如果不加 <code>--browser</code> 选项，左侧的导航树和部分菜单项不会显示。</p>
+<p>(https://blog.csdn.net/DLite/article/details/5829783)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

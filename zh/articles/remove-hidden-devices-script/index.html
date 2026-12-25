@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用脚本批量删除设备管理器中的隐藏设备 · DLite 的技术博客</title>
+<meta name="description" content="用脚本批量删除设备管理器中的隐藏设备">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2023-08-29 · 系统与底层</p>
+      <h1>用脚本批量删除设备管理器中的隐藏设备</h1>
+    </header>
+    <p>最近迁移系统，要批量删除 Windows 11 设备管理器中的隐藏设备，但网上没有好用的脚本，便写了一个，亲测可用。需要管理员模式在 PowerShell 中运行。</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">$hiddenDevices</span> <span class="p">=</span> <span class="nb">Get-PnpDevice</span> <span class="n">-PresentOnly</span><span class="p">:</span><span class="nv">$false</span>
+<span class="k">foreach</span> <span class="p">(</span><span class="nv">$device</span> <span class="k">in</span> <span class="nv">$hiddenDevices</span><span class="p">)</span> <span class="p">{</span>
+    <span class="nb">Write-Output</span> <span class="s2">&quot;Hidden device: </span><span class="p">$(</span><span class="nv">$device</span><span class="p">.</span><span class="n">FriendlyName</span><span class="p">)</span><span class="s2">&quot;</span>
+    <span class="p">&amp;</span> <span class="s2">&quot;pnputil&quot;</span> <span class="p">/</span><span class="nb">remove-device</span> <span class="nv">$device</span><span class="p">.</span><span class="n">InstanceId</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/132555856)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

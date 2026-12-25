@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.12.0发布：基础张量支持 · DLite 的技术博客</title>
+<meta name="description" content="NLang 0.12.0发布：基础张量支持">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-18 · 编译技术</p>
+      <h1>NLang 0.12.0发布：基础张量支持</h1>
+    </header>
+    <p>这一版主要完善的是数组与数值计算：多维数组从“一块连续存储加一个长度”变成能声明形状、能查维数、能在编译期查错的类型；提供了张量库，常用运算成套提供，加减乘除、求和、点积、矩阵乘、转置、改变形状（reshape）各有接口，不必再自己写循环。</p>
+<p>底层执行改由native函数（预先用C++编译好、能整批处理元素存储区的函数）承担，速度顺带提了上来：128×128的int矩阵乘最高提速100多倍。下面按类型、形状、运算、约定、其他变化的顺序展开。</p>
+<h2>一、数组类型信息完善</h2>
+<p>数组此前只是一个值：有一块连续存储和一个长度，能按下标取元素，但不知道自己有几维。</p>
+<p>现在它记录维数（rank，即轴数）与各维长度，元素按行主序紧接其后存放。声明写作<code>int[,]</code>，下标也用逗号；数值计算里这类多维数组通常称作张量，<code>tensor</code>包名取的就是这层含义。</p>
+<div class="codehilite"><pre><span></span><code>import tensor;
+import io;
+
+int[,] m = [[1, 2], [3, 4]];
+int[,] doubled = tensor.add(m, m);
+int picked = doubled[1, 0];
+io.print(&quot;picked = ${picked}&quot;);     // 6
+io.print(&quot;rank = ${m.rank()}&quot;);     // 2
+io.print(&quot;shape = ${m.shape()}&quot;);   // [2, 2]
+io.print(&quot;length = ${m.length()}&quot;); // 4
+</code></pre></div>
+
+<p>示例存成<code>demo.n</code>，用<code>nlang demo.n</code>运行；<code>${}</code>是字符串插值，<code>shape()</code>返回各维长度组成的数组。</p>
+<p>三个成员各答一个问题：<code>rank()</code>返回维数，<code>shape()</code>返回各维长度，<code>length()</code>返回元素总数，示例里分别是2、<code>[2, 2]</code>、4。</p>
+<p>遍历与打印跟着形状走：<code>foreach</code>按最后一维变化最快的顺序进行，也就是先读第一行、再读第二行，与NumPy的行主序一致；打印按维数嵌套，二维数组打出来仍是二维的样子。维数为1的数组就是一维数组，不需要另立一套规则。</p>
+<p>类型信息也跟着值一起走：数组可以声明、传参、作为返回值、放进容器，签名还能随模块导入导出，从容器里取出的数组值可以直接调这些成员。声明得了、传得动、存得住，才叫一等类型。</p>
+<h2>二、形状在编译期确定</h2>
+<p>数组形状既然是类型的一部分，错误就该在编译期报出来，而不是等运行到一半才崩。</p>
+<p>初始化器因此要求矩形：嵌套深度等于维数，同一层每行长度一致。<code>[[1, 2], [3]]</code>会被拒绝，诊断说明各行宽度必须一致。这是用写法上的约束换确定性的检查——代价是不能写交错数组；收益是统一布局、连续元素存储区，以及一个编译期就站得住的形状。</p>
+<p>编译期那条只对全字面量的初始化器生效。叶子层以上的条目一旦是表达式，只要产出恰好低一维的数组就放行。首行在运行期钉住内层各维宽度，后续行宽不符抛可捕获异常，异常里带层级与两个宽度；<code>null</code>行抛<code>NullPointerException</code>。静态能定的静态查，静态定不了的运行期查，两条路都有明确报错。</p>
+<p>维数上限同时从8提到64，与NumPy 2.0的<code>NPY_MAXDIMS</code>对齐：生态里存在的张量不该撞上人为的上限。这个上限只在源码里定义一次，语法分析器与虚拟机缓冲区都从它派生。</p>
+<h2>三、数值运算成套提供</h2>
+<p>数组能说清自己的形状，运算就可以按整块定义，不必让调用方写循环。</p>
+<p><code>tensor</code>的接口按用途分四类：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>函数</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逐元素</td>
+<td><code>add</code>/<code>sub</code>/<code>mul</code>/<code>div</code></td>
+<td>同名重载，按元素类型各实现一份</td>
+</tr>
+<tr>
+<td>归约</td>
+<td><code>sum</code>/<code>max</code>/<code>min</code>/<code>mean</code>/<code>dot</code></td>
+<td><code>mean</code>恒返回double；整数<code>dot</code>按64位累加；求和类对整块按行主序排成一维后归约，即<code>flatten</code>后的顺序</td>
+</tr>
+<tr>
+<td>形状</td>
+<td><code>transpose</code>/<code>flatten</code>/<code>reshape1</code>至<code>reshape8</code></td>
+<td>只改形状，元素总数不变</td>
+</tr>
+<tr>
+<td>矩阵乘</td>
+<td><code>matmul</code></td>
+<td>二维；按行缓存友好的顺序累加，整数溢出按补码回绕，浮点遵循IEEE</td>
+</tr>
+</tbody>
+</table>
+<p>接口大多按实参类型重载，精确匹配优先于加宽：<code>arange(0, 10, -3)</code>三个实参都是int，返回<code>int[]</code>；需要long元素就传long实参。返回值类型跟着元素类型走，<code>mean</code>是例外，恒返回double，整数平均因此不会被截断。形状类是另一回事：返回类型本身携带维数，没法只靠重载区分，于是按目标维数分成<code>reshape1</code>到<code>reshape8</code>几档，每一档内部仍按元素类型各实现一份。</p>
+<p>错误语义沿用语言既有的异常家族：空引用抛<code>NullPointerException</code>，负长度抛<code>IndexOutOfBoundsException</code>，整数除零抛<code>DivByZeroException</code>。</p>
+<p>这些运算由native函数实现，于是多了一条使用经验：整批元素交给一次调用才划算，成千上万元素时收益明显；小数组的调用开销与解释器循环相当，不如直接写循环。下表是三类整批运算的实测对比：</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>基准</th>
+<th>实现：native函数</th>
+<th>耗时比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逐元素加法</td>
+<td>解释器逐元素</td>
+<td><code>tensor.add</code></td>
+<td>约49倍</td>
+</tr>
+<tr>
+<td>点积</td>
+<td>解释器逐元素</td>
+<td><code>tensor.dot</code></td>
+<td>约117倍</td>
+</tr>
+<tr>
+<td>128×128矩阵乘</td>
+<td>解释器三重循环</td>
+<td><code>tensor.matmul</code></td>
+<td>约107倍</td>
+</tr>
+</tbody>
+</table>
+<p>三行都是整批调用，倍数随一次调用内的工作量变化：规模更大时通常更高，小数组会回落到接近1倍。每行都是同机同输入下解释器与native的端到端耗时对比：逐元素加法与点积出自<code>tests/bench/tensor_stage1_bench.py</code>（double元素），矩阵乘出自<code>tests/bench/tensor_stage3_bench.py</code>（128×128的int）。</p>
+<h2>四、支撑这些运算的底层约定</h2>
+<p>运算交给native函数之后，有几条内存与接口约定必须先定下来，否则同一份数组在脚本层和native层会看到不一样的数据。</p>
+<p><strong>创建有界。</strong> 元素数只由调用方决定时没有上限可依：例如11亿个8字节元素，按字节计的长度元数据在int32上溢出，在分配器内部回绕。现在创建点先校验，负长度或超过一亿个元素抛可捕获的<code>IndexOutOfBoundsException</code>；一亿就是按长度元数据选定的守卫上限。</p>
+<p><strong><code>INT32_MIN</code>除以−1。</strong> 这是整数除法的边界：x86的<code>idiv</code>遇到<code>INT32_MIN / -1</code>会触发硬件溢出异常，进程直接终止。−1除数改走无符号通道，按二的补码回绕，<code>MIN % -1</code>为0。</p>
+<p><strong>ABI版本校验先于初始化。</strong> 模块不兼容时，初始化整体执行完才被拒，注册表里会留下指向即将卸载的库的指针；现在版本校验函数在任何初始化之前执行，这条顺序是硬要求。</p>
+<p><strong>stride由数组描述符自带。</strong> 数组描述符是记录维数、各维长度、步长与元素存储区首地址的结构。早期布局把stride放在所有描述符共享的临时区域，同时存活的第二个描述符会覆盖第一个，导致它把下标算到别的内存上；改由描述符自带之后，这类覆盖不再发生。</p>
+<p>四条指向同一件事：脚本层与native层必须遵守同一套数据与接口约定，否则同一份数组在两边的行为会分叉。</p>
+<h2>五、其他变化</h2>
+<p>这一版完善了语言规范，条款可按§0至§22引用；手册讲怎么用，规范讲是什么。数组形状的语义写在哪，答案就是规范里对应的条款。</p>
+<p>同一版里还做了一件结构性的事：内建类改写为普通源码声明。<code>Object</code>、<code>Thread</code>、<code>Mutex</code>、<code>Semaphore</code>与异常家族先进预置包（prelude，随编译器发布、每个构建自动导入的源码包），<code>List</code>、<code>Dict</code>、<code>Channel</code>、<code>Future</code>随后从隐含的内建类改成提供“.n”接普通源码声明的统一方式。<code>Channel</code>、<code>Future</code>因此成为保留类型名，换来的是命名实参、从<code>Object</code>继承的方法面，以及与普通类一致的构造写法。</p>
+<p>其他并发特性完善：新增<code>thread.isFailed</code>、<code>thread.failure</code>两个不阻塞的失败查询，重入求值内也可以挂起，细节见《并发语言实现》系列。另有几处修复：浮点除以−0.0丢失符号位、静默产生−inf。</p>
+<h2>参考</h2>
+<p>本文涉及的并发与运行时机制可参考《并发语言实现》系列：</p>
+<ul>
+<li><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a></li>
+<li><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a></li>
+<li><a href="/zh/articles/concurrency-impl-3-channels/">《并发语言实现（三）：通道》</a></li>
+<li><a href="/zh/articles/concurrency-impl-4-futures-promises/">《并发语言实现（四）：Future/Promise与多路等待》</a></li>
+<li><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">《并发语言实现（五）：定时器与调度器》</a></li>
+<li><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">《并发语言实现（六）：GC与多核》</a></li>
+<li><a href="/zh/articles/concurrency-impl-7-native-calls/">《并发语言实现（七）：并发与本地调用》</a></li>
+<li><a href="/zh/articles/concurrency-impl-8-embedded-language/">《并发语言实现（八）：并发与嵌入语言》</a></li>
+</ul>
+<h2>下载</h2>
+<ul>
+<li>仓库：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></li>
+<li>下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>以上描述对应NLang 0.12.0，后续版本可能调整；0.11.1及以后的各版本见releases页面。</p>
+<h2>最后</h2>
+<p>这一版补的是“能用”：数组有了完整的类型，常用运算有了接口，形状问题在编译期就能发现。速度是这些改动顺带的结果，不是目的。</p>
+<p>后续版本会继续扩展多维数组与张量这层能力：把<code>string</code>与类形式的数组改成预置包里的源码声明，并补全用户泛型。</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

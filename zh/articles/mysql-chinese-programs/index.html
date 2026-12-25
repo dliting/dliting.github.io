@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用MySQL写中文程序 · DLite 的技术博客</title>
+<meta name="description" content="用MySQL写中文程序">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-03-20 · 数据库</p>
+      <h1>用MySQL写中文程序</h1>
+    </header>
+    <p>准备使用MySQL 写个小程序，遇到了一些中文字符显示乱码的问题。经过试验，解决方式如下：</p>
+<p>1、配置服务器 端，修改my.ini文件，使用中文字符集存储记录，同时用中文排序比较方式。</p>
+<div class="codehilite"><pre><span></span><code>[mysqld]
+# set character set
+</code></pre></div>
+
+<p>default-character-set=gbk</p>
+<div class="codehilite"><pre><span></span><code># set character collation
+</code></pre></div>
+
+<p>default-collation=gbk_chinese_ci</p>
+<ol start="2">
+<li>如果要在中文环境的服务器端使用mysql命令行 ，改变my.ini文件中mysql的默认字符集。</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>[mysql]
+# set character set
+</code></pre></div>
+
+<p>default-character-set=gbk</p>
+<ol start="3">
+<li>在客户端程序中，设置中文字符集。以Delphi + ADO + MyODBC为例：</li>
+</ol>
+<p>procedure InitConn;
+var
+nRows: Integer;</p>
+<div class="codehilite"><pre><span></span><code>begin
+</code></pre></div>
+
+<p>。。。</p>
+<div class="codehilite"><pre><span></span><code>//改变当前MySQL连接session 的字符集
+ADOConnection1.Execute(&#39;set character_set_client=&#39;&#39;gbk&#39;&#39;&#39;, nRows);
+ADOConnection1.Execute(&#39;set character_set_connection=&#39;&#39;gbk&#39;&#39;&#39;, nRows);
+ADOConnection1.Execute(&#39;set character_set_results=&#39;&#39;gbk&#39;&#39;&#39;, nRows);
+</code></pre></div>
+
+<p>。。。</p>
+<div class="codehilite"><pre><span></span><code>end;
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/629771)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

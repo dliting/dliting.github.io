@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>解决CentOS 5.5下编译gcc 4.5.1问题 · DLite 的技术博客</title>
+<meta name="description" content="解决CentOS 5.5下编译gcc 4.5.1问题">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-02 · C/C++编程</p>
+      <h1>解决CentOS 5.5下编译gcc 4.5.1问题</h1>
+    </header>
+    <p>首先说明一下，我的系统是 AMD CPU，安装的操作系统是 CentOS 5.5 64bit。</p>
+<p>下载 gcc 源码，执行 configure 之后，提示需要以下依赖包：</p>
+<div class="codehilite"><pre><span></span><code>gcc configure: error: Building GCC requires GMP 4.2+, MPFR 2.3.1+ and MPC 0.8.0+
+</code></pre></div>
+
+<p>接着下载上述依赖包的源码：</p>
+<ul>
+<li>gmp 4.3.2</li>
+<li>mpfr 2.4.2</li>
+<li>mpc 0.8.1</li>
+</ul>
+<p>前两个编译和安装没有问题，mpc 0.8.1 提示错误：</p>
+<div class="codehilite"><pre><span></span><code>libmpfr.a(exceptions.o): relocation R_X86_64_32 against `a local symbol&#39; can not be used when making a shared object; recompile with -fPIC
+</code></pre></div>
+
+<p>这说明导出链接为共享库时符号冲突，给 configure 加上参数：</p>
+<div class="codehilite"><pre><span></span><code>configure<span class="w"> </span>--enable-shared<span class="o">=</span>no
+</code></pre></div>
+
+<p>编译为静态库，重新编译成功。</p>
+<p>然后再编译 gcc，configure 时加上参数：</p>
+<div class="codehilite"><pre><span></span><code>configure<span class="w"> </span>--with-mpfr-lib<span class="o">=</span>库安装路径
+</code></pre></div>
+
+<p>编译成功。</p>
+<p>另，要进行多核并行编译，可以给 make 加上参数 <code>-jN</code>：</p>
+<div class="codehilite"><pre><span></span><code>make<span class="w"> </span>-jN
+</code></pre></div>
+
+<p>其中，N = CPU core + 1。</p>
+<p>(https://blog.csdn.net/DLite/article/details/5857854)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

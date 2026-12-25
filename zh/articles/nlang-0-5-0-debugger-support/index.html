@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang V0.5.0发布：调试器支持 · DLite 的技术博客</title>
+<meta name="description" content="NLang V0.5.0发布：调试器支持">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-09-10 · 编译技术</p>
+      <h1>NLang V0.5.0发布：调试器支持</h1>
+    </header>
+    <p>NLang 从 0.1.0 到 0.5.0，这段时间基本只做了一件事：调试支持。</p>
+<h2>一、ndb 命令行调试器（0.4.0）</h2>
+<p>先是命令行的 ndb（0.4.0）。用法 <code>ndb app.nmod</code>，命令风格照着 gdb 抄的：</p>
+<ul>
+<li>断点可以按 <code>文件:行号</code>、行号或函数名下，<code>i b</code> 列表，<code>d</code> 删；</li>
+<li><code>c</code> 继续，<code>s/n/f</code> 三种单步，<code>bt</code> 看调用栈，<code>frame n</code> 切栈帧；</li>
+<li><code>info locals</code>、<code>p 名字</code> 看变量，<code>l</code> 源码窗口，<code>x</code> 当前帧反汇编；</li>
+<li><code>catch on</code> 在异常抛出点停住，栈和局部变量都还活着。</li>
+</ul>
+<p>初停行为和 gdb 的 <code>start</code> 一样；ndb 的退出码就是被调程序的退出码。这次字节码格式动了一版，旧的 .nmod 要重新编译。</p>
+<h2>二、nide IDE 集成调试（0.5.0）</h2>
+<p>然后是 0.5.0，nide 里集成了调试。按 F5 就进调试——先构建，然后跑到第一个断点；再按 F5 继续。F9 或点行号左侧的边栏下断点，F10/F11/Shift+F11 单步。</p>
+<p>停住的时候，输出区的「调试」页能看到会话状态、调用栈和当前栈帧的局部变量，点栈帧会跳到对应行。</p>
+<p>Shift+F5 随时终止，包括死循环和 native 调用里——这个是硬性保证，直接杀进程。</p>
+<h2>三、架构</h2>
+<p>顺带一提架构：nide 并不链接虚拟机，而是通过子进程跑 <code>ndb --machine</code>，两边用一套很小的行协议通信。</p>
+<p>嵌入方还多了一个 IHostIo 接口，可以接管程序输出、声明没有标准输入（此时 <code>io.readLine</code> 会抛 IOException，而不是去读宿主的流）。</p>
+<h2>四、实现路线：与 gdb 的差异</h2>
+<p>实现路线上和 C 的调试器差别比较大。</p>
+<p>gdb 那类是外部进程，不参与程序执行：靠操作系统的调试接口改写机器码下断点（x86 上就是把指令首字节换成 INT3）、用 CPU 陷阱标志做单步，变量名和行号要靠 DWARF 这类独立的调试信息段。</p>
+<p>NLang 的做法更接近 Java 和 JavaScript 的调试器——调试支持做在虚拟机内部：</p>
+<ul>
+<li>解释器每条语句前有一个行号检查点，断点就是在检查点上查表；</li>
+<li>命中后回调不返回，程序就冻在原地；</li>
+<li>单步也不靠 CPU 陷阱，而是记下栈深度、等下一个检查点到来。</li>
+</ul>
+<p>调用栈和局部变量本来就在 VM 手里（随字节码一起编译进 .nmod），不需要单独的调试信息文件。nide 和 ndb 之间的那套行协议，角色上也就相当于 JDWP 或 Chrome DevTools Protocol 的位置。</p>
+<h2>五、其他变化</h2>
+<p>语言本身这期间只动了一处语义：0.3.0 起 <code>&amp;&amp;</code> 和 <code>||</code> 短路求值了（以前两边都会算）。</p>
+<p>另外 IDE 加了「最近打开」菜单，仓库的版本号也统一由根目录一个 VERSION 文件派生。</p>
+<h2>六、下载</h2>
+<p>还是老样子，Windows 安装包和免安装 zip 都挂在 Releases 上：</p>
+<ul>
+<li>仓库：<a href="https://github.com/dliting/nlang">https://github.com/dliting/nlang</a></li>
+<li>下载：<a href="https://github.com/dliting/nlang/releases">https://github.com/dliting/nlang/releases</a></li>
+</ul>
+<p>(https://blog.csdn.net/DLite/article/details/164818503)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

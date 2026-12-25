@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows 11 WSL开机自启动配置教程 · DLite 的技术博客</title>
+<meta name="description" content="Windows 11 WSL开机自启动配置教程">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-03-16 · 系统与底层</p>
+      <h1>Windows 11 WSL开机自启动配置教程</h1>
+    </header>
+    <p>在使用 Windows 11 的 WSL 时，很多人需要让 WSL 在电脑开机后自动启动，且无需登录 Windows 用户。本文结合实际，整理出一套 100% 可用的配置方案，从脚本编写、执行到验证。</p>
+<h2>一、需求说明</h2>
+<ul>
+<li><strong>系统环境</strong>：Windows 11</li>
+<li><strong>WSL 发行版</strong>：Ubuntu-24.04（默认发行版）</li>
+<li><strong>核心需求</strong>：电脑开机后，无需登录 Windows 用户，WSL 自动后台启动，且保持运行不闪退</li>
+<li><strong>避坑重点</strong>：解决 schtasks 参数解析错误、WSL 状态判断误判、启动权限不足等常见问题</li>
+</ul>
+<h2>二、准备工作</h2>
+<ol>
+<li>确认 WSL 已安装并启用，且 Ubuntu-24.04 为默认发行版，执行以下命令验证：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">wsl</span> <span class="p">-</span><span class="n">-list</span> <span class="p">-</span><span class="n">-verbose</span>
+</code></pre></div>
+
+<p>输出应包含如「Ubuntu-24.04」之类的名称，且标注为默认值（带 *），状态可为 Running 或 Stopped。</p>
+<ol start="2">
+<li>
+<p>新建一个文件夹用于存放脚本（本文以 <code>d:\scripts</code> 和名称&rdquo;Ubuntu-24.04&rdquo;的 WSL 虚拟机为例，可自行修改路径，建议不要放在中文路径下）。</p>
+</li>
+<li>
+<p>确保以「管理员身份」运行 PowerShell（后续所有命令和脚本执行都需管理员权限）。</p>
+</li>
+</ol>
+<h2>三、一键配置脚本</h2>
+<p>本文核心是提供一个可直接执行的一键脚本，无需手动创建批处理、无需配置任务计划程序，脚本会自动完成所有操作。</p>
+<h3>3.1 脚本代码（复制直接使用）</h3>
+<p>在 <code>d:\scripts</code> 文件夹中，新建文本文档，重命名为 <code>WSL_AutoStart_Final.ps1</code>（确保后缀为 .ps1，而非 .txt），粘贴以下代码：</p>
+<div class="codehilite"><pre><span></span><code><span class="cm">&lt;#</span>
+<span class="cm">WSL Ubuntu-24.04 开机自动启动（无需登录）- 最终无误差版</span>
+<span class="cm">核心：用 WSL 命令执行结果判断状态，彻底杜绝误判</span>
+<span class="cm">路径：d:\scripts\WSL_AutoStart.bat（可自行修改，建议和脚本同目录）</span>
+<span class="cm">#&gt;</span>
+
+<span class="nv">$taskName</span> <span class="p">=</span> <span class="s2">&quot;WSL-Ubuntu24-AutoStart&quot;</span>
+<span class="nv">$batPath</span> <span class="p">=</span> <span class="s2">&quot;d:\scripts\WSL_AutoStart.bat&quot;</span>
+<span class="nv">$wslDistro</span> <span class="p">=</span> <span class="s2">&quot;Ubuntu-24.04&quot;</span>
+
+<span class="c"># 1. 清理旧配置（避免同名任务冲突、旧批处理残留）</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【1/5】清理旧配置...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">schtasks</span> <span class="p">/</span><span class="n">Delete</span> <span class="p">/</span><span class="n">TN</span> <span class="nv">$taskName</span> <span class="p">/</span><span class="n">F</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span> <span class="p">|</span> <span class="nb">Out-Null</span>
+<span class="k">if</span> <span class="p">(</span><span class="nb">Test-Path</span> <span class="nv">$batPath</span><span class="p">)</span> <span class="p">{</span> <span class="nb">Remove-Item</span> <span class="nv">$batPath</span> <span class="n">-Force</span> <span class="p">}</span>
+
+<span class="c"># 2. 创建批处理文件（后台启动 WSL，避免窗口阻塞）</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【2/5】创建启动批处理...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="sh">@&quot;</span>
+<span class="sh">@echo off</span>
+<span class="sh">start &quot;&quot; /B wsl.exe --distribution $wslDistro exec sh -c &quot;sleep infinity&quot;</span>
+<span class="sh">&quot;@</span> <span class="p">|</span> <span class="nb">Out-File</span> <span class="n">-FilePath</span> <span class="nv">$batPath</span> <span class="n">-Encoding</span> <span class="n">ASCII</span> <span class="n">-Force</span>
+
+<span class="c"># 3. 创建开机启动任务（系统级任务，无需登录即可启动）</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【3/5】创建开机启动任务...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="n">schtasks</span> <span class="p">/</span><span class="n">Create</span> <span class="p">/</span><span class="n">TN</span> <span class="nv">$taskName</span> <span class="p">/</span><span class="nb">SC </span><span class="n">ONSTART</span> <span class="p">/</span><span class="n">RU</span> <span class="n">SYSTEM</span> <span class="p">/</span><span class="n">RL</span> <span class="n">HIGHEST</span> <span class="p">/</span><span class="n">TR</span> <span class="nv">$batPath</span> <span class="p">/</span><span class="n">F</span> <span class="p">/</span><span class="n">DELAY</span> <span class="n">0000</span><span class="p">:</span><span class="n">30</span>
+
+<span class="c"># 4. 手动执行批处理测试（管理员权限，确保启动成功）</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【4/5】手动执行批处理测试...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nb">Start-Process</span> <span class="n">-FilePath</span> <span class="nv">$batPath</span> <span class="n">-Verb</span> <span class="n">RunAs</span> <span class="n">-WindowStyle</span> <span class="n">Hidden</span>
+<span class="nb">Start-Sleep</span> <span class="n">-Seconds</span> <span class="n">10</span>  <span class="c"># 延长等待时间，确保 WSL 完全启动</span>
+
+<span class="c"># 5. 100% 精准验证 WSL 状态（核心修正：执行 WSL 命令判断，而非解析输出）</span>
+<span class="nb">Write-Host</span> <span class="s2">&quot;【5/5】验证 WSL 运行状态...&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Cyan</span>
+<span class="nv">$wslAlive</span> <span class="p">=</span> <span class="n">wsl</span> <span class="n">-d</span> <span class="nv">$wslDistro</span> <span class="n">-e</span> <span class="n">sh</span> <span class="n">-c</span> <span class="s1">&#39;echo &quot;alive&quot;&#39;</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span>
+<span class="k">if</span> <span class="p">(</span><span class="nv">$wslAlive</span><span class="p">)</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">✅ 配置全成功！WSL $wslDistro 已后台运行&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Green</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;📌 重启验证：开机后执行 → wsl -d $wslDistro -e echo &#39;alive&#39;&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;📌 卸载命令：schtasks /Delete /TN $taskName /F &amp;&amp; del $batPath&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Yellow</span>
+<span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+    <span class="nb">Write-Host</span> <span class="s2">&quot;</span><span class="se">`n</span><span class="s2">❌ WSL 启动失败，请手动执行：wsl -d $wslDistro&quot;</span> <span class="n">-ForegroundColor</span> <span class="n">Red</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>3.2 脚本核心逻辑说明</h3>
+<p>很多人配置 WSL 自启失败，核心是两个问题：一是 schtasks 参数解析错误，二是 WSL 状态判断误判。本脚本彻底解决了这两个问题：</p>
+<ul>
+<li>用批处理中转 WSL 命令，避免 schtasks 直接解析复杂参数导致的报错；</li>
+<li>放弃解析 WSL 格式化输出，改用「执行 WSL 内部命令」的方式判断状态，能执行成功即代表 WSL 已运行。</li>
+</ul>
+<h2>四、脚本执行步骤</h2>
+<ol>
+<li>右键点击 <code>WSL_AutoStart_Final.ps1</code> 文件，选择「以管理员身份运行」；</li>
+<li>脚本会自动执行 5 个步骤，全程无需手动操作，执行过程中会显示各步骤进度；</li>
+<li>执行完成后，若显示「✅ 配置全成功！WSL Ubuntu-24.04 已后台运行」，说明配置成功；</li>
+<li>若显示启动失败，可手动执行 <code>wsl -d Ubuntu-24.04</code> 启动 WSL，再重新运行脚本即可。</li>
+</ol>
+<h2>五、WSL 自启验证方法</h2>
+<p>配置完成后，需验证 WSL 是否真的能开机自动启动、无需登录，推荐以下两种验证方式。</p>
+<h3>5.1 即时验证（脚本执行后）</h3>
+<p>执行以下单句命令，若输出「alive」且提示 WSL 运行中，说明当前 WSL 已成功启动：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">if</span> <span class="p">(</span><span class="n">wsl</span> <span class="n">-d</span> <span class="n">Ubuntu</span><span class="p">-</span><span class="n">24</span><span class="p">.</span><span class="n">04</span> <span class="n">-e</span> <span class="n">sh</span> <span class="n">-c</span> <span class="s1">&#39;echo &quot;alive&quot;&#39;</span> <span class="n">2</span><span class="p">&gt;&amp;</span><span class="n">1</span><span class="p">)</span> <span class="p">{</span> <span class="nb">Write-Host</span> <span class="s2">&quot;✅ WSL运行中&quot;</span> <span class="p">}</span> <span class="k">else</span> <span class="p">{</span> <span class="nb">Write-Host</span> <span class="s2">&quot;❌ WSL未运行&quot;</span> <span class="p">}</span>
+</code></pre></div>
+
+<h3>5.2 开机验证</h3>
+<p>这是最关键的验证步骤，确保无需登录也能自动启动：</p>
+<ol>
+<li>重启电脑；</li>
+<li>不登录 Windows 用户，直接按「Win + X」，选择「终端(管理员)」；</li>
+<li>执行上述即时验证命令，若输出「✅ WSL 运行中」，说明开机自启完全生效。</li>
+</ol>
+<h2>六、卸载 WSL 自启配置</h2>
+<p>若后续不需要 WSL 开机自启，执行以下单句命令（管理员 PowerShell），即可彻底删除任务和批处理文件：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">schtasks</span> <span class="p">/</span><span class="n">Delete</span> <span class="p">/</span><span class="n">TN</span> <span class="s2">&quot;WSL-Ubuntu24-AutoStart&quot;</span> <span class="p">/</span><span class="n">F</span> <span class="p">&amp;&amp;</span> <span class="nb">del </span><span class="n">d</span><span class="p">:\</span><span class="n">scripts</span><span class="p">\</span><span class="n">WSL_AutoStart</span><span class="p">.</span><span class="n">bat</span>
+</code></pre></div>
+
+<h2>总结</h2>
+<p>本文提供的 WSL 自启配置方案，脚本全程一键执行，无需手动配置任务计划程序和批处理。</p>
+<p>重点提醒：</p>
+<ul>
+<li>所有操作必须以管理员身份执行，否则会出现权限不足错误；</li>
+<li>脚本路径可自行修改，但建议不要放在中文路径下；</li>
+<li>按照本文步骤操作，即可实现 Windows 11 下 WSL Ubuntu-24.04 的开机自动启动（无需登录），适用于服务器、后台服务等场景，稳定且无闪退问题。</li>
+</ul>
+<p>(https://blog.csdn.net/DLite/article/details/159116366)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

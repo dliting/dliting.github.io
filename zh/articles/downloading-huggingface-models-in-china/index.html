@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国内下载huggingface模型的几种方式 · DLite 的技术博客</title>
+<meta name="description" content="国内下载huggingface模型的几种方式">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-05-28 · 人工智能</p>
+      <h1>国内下载huggingface模型的几种方式</h1>
+    </header>
+    <p>要将 huggingface.co 的域名自动映射（重定向）到 hf-mirror.com，可以采取以下几种方法（以 Ubuntu 为例）。</p>
+<h2>方法一：设置环境变量</h2>
+<p>通过设置环境变量 <code>HF_ENDPOINT</code> 来指定下载时使用的镜像站。这种方法不需要修改系统的 DNS 设置，只需在用户目录下的 <code>.bashrc</code> 或 <code>.profile</code> 文件中添加以下行：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">HF_ENDPOINT</span><span class="o">=</span>https://hf-mirror.com
+</code></pre></div>
+
+<p>之后，每次打开终端时，该环境变量会自动设置。如果使用的是其他 shell（比如 zsh），可能需要编辑 <code>.zshrc</code> 文件。</p>
+<h2>方法二：修改 /etc/hosts 文件</h2>
+<p>通过修改 <code>/etc/hosts</code> 文件来将 huggingface.co 映射到 hf-mirror.com。这种方法需要管理员权限。可以使用文本编辑器（如 nano 或 vim）编辑 <code>/etc/hosts</code> 文件：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>nano<span class="w"> </span>/etc/hosts
+</code></pre></div>
+
+<p>然后，在文件中添加以下行：</p>
+<div class="codehilite"><pre><span></span><code>9.9.9.9 huggingface.co
+</code></pre></div>
+
+<p>这里的 9.9.9.9 是一个示例 IP 地址，需要将其替换为 hf-mirror.com 镜像站的实际 IP 地址。请注意，这种方法可能不是最佳选择，因为它会将所有对 huggingface.co 的请求都重定向到 hf-mirror.com，这可能会影响访问其他使用 huggingface.co 域名的服务。</p>
+<h2>方法三：使用 huggingface-cli 工具</h2>
+<p>如果使用 <code>huggingface-cli</code> 工具来下载模型，可以在命令中指定 <code>--local-dir</code> 参数来指定下载目录，同时设置 <code>HF_ENDPOINT</code> 环境变量来指定镜像站：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">HF_ENDPOINT</span><span class="o">=</span>https://hf-mirror.com
+huggingface-cli<span class="w"> </span>download<span class="w"> </span>--resume-download<span class="w"> </span>--local-dir-use-symlinks<span class="w"> </span>False<span class="w"> </span>model_name<span class="w"> </span>--local-dir<span class="w"> </span>local_dir
+</code></pre></div>
+
+<p>其中 <code>model_name</code> 是要下载的模型名称，<code>local_dir</code> 是本地存储模型的目录。</p>
+<h2>方法四：使用 hfd 工具</h2>
+<p>hfd 是 hf-mirror.com 开发的专用下载工具，基于 git + aria2，可以稳定下载不断线。可以下载 hfd 脚本并使用它来下载模型：</p>
+<div class="codehilite"><pre><span></span><code>wget<span class="w"> </span>https://hf-mirror.com/hfd/hfd.sh
+chmod<span class="w"> </span>a+x<span class="w"> </span>hfd.sh
+<span class="nb">export</span><span class="w"> </span><span class="nv">HF_ENDPOINT</span><span class="o">=</span>https://hf-mirror.com
+./hfd.sh<span class="w"> </span>model_name<span class="w"> </span>--tool<span class="w"> </span>aria2c<span class="w"> </span>-x<span class="w"> </span><span class="m">4</span>
+</code></pre></div>
+
+<p>其中 <code>model_name</code> 是要下载的模型名称。</p>
+<p>以上方法中，设置环境变量通常是最简单且有效的方式，因为它不需要修改系统级别的配置，而且可以针对特定的命令或脚本进行设置。</p>
+<p>(https://blog.csdn.net/DLite/article/details/139253969)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

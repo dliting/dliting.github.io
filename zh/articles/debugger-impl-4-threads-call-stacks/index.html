@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调试器实现（四）：并发调试中的线程与调用栈 · DLite 的技术博客</title>
+<meta name="description" content="调试器实现（四）：并发调试中的线程与调用栈">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-22 · 编译技术</p>
+      <h1>调试器实现（四）：并发调试中的线程与调用栈</h1>
+    </header>
+    <p>两个线程停在同一个函数里，为什么切换线程后，调试器显示的调用路径却不同？</p>
+<p>本文介绍调试器如何还原并发程序中的调用栈。先结合C++代码和x64汇编，看看调试器怎样从返回地址找到调用者，再以NLang虚拟机为例，说明任务挂起或切换线程后，调试器去哪里找它的栈帧。最后通过两次调试实验，演示如何结合调用栈和调度状态判断任务是否仍在等待。</p>
+<h2>一、线程的执行现场</h2>
+<p>下面的C++程序用两个线程分别解析和复制文件。两个线程都用<code>readBlock</code>把数据读入各自的缓冲区。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">void</span><span class="w"> </span><span class="nf">parse</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readBlock</span><span class="p">();</span>
+<span class="w">    </span><span class="n">decode</span><span class="p">();</span>
+<span class="p">}</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">copyFile</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readBlock</span><span class="p">();</span>
+<span class="w">    </span><span class="n">writeBlock</span><span class="p">();</span>
+<span class="p">}</span>
+
+<span class="kt">void</span><span class="w"> </span><span class="nf">start</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="kr">thread</span><span class="w"> </span><span class="n">parser</span><span class="p">(</span><span class="n">parse</span><span class="p">);</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="kr">thread</span><span class="w"> </span><span class="n">copier</span><span class="p">(</span><span class="n">copyFile</span><span class="p">);</span>
+<span class="w">    </span><span class="n">parser</span><span class="p">.</span><span class="n">join</span><span class="p">();</span>
+<span class="w">    </span><span class="n">copier</span><span class="p">.</span><span class="n">join</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>假设暂停程序时，两个线程恰好都在<code>readBlock</code>里。在GDB中执行<code>thread apply all bt</code>可以查看所有线程的调用栈。为了方便比较，下面把两个线程的前两行回溯结果并排列出。</p>
+<div class="codehilite"><pre><span></span><code>Thread 2             Thread 3
+#0  readBlock()      #0  readBlock()
+#1  parse()          #1  copyFile()
+</code></pre></div>
+
+<p>每一行代表一次尚未返回的函数调用。两个线程的<code>#0</code>都是<code>readBlock</code>，到了<code>#1</code>才看出区别。2号线程从<code>parse</code>调用了<code>readBlock</code>，3号线程则从<code>copyFile</code>调用了它。调试器能区分这两次调用，靠的是各自栈上保存的返回地址。</p>
+<p>同一进程中的线程可以执行同一份机器码，但每个原生线程都有自己的栈。函数调用时，程序会在栈上保存返回地址，也可能保存局部变量和部分寄存器的值。一次函数调用在栈上占用的这段空间称为<strong>栈帧</strong>。函数返回时，程序就可以释放这一帧，接着执行调用者的代码。</p>
+<p>要找到当前这次调用，先看x86-64处理器的两个寄存器。指令指针<code>RIP</code>告诉调试器线程停在了哪条指令上，栈指针<code>RSP</code>则给出当前栈顶的内存地址。上例中，两个线程的<code>RIP</code>可以完全相同，<code>RSP</code>却分别指向各自的栈。</p>
+<p>操作系统把处理器从一个线程切换到另一个线程时，会保存原线程恢复执行所需的寄存器状态。栈中的数据还留在内存里，通常不用整栈复制。等原线程再次运行，恢复<code>RSP</code>等寄存器，就能接着使用原来的栈。</p>
+<p>在GDB默认的全停模式下，一个线程命中断点，其他线程也会暂停。这时用<code>info threads</code>查看线程编号，再执行<code>thread 2</code>和<code>bt</code>，GDB就会从2号线程的寄存器和栈内存开始回溯。选中另一个线程只会改变调试器查看的执行现场，两个线程都还停在原处。</p>
+<h2>二、从返回地址还原调用栈</h2>
+<p>知道了栈顶的位置，能直接读出返回地址吗？这取决于<code>readBlock</code>进入函数后又用了多少栈空间。</p>
+<p>下面以Windows x64为例，用两段简化的汇编说明。假定编译器保留了这次函数调用，<code>readBlock</code>进入函数时只分配40字节的栈空间，没有另外压入寄存器。</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">; parse 中的两条调用指令，省略其余代码</span>
+<span class="w">    </span><span class="nf">call</span><span class="w"> </span><span class="no">readBlock</span>
+<span class="w">    </span><span class="nf">call</span><span class="w"> </span><span class="no">decode</span><span class="w">        </span><span class="c1">; readBlock 返回后从这里继续</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="c1">; readBlock 的函数体</span>
+<span class="nl">readBlock:</span>
+<span class="w">    </span><span class="nf">sub</span><span class="w">  </span><span class="no">rsp</span><span class="p">,</span><span class="w"> </span><span class="mi">28</span><span class="no">h</span><span class="w">      </span><span class="c1">; 分配 40 字节</span>
+<span class="w">    </span><span class="c1">; ... 读取数据，假设线程在这里暂停 ...</span>
+<span class="w">    </span><span class="nf">add</span><span class="w">  </span><span class="no">rsp</span><span class="p">,</span><span class="w"> </span><span class="mi">28</span><span class="no">h</span><span class="w">      </span><span class="c1">; 释放这 40 字节</span>
+<span class="w">    </span><span class="nf">ret</span><span class="w">                </span><span class="c1">; 取出返回地址，回到 parse</span>
+</code></pre></div>
+
+<p>执行<code>call</code>时，处理器会先把下一条指令的地址压栈，再跳到被调用的函数。这里的下一条指令恰好是<code>call decode</code>。</p>
+<p>x86-64的栈向低地址增长，所以分配空间用减法，释放空间用加法。汇编里的<code>28h</code>和C++里的<code>0x28</code>写法不同，都表示十进制的40。假设调用前<code>RSP</code>为<code>0x1030</code>，沿着指令执行的顺序，就能算出每一步的栈顶地址。</p>
+<table>
+<thead>
+<tr>
+<th>执行的指令</th>
+<th>执行后的<code>RSP</code></th>
+<th>发生了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>call readBlock</code></td>
+<td><code>0x1028</code></td>
+<td>压入8字节的返回地址，转入<code>readBlock</code></td>
+</tr>
+<tr>
+<td><code>sub rsp, 28h</code></td>
+<td><code>0x1000</code></td>
+<td>留出40字节，随后在函数体内暂停</td>
+</tr>
+<tr>
+<td><code>add rsp, 28h</code></td>
+<td><code>0x1028</code></td>
+<td>恢复执行后释放这40字节</td>
+</tr>
+<tr>
+<td><code>ret</code></td>
+<td><code>0x1030</code></td>
+<td>弹出返回地址，回到<code>call decode</code></td>
+</tr>
+</tbody>
+</table>
+<p>假设线程在第二步之后暂停，<code>add</code>和<code>ret</code>都还没有执行。为了显示<code>#1 parse</code>，调试器在寄存器副本上模拟这两步的效果。整个过程不需要让线程恢复运行。</p>
+<p><img alt="从栈顶0x1000向高地址跳过40字节，读取0x1028处的返回地址，再越过8字节还原调用前的栈指针" src="pics/debugger_x64_unwind.png" /></p>
+<p>调试器先给<code>0x1000</code>加上<code>0x28</code>，得到<code>0x1028</code>。<strong><code>0x1028</code>是返回地址在栈中的存放位置</strong>，从这里读出的8字节才是<code>parse</code>中<code>call decode</code>这条指令的地址。再越过这8字节，就得到了<code>parse</code>调用前的栈指针<code>0x1030</code>。</p>
+<p>有了调用者的指令地址和栈指针，调试器就可以继续往外找。这样逐帧恢复调用者执行现场的过程称为<strong>栈展开</strong>（stack unwinding）。</p>
+<h3>展开信息</h3>
+<p>看过汇编，很容易知道要跳过40字节。调试器遇到一个陌生的函数，怎么知道该跳过多少？</p>
+<p>有些函数会选定栈帧中的一个固定位置，把它的地址保存在寄存器里。这个地址称为<strong>帧指针</strong>。如果每次调用都按约定把上一帧的帧指针也保存在栈上，调试器就可以沿着这条链回溯。不过，编译器可以省略帧指针，调试器还需要其他依据。</p>
+<p>在Windows x64上，调试器可以用<code>GetThreadContext</code>取得已暂停线程的寄存器状态。对于上例这样的函数，它可以根据<code>RIP</code>在<code>.pdata</code>中查找函数表项，从而找到通常保存在<code>.xdata</code>中的展开信息。编译器在这里记录了函数开头如何调整栈指针、保存了哪些寄存器，还记录了每一步在哪个位置完成。</p>
+<p>为什么连位置都要记？如果断点恰好设在<code>sub rsp, 28h</code>这条指令上，指令还没执行，<code>RSP</code>仍是<code>0x1028</code>。此时栈顶就存着返回地址，再跳过40字节反倒会读错。</p>
+<p>展开信息帮助调试器找回地址，符号和行号信息再把地址对应到函数名和源码行。这也解释了为什么有时调试器能列出一串返回地址，却显示不出对应的源码。</p>
+<h2>三、任务离开线程以后</h2>
+<p>前面两个工作线程各自处理一个文件，选中线程就找到了对应的调用栈。假如一个服务只用了十几个操作系统线程，却有几万个任务在等待网络数据，把这十几条栈全部展开，能找到每个任务停在哪儿吗？</p>
+<p>以Java虚拟线程为例。假设<code>readBlock</code>在等网络数据，运行时可以把虚拟线程从负责执行它的操作系统线程上卸载。后者称为<strong>载体线程</strong>，它随后就能去处理另一个请求。等数据到达，原来的虚拟线程可能在另一条载体线程上从<code>readBlock</code>继续执行。Go运行时也为每个活着的goroutine维护自己的用户栈，调度器可以把它交给不同的操作系统线程执行。</p>
+<p>同一个任务可以换线程，同一条线程也可以先后执行不同的任务。只记住载体线程的编号，下次暂停时看到的可能已经是另一个请求的调用栈。</p>
+<p>NLang为每个任务维护一个<strong>执行上下文</strong>，记录任务的编号、状态以及挂起时保存的栈帧。NLang的命令行调试器<code>ndb</code>，它的<code>threads</code>命令列出的就是这些执行上下文。即使任务暂时没有载体，调试器仍能按编号找到它。</p>
+<h2>四、虚拟机里的调用栈</h2>
+<p>把开头的<code>parse</code>和<code>readBlock</code>改写成脚本，交给虚拟机解释执行。此时用原生调试器查看载体线程的栈，可能只看到解释器在循环执行字节码。脚本里的函数调用又保存在哪里？</p>
+<p>在NLang中，解释器执行一次脚本函数调用，就往自己的工作栈里压入一条<code>CallFrame</code>记录，函数返回时再把它弹出。这组栈下称求值栈。用伪代码表示，调试器关心的主要是以下几个字段。</p>
+<div class="codehilite"><pre><span></span><code>CallFrame {
+    func       // 这次调用的是哪个函数
+    opPc       // 执行到了函数里的哪条字节码
+    localsBuf  // 这次调用的局部变量存储区
+}
+</code></pre></div>
+
+<p>假设某个任务中的<code>main</code>直接调用<code>parse</code>，<code>parse</code>又调用<code>readBlock</code>。这时栈帧数组从头到尾依次是<code>main</code>、<code>parse</code>、<code>readBlock</code>。调试器从数组末尾往前读，就能列出<code>#0 readBlock</code>、<code>#1 parse</code>和<code>#2 main</code>。原生调试器需要从返回地址推算的调用关系，在这里已经由数组顺序记录下来了。</p>
+<p>要显示源码行号，虚拟机再用每帧的<code>opPc</code>查询该函数的行号表（函数字节码偏移与源码行的对照）。即使<code>parse</code>正在等待<code>readBlock</code>返回，也能从<code>parse</code>自己的帧里查到发起调用的那一行。</p>
+<h3>栈帧的移交</h3>
+<p>任务运行时，这组帧保存在载体线程的求值栈中。以<code>thread.join</code>为例，调用它的任务要等另一个任务结束才能继续。如果对方还没结束，虚拟机就把等待方的栈帧移回它的执行上下文，让载体去运行其他任务。等它恢复运行，接手的载体再取回这些帧。</p>
+<p><img alt="任务挂起时交还栈帧，恢复时取回。ndb根据所选上下文查找当前载体或已保存的栈帧，不能直接读取其他载体的活动栈" src="pics/debugger_vm_stack_lookup.png" /></p>
+<p>在<code>ndb</code>中执行<code>t 2</code>，调试器会选中2号上下文和它的第0帧。随后执行<code>bt</code>，调试器先查询帧数，再逐帧读取。读哪一份数据，取决于此刻谁持有这组帧。</p>
+<ul>
+<li>如果任务刚在当前载体上命中断点，就读这条载体的求值栈。</li>
+<li>如果任务已经交还栈帧，就读执行上下文中保存的帧数组。</li>
+<li>如果任务仍由另一条载体执行，当前查询就不能直接读取它的活动栈。这时<code>threads</code>能列出任务，<code>bt</code>却可能没有可显示的帧。</li>
+</ul>
+<p>最后一种情况容易让人困惑。既然虚拟机知道任务在哪条载体上运行，直接去读那条载体的求值栈，会出什么问题？</p>
+<h2>五、读栈时的并发问题</h2>
+<p>仍以<code>main</code>调用<code>parse</code>、<code>parse</code>调用<code>readBlock</code>为例。假设调试器读栈时，另一条载体还在执行这个任务。调试器刚读出<code>#0</code>是<code>readBlock</code>，这个函数就返回了。原来的<code>parse</code>变成<code>#0</code>，<code>main</code>变成<code>#1</code>。如果调试器接着读<code>#1</code>，拼出的结果就成了<code>main</code>直接调用<code>readBlock</code>。两次读取各自都正确，合起来却是一条从未存在过的调用链。</p>
+<p>给每次读取加锁，能解决这个问题吗？NLang用同一把锁协调栈帧查询和移交，保证一次查询不会读到只移交了一半的栈。但查完一帧，锁就释放了，下一次查询时栈可能已经变了。</p>
+<p>在多载体环境下，断点命中后，调度器会暂停分派新任务，已经在其他载体上的任务仍可能继续执行。这就是调试器限制跨载体读栈的原因。</p>
+<p>Java调试接口也给栈帧规定了有效期。调用<code>ThreadReference.frames()</code>时，目标线程必须已经挂起。线程一旦恢复执行，先前拿到的<code>StackFrame</code>对象就会失效。即使随后又停在同一行，也需要重新取帧。</p>
+<h3>唤醒早于栈帧移交</h3>
+<p>栈帧移交到一半时，调度器也不能贸然让任务恢复运行。假设任务A执行<code>join(B)</code>，调度器登记了A正在等待B，原载体还在把A的栈帧移回执行上下文。就在这时，另一条载体上的B结束了。</p>
+<p>调度器通常把可以运行的任务放进就绪队列，供空闲的载体取走。如果B一结束就把A放进队列，空闲载体可能取到一个还没有完整调用栈的任务。可如果忽略这次唤醒，已经结束的B也不会再通知A一次。</p>
+<p>NLang用任务状态记录等待条件是否已经满足，用内部布尔变量<code>framesParked</code>记录栈帧是否已经交还。交还栈帧和唤醒任务的代码都会在同一把锁下检查这两个条件，由后完成的一方把A放回队列。</p>
+<table>
+<thead>
+<tr>
+<th>先发生的事件</th>
+<th>后发生的事件</th>
+<th>谁把A放回就绪队列</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A交还栈帧，仍在等待B</td>
+<td>B结束，发现A的帧已就位</td>
+<td>唤醒A的代码</td>
+</tr>
+<tr>
+<td>B结束，把A标为<code>runnable</code>，帧尚未就位</td>
+<td>A交还栈帧，发现等待已解除</td>
+<td>完成栈帧移交的代码</td>
+</tr>
+</tbody>
+</table>
+<p>在第二种顺序下，A有一段时间已经是<code>runnable</code>，却还没进入就绪队列。即使A随后进了队列，也要等载体选中它，才能从<code>join</code>处继续执行。</p>
+<h2>六、从调用栈还原等待关系</h2>
+<p>如果调用栈显示程序停在<code>join</code>这一行，能断定它还在等待吗？用下面的程序做两次实验，只改动两行代码的顺序。</p>
+<p><code>main</code>通过<code>thread.spawn</code>启动两个工作任务<code>a</code>和<code>b</code>，然后依次调用<code>thread.join</code>等待它们结束。这和开头C++代码中两次调用<code>join</code>的用意相同。NLang 0.13.22的<code>ndb</code>使用一条载体线程，主任务先交还栈帧，工作任务才有机会运行，对应上表中的第一种顺序。</p>
+<p>把程序保存为<code>sample.n</code>，用编译器<code>ncc</code>编成<code>sample.ncu</code>，再用<code>ndb</code>加载它启动调试。</p>
+<div class="codehilite"><pre><span></span><code>import thread;
+
+int increment(int n) {
+    return n + 1;
+}
+
+class Worker {
+    public void run() {
+        int n = 1;
+        n = increment(n);
+    }
+}
+
+int main() {
+    Worker w = Worker{};
+    Thread a = thread.spawn(w.run);
+    Thread b = thread.spawn(w.run);
+    thread.join(a);
+    thread.join(b);
+    return 0;
+}
+</code></pre></div>
+
+<p>输入<code>b 4</code>在第4行设一个断点，输入<code>c</code>继续。第一次命中时，查看任务列表和当前调用栈。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  parked-join  sample.main (sample.n:18)</span>
+<span class="go">* 1  runnable@0  sample.increment (sample.n:4)</span>
+<span class="go">  2  runnable  run (sample.n:0)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">bt</span>
+<span class="gp">#</span><span class="m">0</span><span class="w">  </span>sample.increment<span class="w"> </span><span class="o">(</span>sample.n:4<span class="o">)</span>
+<span class="gp">#</span><span class="m">1</span><span class="w">  </span>run<span class="w"> </span><span class="o">(</span>sample.n:10<span class="o">)</span>
+</code></pre></div>
+
+<p><code>*</code>表示调试器选中了1号任务<code>a</code>，<code>@0</code>表示0号载体仍持有它的栈帧。<code>runnable</code>是调度器记录的状态，任务没有因等待资源而阻塞，此刻它停在调试断点上；<code>parked-join</code>则表示任务因<code>join</code>挂起，正在等另一个任务结束。</p>
+<p><code>bt</code>列出了<code>increment</code>和调用它的<code>run</code>。创建任务的<code>main</code>去哪儿了？<code>thread.spawn</code>为<code>run</code>创建了独立的执行上下文。<code>main</code>与<code>run</code>之间是任务创建关系，<code>run</code>与<code>increment</code>之间才是同一条栈上的函数调用关系。</p>
+<p>切换到0号上下文，就能找到<code>main</code>自己的栈。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">t 0</span>
+<span class="go">* 0  parked-join  sample.main (sample.n:18)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">bt</span>
+<span class="gp">#</span><span class="m">0</span><span class="w">  </span>sample.main<span class="w"> </span><span class="o">(</span>sample.n:18<span class="o">)</span>
+</code></pre></div>
+
+<p>此时<code>main</code>在第18行等待<code>a</code>。2号任务<code>b</code>也已经有了<code>run</code>的入口帧，位置显示为<code>sample.n:0</code>，因为它还没开始执行。切换查询目标没有唤醒<code>main</code>，也没有让<code>b</code>开始运行。</p>
+<p>再输入一次<code>c</code>。第二次命中同一个断点时，<code>threads</code>显示的内容变了。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">threads</span>
+<span class="go">  0  runnable  sample.main (sample.n:18)</span>
+<span class="go">  1  finished</span>
+<span class="go">* 2  runnable@0  sample.increment (sample.n:4)</span>
+</code></pre></div>
+
+<p>这次运行<code>increment</code>的是<code>b</code>。<code>a</code>已经结束，调度器把<code>main</code>放回了就绪队列。由于<code>b</code>排在<code>main</code>前面，载体先运行了<code>b</code>。<code>main</code>还没执行下一条指令，所以它的栈顶仍指向第18行。</p>
+<p>此时执行<code>t 0</code>和<code>bt</code>，记下<code>main</code>的状态和栈顶。然后交换第18、19行的两次<code>join</code>，重新编译并重复实验。在<code>b</code>命中断点时，用同样的命令查看<code>main</code>。两次实验得到的栈顶完全一样，任务状态却不同。</p>
+<table>
+<thead>
+<tr>
+<th>第18行的代码</th>
+<th><code>main</code>的栈顶</th>
+<th><code>main</code>的状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>thread.join(a);</code></td>
+<td><code>#0  sample.main (sample.n:18)</code></td>
+<td><code>runnable</code>，等候分派</td>
+</tr>
+<tr>
+<td><code>thread.join(b);</code></td>
+<td><code>#0  sample.main (sample.n:18)</code></td>
+<td><code>parked-join</code>，仍在等待<code>b</code></td>
+</tr>
+</tbody>
+</table>
+<p>交换顺序后，<code>main</code>先等的是<code>b</code>，而<code>b</code>此刻还停在<code>increment</code>里。仅凭第18行这个位置，无法区分“还在等”和“等到了，尚未继续执行”。</p>
+<h2>小结</h2>
+<p>开头的两个线程执行的是同一段读文件的代码，各自的栈却保存着不同的返回地址。沿着它们回溯，调试器就能分别找到<code>parse</code>和<code>copyFile</code>。在NLang中，任务即使换了载体线程，调用链也不会因此改变。调试器按任务编号找到它的栈帧，就能还原这条调用链。</p>
+<p>调用栈告诉我们程序执行到了哪里，调度状态则能说明它能否继续执行。排查<code>join</code>处的停顿时，如果调用者仍在等待，就根据<code>join</code>的参数找到目标任务，查看它的调用栈。如果调用者已经就绪，就该查它为什么还没被调度。</p>
+<h2>参考</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/windows/win32/procthread/context-switches">Windows线程与上下文切换</a>、<a href="https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadcontext">GetThreadContext</a>与<a href="https://learn.microsoft.com/en-us/cpp/build/stack-usage?view=msvc-170">x64栈的使用</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170">Windows x64的展开信息</a>与<a href="https://learn.microsoft.com/en-us/windows/win32/api/dbghelp/nf-dbghelp-stackwalk64">StackWalk64</a></li>
+<li><a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html">GDB的调用栈回溯</a>与<a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Thread-Stops.html">线程暂停模式</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html">Java虚拟线程与载体线程</a>、<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/ThreadReference.html#frames()">ThreadReference.frames()</a>与<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/StackFrame.html">StackFrame的有效期</a></li>
+<li><a href="https://go.dev/src/runtime/HACKING">Go运行时中的goroutine与用户栈</a></li>
+<li>
+<p>NLang 0.13.22的<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmExecutorDebug.cpp">栈帧查询</a>、<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmScheduler.cpp">栈帧移交</a>与<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/vm/VmSchedulerJoin.cpp">等待者唤醒</a></p>
+</li>
+<li>
+<p><a href="/zh/articles/debugger-impl-1-where-breakpoints-stop/">调试器实现（一）：断点停在哪里</a></p>
+</li>
+<li><a href="/zh/articles/debugger-impl-2-resolving-binding-breakpoints/">调试器实现（二）：断点的解析与绑定</a></li>
+<li><a href="/zh/articles/debugger-impl-3-inspecting-variables/">调试器实现（三）：断点处的变量检查</a></li>
+<li><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">并发语言实现（一）：并发模型的选择</a></li>
+<li><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">并发语言实现（二）：锁与原子操作</a></li>
+<li><a href="/zh/articles/concurrency-impl-3-channels/">并发语言实现（三）：通道</a></li>
+<li><a href="/zh/articles/concurrency-impl-4-futures-promises/">并发语言实现（四）：Future/Promise与多路等待</a></li>
+<li><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">并发语言实现（五）：定时器与调度器</a></li>
+<li><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">并发语言实现（六）：GC与多核</a></li>
+<li><a href="/zh/articles/concurrency-impl-7-native-calls/">并发语言实现（七）：并发与本地调用</a></li>
+<li><a href="/zh/articles/concurrency-impl-8-embedded-language/">并发语言实现（八）：并发与嵌入语言</a></li>
+</ul>
+<h2>附录：术语表</h2>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>栈帧</td>
+<td>一次函数调用在栈上占用的空间，保存返回地址、局部变量和部分寄存器的值；函数返回时释放</td>
+</tr>
+<tr>
+<td>返回地址</td>
+<td><code>call</code>指令压栈的下一条指令地址，被调函数返回后从这里继续执行</td>
+</tr>
+<tr>
+<td>栈指针（RSP）</td>
+<td>指向当前栈顶的寄存器；分配栈空间时减小，释放时增大</td>
+</tr>
+<tr>
+<td>指令指针（RIP）</td>
+<td>指向当前待执行指令的寄存器，调试器据此判断线程停在哪里</td>
+</tr>
+<tr>
+<td>栈展开（stack unwinding）</td>
+<td>逐帧恢复调用者执行现场、还原整条调用链的过程</td>
+</tr>
+<tr>
+<td>展开信息</td>
+<td>编译器写进<code>.xdata</code>、由<code>.pdata</code>索引的记录，说明函数开头怎样调整栈指针、保存了哪些寄存器，以及每一步发生在函数里的哪个位置</td>
+</tr>
+<tr>
+<td>帧指针</td>
+<td>栈帧中约定用来保存上一帧帧指针的固定位置；编译器可以省略，此时调试器要靠展开信息</td>
+</tr>
+<tr>
+<td>载体线程</td>
+<td>实际执行任务的宿主操作系统线程；任务挂起后可以换一条载体继续执行</td>
+</tr>
+<tr>
+<td>执行上下文</td>
+<td>NLang的调度单位，记录任务编号、状态，以及任务不运行时保存的栈帧；暂时没有载体的任务也按编号存在</td>
+</tr>
+<tr>
+<td>求值栈</td>
+<td>解释器执行字节码时的工作栈，运行中这组<code>CallFrame</code>就放在这里</td>
+</tr>
+<tr>
+<td><code>CallFrame</code></td>
+<td>一次脚本函数调用的记录，含被调函数、<code>opPc</code>（执行到函数里的哪条字节码）和<code>localsBuf</code>（这次调用的局部变量存储区）</td>
+</tr>
+<tr>
+<td>栈帧移交</td>
+<td>任务挂起时把<code>CallFrame</code>从载体的求值栈移回执行上下文，恢复运行时再由新载体取回</td>
+</tr>
+<tr>
+<td>任务状态</td>
+<td>调度器记录的任务处境：<code>runnable</code>可运行，<code>parked-join</code>因<code>join</code>挂起，<code>finished</code>已结束</td>
+</tr>
+<tr>
+<td>就绪队列</td>
+<td>已具备运行条件、等待空闲载体取走的任务队列</td>
+</tr>
+<tr>
+<td><code>framesParked</code></td>
+<td>标记任务栈帧是否已交还执行上下文的内部布尔变量，与任务状态在同一把锁下检查</td>
+</tr>
+<tr>
+<td>行号表</td>
+<td>每个函数一张，给出字节码偏移与源码行的对应；<code>bt</code>显示源码行时用帧里的<code>opPc</code>查它</td>
+</tr>
+<tr>
+<td><code>ndb</code></td>
+<td>NLang的命令行调试器</td>
+</tr>
+</tbody>
+</table>
+<p>文中示例与描述对应NLang 0.13.22。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

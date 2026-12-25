@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从命令行启动Sybase Backup Server的问题 · DLite 的技术博客</title>
+<meta name="description" content="从命令行启动Sybase Backup Server的问题">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-02-24 · 数据库</p>
+      <h1>从命令行启动Sybase Backup Server的问题</h1>
+    </header>
+    <p>(https://blog.csdn.net/DLite/article/details/608482)</p>
+<p>在Solaris中，直接用命令行启动Backup Server 11.9.2：</p>
+<p>$RUN_MYDS_back&amp;</p>
+<p>然后注销用户，会发现Backup Server也终止了。必须用：</p>
+<p>$nohop RUN_MYDS_back&amp;</p>
+<p>注销用户才不影响服务的运行。</p>
+<p>由此看出，Sybase Backup Server没有严格遵循deamon编程规则，没有忽略挂断信号(SIGHUP)。</p>
+<p>Sybase的另一个问题出在Sybase Replication Server 11.5.1中。如果按以下方式启动：</p>
+<p>$RUN_MYRS&amp;</p>
+<p>虽然不会出现Backup Server那样的问题，但如果你在终端里按下了Ctrl+C键，服务就会停掉，同时会Dump内存映像。显然，即使在后台运行，RS也会捕获SIGINT信号。所以，通常的处理方式是，启动完RS，马上注销用户，以防误操作。</p>
+<p>顺便说一下，Adaptive Server这两个问题都不会出现。看来，在这几个产品中，Sybase还是最重视它在关键应用投入的。</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercurial安装配置（3）—TortoiseHg · DLite 的技术博客</title>
+<meta name="description" content="Mercurial安装配置（3）—TortoiseHg">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-11-27 · 软件工程</p>
+      <h1>Mercurial安装配置（3）—TortoiseHg</h1>
+    </header>
+    <p>Windows 操作系统下使用 Mercurial，最方便的当然是熟悉的小乌龟 TortoiseHg。其实，在 Linux 下，小乌龟也支持 Nautilus。</p>
+<p>首先下载并安装：</p>
+<p>http://tortoisehg.bitbucket.org/</p>
+<h2>主要操作</h2>
+<ul>
+<li><strong>Init</strong>：指初始化，也就是创建一个空的仓库。</li>
+<li><strong>Clone</strong>：指创建仓库的复本，创建的来源可以是一个 http 或 ssh 链接表示的仓库，也可以是本地仓库。</li>
+<li><strong>Commit</strong>：指提交，即接受所有的改动，将当前版本作为最新版本（也叫 tip）。注意这个提交和集中式 SCM 不同，它只提交到本地仓库，而且本地仓库会详细记录所有的变动（称为变更集或改动集）。因此不用客气，多提交几次也没关系，因为不影响别人的仓库。而如果怕影响自己的话，可以 clone 一个复本，再对复本进行改写和提交。</li>
+<li><strong>Revert</strong>：指恢复，即撤销所有的改动，恢复到未更改的状态。右键菜单里你是找不到它的，原因后面再提。</li>
+<li><strong>Pull</strong>：意思是拉，是将其他仓库有、而当前仓库没有的变更集&rdquo;下载&rdquo;到当前仓库。不过这只是添加了变更集，文件并不会改动。（变更集有一个唯一的 hash 标识，所以很容易区分。）</li>
+<li><strong>Update</strong>：意思是更新，当获取了其他变更集，且需要更改以保持和其他仓库一致时，就可以执行它了。</li>
+<li><strong>Push</strong>：意思是推，就是将当前仓库的变更集&rdquo;上传&rdquo;到其他仓库去。其他仓库必须支持该操作，并可能需要经过验证。如果是从本地仓库 A push 到本地仓库 B，就相当于用 B pull A。此外，push 也不会更新仓库的版本，因为它是共享的，需要的人直接选择想要的版本即可。</li>
+<li><strong>Merge</strong>：就是指合并。当一个文件同时被多次修改，并存放在多个仓库时，要获得一个统一的版本，就需要合并。对于翻译而言，一个文本可能同时会分给多个人，于是合并时只需要接受每个人的改动即可。</li>
+</ul>
+<h2>注意</h2>
+<ol>
+<li>变更集可以通过邮件方式进行，也可以通过&rdquo;导入&rdquo;和&rdquo;导出&rdquo;操作执行。每次提交相对于上一次是一个变更，可以一次导入或导出多个变更。</li>
+<li>两个库有冲突的提交，在其中一个库合并后，为了同步，另一库只需导入合并后的变更。</li>
+</ol>
+<p>(https://blog.csdn.net/DLite/article/details/6039330)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

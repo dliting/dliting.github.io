@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用登录触发器强制检查Sybase客户端字符集 · DLite 的技术博客</title>
+<meta name="description" content="用登录触发器强制检查Sybase客户端字符集">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2008-09-22 · 数据库</p>
+      <h1>用登录触发器强制检查Sybase客户端字符集</h1>
+    </header>
+    <p>今天公司开发的某个软件升级，客户端字符集全部从cp850改为cp936。为避免未改字符集的用户误登录，我写了一个登录触发器，强行进行检查。一旦发现客户端程序使用的不是cp936，强行中止会话。</p>
+<p>注意，登录错误信息，不会输出到客户端，而是记录在数据库系统日志中。</p>
+<div class="codehilite"><pre><span></span><code><span class="cm">/* 登录用户的缺省数据库，有时不一定是master库 */</span>
+<span class="n">use</span><span class="w"> </span><span class="n">master</span>
+<span class="k">go</span>
+
+<span class="cm">/* 检查登录字符集的存储过程 */</span>
+<span class="k">If</span><span class="w"> </span><span class="k">Exists</span><span class="p">(</span><span class="w"> </span><span class="k">Select</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">From</span><span class="w"> </span><span class="n">sysobjects</span>
+<span class="w">             </span><span class="k">Where</span><span class="w"> </span><span class="k">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;P&#39;</span><span class="w"> </span><span class="k">and</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;sp_checklogin&#39;</span><span class="w"> </span><span class="p">)</span>
+<span class="w">  </span><span class="k">drop</span><span class="w"> </span><span class="k">procedure</span><span class="w"> </span><span class="n">sp_checklogin</span>
+<span class="k">go</span>
+
+<span class="k">create</span><span class="w"> </span><span class="k">procedure</span><span class="w"> </span><span class="n">sp_checklogin</span>
+<span class="k">as</span>
+<span class="k">begin</span>
+<span class="w">  </span><span class="k">declare</span><span class="w"> </span><span class="o">@</span><span class="n">validcs</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span>
+<span class="w">  </span><span class="k">declare</span><span class="w"> </span><span class="o">@</span><span class="n">hostname</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">30</span><span class="p">)</span>
+<span class="w">  </span><span class="k">declare</span><span class="w"> </span><span class="o">@</span><span class="n">program_name</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">30</span><span class="p">)</span>
+<span class="w">  </span><span class="k">declare</span><span class="w"> </span><span class="o">@</span><span class="n">ipaddr</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">64</span><span class="p">)</span>
+
+<span class="w">  </span><span class="k">select</span><span class="w"> </span><span class="o">@</span><span class="n">validcs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;cp936&#39;</span><span class="p">,</span>
+<span class="w">         </span><span class="o">@</span><span class="n">hostname</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hostname</span><span class="p">,</span>
+<span class="w">         </span><span class="o">@</span><span class="n">program_name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">program_name</span><span class="p">,</span>
+<span class="w">         </span><span class="o">@</span><span class="n">ipaddr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ipaddr</span>
+<span class="w">    </span><span class="k">from</span><span class="w"> </span><span class="n">master</span><span class="p">..</span><span class="n">sysprocesses</span>
+<span class="w">    </span><span class="k">where</span><span class="w"> </span><span class="n">spid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">@@</span><span class="n">spid</span>
+
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="o">@@</span><span class="n">client_csname</span><span class="w"> </span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="o">@</span><span class="n">validcs</span>
+<span class="w">  </span><span class="k">begin</span>
+<span class="w">    </span><span class="n">print</span><span class="w"> </span><span class="ss">&quot;Login error: your client charset is %1!, please set it to %2!.&quot;</span><span class="p">,</span>
+<span class="w">        </span><span class="o">@@</span><span class="n">client_csname</span><span class="p">,</span><span class="w"> </span><span class="o">@</span><span class="n">validcs</span>
+<span class="w">    </span><span class="n">print</span><span class="w"> </span><span class="ss">&quot;--host name: %1!&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">@</span><span class="n">hostname</span>
+<span class="w">    </span><span class="n">print</span><span class="w"> </span><span class="ss">&quot;--program name: %1!&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">@</span><span class="n">program_name</span>
+<span class="w">    </span><span class="n">print</span><span class="w"> </span><span class="ss">&quot;--IP address: %1!&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">@</span><span class="n">ipaddr</span>
+<span class="w">    </span><span class="k">select</span><span class="w"> </span><span class="n">syb_quit</span><span class="p">()</span>
+<span class="w">  </span><span class="k">end</span>
+<span class="k">end</span>
+<span class="k">go</span>
+
+<span class="cm">/* 设置TryUser用户登录触发器的例子 */</span>
+<span class="n">sp_modifylogin</span><span class="w"> </span><span class="n">TryUser</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;login script&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">sp_checklogin</span>
+<span class="k">go</span>
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/2961669)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

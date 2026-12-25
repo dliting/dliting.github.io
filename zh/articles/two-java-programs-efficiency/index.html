@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两段Java程序的效率 · DLite 的技术博客</title>
+<meta name="description" content="两段Java程序的效率">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-03-19 · Java编程</p>
+      <h1>两段Java程序的效率</h1>
+    </header>
+    <div class="codehilite"><pre><span></span><code><span class="c1">// 代码1</span>
+<span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">Obj</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">getI</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">setI</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">this</span><span class="p">.</span><span class="na">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">i</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="c1">// 代码2</span>
+<span class="n">List</span><span class="w"> </span><span class="n">result2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">ArrayList</span><span class="p">();</span>
+<span class="n">Obj</span><span class="w"> </span><span class="n">o</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span><span class="p">;</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">o</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">Obj</span><span class="p">();</span>
+<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="na">setI</span><span class="p">(</span><span class="n">i</span><span class="p">);</span>
+<span class="w">    </span><span class="n">result2</span><span class="p">.</span><span class="na">add</span><span class="p">(</span><span class="n">o</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="c1">// 代码3</span>
+<span class="n">List</span><span class="w"> </span><span class="n">result3</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">ArrayList</span><span class="p">();</span>
+<span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">10</span><span class="p">;</span><span class="w"> </span><span class="n">i</span><span class="o">++</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">Obj</span><span class="w"> </span><span class="n">o</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">Obj</span><span class="p">();</span>
+<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="na">setI</span><span class="p">(</span><span class="n">i</span><span class="p">);</span>
+<span class="w">    </span><span class="n">result3</span><span class="p">.</span><span class="na">add</span><span class="p">(</span><span class="n">o</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>很多人的结论如下：</p>
+<ol>
+<li>代码2比代码3的效率高；</li>
+<li>代码2的可维护性不如代码3，因为变量作用域扩大了。</li>
+</ol>
+<p>其实结论1是错误的。</p>
+<p>第2段代码反汇编及说明：</p>
+<div class="codehilite"><pre><span></span><code>0:   new     #3;          //new ArrayList()
+3:   dup                   //将新创建的ArrayList的引用复制并压入栈
+4:   invokespecial   #4;  //编译器插入的ArrayList初始化方法：ArrayList.&quot;&lt;init&gt;&quot;
+7:   astore_1             //局部变量赋值：result2 = new ArrayList();
+8:   aconst_null          //局部变量赋值：o = null
+9:   astore_2
+10:  iconst_0             //局部变量赋值：i = 0
+11:  istore_3
+12:  iload_3              //比较i和10
+13:  bipush  10
+15:  if_icmpge       45   //如果i &gt;= 10 函数返回
+18:  new     #5;          //new Obj()
+21:  dup                   //将新创建的Obj的引用复制并压入栈
+22:  invokespecial   #6;  //编译器插入的Obj初始化方法 Method &quot;&lt;init&gt;&quot;
+25:  astore_2             //局部变量赋值：o = new Obj();
+26:  aload_2              //准备调用参数栈，取出局部变量的引用并压栈: o
+27:  iload_3              //准备调用参数栈，取出局部变量的值并压栈：i
+28:  invokevirtual   #7;  //方法调用：o.set(i);
+31:  aload_1              //取出局部变量的引用并压栈: result2
+32:  aload_2              //取出局部变量的引用并压栈: o
+33:  invokeinterface #8,  2;  //调用List.add()方法: result2.add(o);
+38:  pop
+39:  iinc    3, 1         //i++
+42:  goto    12           //回到for循环头
+45:  return               //函数返回
+</code></pre></div>
+
+<p>第3段代码反汇编及说明：</p>
+<div class="codehilite"><pre><span></span><code>0:   new     #3;          //new ArrayList()
+3:   dup                   //将新创建的ArrayList的引用复制并压入栈
+4:   invokespecial   #4;  //编译器插入的ArrayList初始化方法：ArrayList.&quot;&lt;init&gt;&quot;
+7:   astore_1             //局部变量赋值：result3 = new ArrayList();
+8:   iconst_0             //局部变量赋值：i = 0
+9:   istore_2
+10:  iload_2              //比较i和10
+11:  bipush  10
+13:  if_icmpge       43   //如果i &gt;= 10 函数返回
+16:  new     #5;          //new Obj()
+19:  dup                   //将新创建的Obj的引用复制并压入栈
+20:  invokespecial   #6;  //编译器插入的Obj初始化方法 Method &quot;&lt;init&gt;&quot;
+23:  astore_3             //局部变量赋值：o = new Obj();
+24:  aload_3              //准备调用参数栈，取出局部变量的引用并压栈: o
+25:  iload_2              //准备调用参数栈，取出局部变量的值并压栈：i
+26:  invokevirtual   #7;  //方法调用：o.set(i);
+29:  aload_1              //取出局部变量的引用并压栈: result3
+30:  aload_3              //取出局部变量的引用并压栈: o
+31:  invokeinterface #8,  2;  //调用List.add()方法: result3.add(o);
+36:  pop
+37:  iinc    2, 1         //i++
+40:  goto    10           //回到for循环头
+43:  return               //函数返回
+</code></pre></div>
+
+<p>小结：</p>
+<ol>
+<li>代码2效率显然不如代码3，红色那两行是多余的。</li>
+<li>代码2可维护性比较差，冯勇强前面有说明。</li>
+</ol>
+<p>代码2与代码3的差异，除了多了那两句，就是局部变量的索引顺序不同，循环体的反汇编也是完全一样的。所以，代码2各方面都不如代码3，一般推荐3的写法。这与大多数人日常编码习惯是一致的：）</p>
+<p>(https://blog.csdn.net/DLite/article/details/4003661)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

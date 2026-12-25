@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从Docker容器内部访问宿主的IP地址 · DLite 的技术博客</title>
+<meta name="description" content="从Docker容器内部访问宿主的IP地址">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-03-15 · 系统与底层</p>
+      <h1>从Docker容器内部访问宿主的IP地址</h1>
+    </header>
+    <p>从 Docker 容器内部访问宿主机 IP 地址的几种方法，推荐第 2 种。</p>
+<h2>1、使用宿主网络模式</h2>
+<p>在运行容器时，可以使用 <code>--network=host</code> 选项，这将使得容器共享宿主的网络命名空间，容器内部可以直接访问宿主的 IP 地址。</p>
+<div class="codehilite"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>--network<span class="o">=</span>host<span class="w"> </span>your_image_name
+</code></pre></div>
+
+<h2>2、使用特殊的宿主地址</h2>
+<p>在 Linux 系统中，可以使用特殊的 IP 地址 <code>172.17.0.1</code> 来代表宿主，这个 IP 地址通常用于 Docker 默认的网络桥接模式中。</p>
+<h2>3、挂载宿主的网络命名空间</h2>
+<p>可以手动挂载宿主的网络命名空间到容器内部。这种方法比较复杂，但是也是可行的，可以使用 nsenter 命令来实现。</p>
+<p>首先，需要获取宿主的网络命名空间 ID：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>docker<span class="w"> </span>inspect<span class="w"> </span>--format<span class="w"> </span><span class="s1">&#39;{{ .State.Pid }}&#39;</span><span class="w"> </span>&lt;container_id_or_name&gt;
+</code></pre></div>
+
+<p>然后，使用 nsenter 命令将容器加入到宿主的网络命名空间中：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>nsenter<span class="w"> </span>--target<span class="w"> </span>&lt;host_pid&gt;<span class="w"> </span>--net<span class="w"> </span>&lt;your_command&gt;
+</code></pre></div>
+
+<p>这样，就可以在容器内部直接访问宿主的网络。</p>
+<h2>4、连接到主机网络</h2>
+<p>Docker 提供了一个主机网络，让容器可以共享主机的网络堆栈。这种方法意味着容器内的本地主机解析为物理主机，而不是容器本身。通过添加 <code>--network=host</code> 标志与主机网络一起启动容器：</p>
+<div class="codehilite"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--network<span class="o">=</span>host<span class="w"> </span>my-container:latest
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/136751558)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C++命名空间中操作符函数的动态链接问题 · DLite 的技术博客</title>
+<meta name="description" content="C++命名空间中操作符函数的动态链接问题">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-03-22 · C/C++编程</p>
+      <h1>C++命名空间中操作符函数的动态链接问题</h1>
+    </header>
+    <p>最近用 g++ 编译和链接共享库时，发现一个命名空间中操作符函数导出的问题。</p>
+<p>过程是这样的：程序中有些 C++ 操作符函数，放在命名空间中，这些函数需要作为共享库供其他程序调用。</p>
+<p>例如，函数声明如下（头文件，还原示意）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">namespace</span><span class="w"> </span><span class="nn">myns</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">class</span><span class="w"> </span><span class="nc">PDCommand</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">};</span>
+<span class="w">    </span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>函数实现如下（实现文件中使用了 <code>using namespace myns;</code>，还原示意）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">using</span><span class="w"> </span><span class="k">namespace</span><span class="w"> </span><span class="nn">myns</span><span class="p">;</span>
+
+<span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// ...</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>共享库本身的编译和链接没有问题，但其他程序与共享库链接时，提示找不到声明对应的符号引用：</p>
+<div class="codehilite"><pre><span></span><code>undefined reference to `myns::operator&lt;&lt;(ACE_OutputCDR&amp;, myns::PDCommand&amp;)&#39;
+</code></pre></div>
+
+<p>用 nm 查看共享库：</p>
+<div class="codehilite"><pre><span></span><code>nm<span class="w"> </span>libmy.so<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>PDCommand
+</code></pre></div>
+
+<p>发现两个符号：</p>
+<div class="codehilite"><pre><span></span><code>                                 U _ZN2mynslsER13ACE_OutputCDRRNS_9PDCommandE
+000000000000f3f2 T _ZlsR13ACE_OutputCDRRN2myns9PDCommand
+</code></pre></div>
+
+<p>仔细观察发现，第一个符号相当于：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">myns</span><span class="o">::</span><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">myns</span><span class="o">::</span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+</code></pre></div>
+
+<p>第二个符号相当于：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">myns</span><span class="o">::</span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+</code></pre></div>
+
+<p>另外，nm 的输出中，<code>U</code> 表示符号未定义，<code>T</code> 表示代码段（TEXT 段）。</p>
+<p>因此，我们可以推断出第一条记录是在 .h 文件中导出的，第二条记录是在 .cpp 文件中导出的。由于两者的命名空间不同，导致头文件中声明的函数没有相应的定义，进而导致外部程序链接时失败。</p>
+<p>如果把 .cpp 文件中的函数实现改为显式指定命名空间（如下），可以解决问题：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">myns</span><span class="o">::</span><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">myns</span><span class="o">::</span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// ...</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>此时再用 nm 查看共享库中的导出符号，发现只有一条记录：</p>
+<div class="codehilite"><pre><span></span><code>000000000000f332 T _ZN2mynslsER13ACE_OutputCDRRNS_9PDCommandE
+</code></pre></div>
+
+<p>即相当于：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">myns</span><span class="o">::</span><span class="k">operator</span><span class="o">&lt;&lt;</span><span class="p">(</span><span class="n">ACE_OutputCDR</span><span class="o">&amp;</span><span class="w"> </span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="n">myns</span><span class="o">::</span><span class="n">PDCommand</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
+</code></pre></div>
+
+<p>这正是我们想要的。</p>
+<p>以上问题是由于 <code>using namespace xxx</code> 这种写法是一种不精确的命名空间指定，有可能出现歧义。不过，对于命名空间中的非操作符函数的导出和链接，我还没有发现类似问题。</p>
+<p>因此，目前可以得出：在共享库中导出有命名空间的 C++ 操作符函数时，其实现文件中最好显式指定函数的命名空间，而不要用 <code>using namespace xxx</code> 的形式。</p>
+<p>(https://blog.csdn.net/DLite/article/details/6269265)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

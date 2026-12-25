@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>解决“应用程序正常初始化(0x00000005)失败”错误 · DLite 的技术博客</title>
+<meta name="description" content="解决“应用程序正常初始化(0x00000005)失败”错误">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-05-22 · 系统与底层</p>
+      <h1>解决“应用程序正常初始化(0x00000005)失败”错误</h1>
+    </header>
+    <p>在一台装了Windows Server 2003的操作系统上运行一个视频软件，提示&rdquo;应用程序正常初始化(0x00000005)失败&rdquo;。但是在某些Windows XP机器上运行是正常的。原来以为是软件本身的问题，上网查了一下，发现竟然有很多关于这个问题的求助，而且几乎除了重装系统没有解决办法。</p>
+<p>后来上用这个问题的英文版本&rdquo;The application failed to initialize properly (0x00000005)&rdquo;搜索了一下，才发掘到一些有用信息。初步确定这个问题是和系统内存优化有关的，而且只有XP和2003操作系统有这个问题。一般的解决办法有：</p>
+<ol>
+<li>使用&rdquo;Windows 2000&rdquo;兼容模式运行程序；</li>
+<li>关闭系统设置中的内存性能优化选项；</li>
+<li>关闭数据保护（DEP）选项。</li>
+</ol>
+<p>不幸的是，我试过这几种方法，还是没有解决。</p>
+<p>最后想到显卡用的是共享内存，可能也会引起问题。关闭显示设置中有关&rdquo;性能加速&rdquo;的选项，问题果然解决了。</p>
+<p>这个问题前后花费费了我近个小时的时间，重启了好几次系统，才得以解决。因此记录在此，作为总结。</p>
+<p>(https://blog.csdn.net/DLite/article/details/749452)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

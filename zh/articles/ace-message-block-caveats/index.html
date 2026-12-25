@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACE_Message_Block的使用注意事项 · DLite 的技术博客</title>
+<meta name="description" content="ACE_Message_Block的使用注意事项">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-02-12 · C/C++编程</p>
+      <h1>ACE_Message_Block的使用注意事项</h1>
+    </header>
+    <p><code>ACE_Message_Block</code> 是 ACE 中消息传输的基本数据结构，声明在 <code>ace/Message_Block.h</code> 中。<code>ACE_Message_Block</code> 看似只提供了操作单个数据缓冲区的接口，其实其实现比较复杂，使用时也必须了解其限制。</p>
+<h2>1、数据结构</h2>
+<p>首先，多个 <code>ACE_Message_Block</code> 可以按照两种方式组成链表，类似于 4.4BSD-lite 实现网络协议栈中的 mbuf 结构。</p>
+<ol>
+<li>使用 <code>next</code> 和 <code>prev</code> 方法提供的双向链表，常用于构建多个消息组成的消息队列。</li>
+<li>使用 <code>cont</code> 方法提供的单向链表，用于扩展一个消息块的容量。并且，与获取单个消息块信息相对应，还提供了一些方便获取整个消息块链信息的接口，例如与 <code>size</code> 对应的 <code>total_size</code>、与 <code>capacity</code> 对应的 <code>total_capacity</code> 等。</li>
+</ol>
+<p>通过上述两种链表，使得 <code>ACE_Message_Block</code> 可以同时在&rdquo;横向&rdquo;和&rdquo;纵向&rdquo;扩展。</p>
+<h2>2、对缓冲区的封装</h2>
+<p>对于原始字节缓冲区的封装，<code>ACE_Message_Block</code> 分为两个层次来抽象和实现，即 <code>ACE_Message_Block</code> 和 <code>ACE_Data_Block</code>。</p>
+<p><code>ACE_Data_Block</code> 封装了原始字节缓冲区的操作，主要是对原始缓冲区的引用计数、深拷贝/浅拷贝、共享数据锁策略等。</p>
+<p><code>ACE_Message_Block</code> 封装了对 <code>ACE_Data_Block</code> 的操作，主要是对 <code>ACE_Data_Block</code> 的引用计数、深拷贝/浅拷贝、共享数据锁策略等。此外，<code>ACE_Message_Block</code> 还提供前面说到的两种链接机制。</p>
+<h2>3、内存管理</h2>
+<p>由于要用于各种场景，<code>ACE_Message_Block</code> 的内存管理比较复杂，包括：两种管理策略，即引用计数和非引用计数方式；三种分配器，在 <code>ACE_Message_Block</code>、<code>ACE_Data_Block</code> 和原始字节缓冲区三个层面上，可以分别指定不同的内存分配器；不同的共享锁策略；不同的缓冲区来源，可以直接用内置分配器分配，也可以用外部指定缓冲区来初始化。下面是一些例子。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>引用计数</th>
+<th>非引用计数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>构造</td>
+<td>使用分配器分配内存</td>
+<td>传入外部缓冲区指针</td>
+</tr>
+<tr>
+<td>复制</td>
+<td><code>duplicate</code></td>
+<td><code>copy</code></td>
+</tr>
+<tr>
+<td>释放</td>
+<td><code>release</code></td>
+<td><code>delete</code>（或相应的内存回收函数）</td>
+</tr>
+</tbody>
+</table>
+<p>由于 <code>ACE_Message_Block</code> 在一个类的接口中提供了如此多的使用方式，使得各种用法间很容易混淆，进而容易造成误用。因此，一般推荐的用法是：分配时通过内存分配器，采用动态内存分配的方式（而非直接创建在栈上）；复制时使用引用计数的方式。</p>
+<h2>4、与 ACE_CDR 配合使用</h2>
+<p><code>ACE_CDR_Input</code> 和 <code>ACE_CDR_Output</code> 用于对字节解编和整编，它要求被解编的数据按 8 字节边界对齐。但 <code>ACE_Message_Block</code> 不提供任何字节对齐保证，所以与 <code>ACE_CDR_*</code> 共同使用时，应该使用 <code>ACE_CDR::mb_align()</code> 强制对齐。</p>
+<p>虽然 ACE 自称是为了解决平台和语言中的&rdquo;偶发复杂性&rdquo;问题，但经过使用和阅读代码，才发现 <code>ACE_CDR_Input</code> 和 <code>ACE_CDR_Output</code> 其实引入了不少偶发复杂性，使得编程很容易出错。例如：</p>
+<ol>
+<li><code>ACE_CDR_Output</code> 构造时会在内部调用 <code>ACE_CDR::mb_align(x)</code> 方法进行字节对齐，但 <code>ACE_Input_CDR</code> 构造前要求程序员自己对齐。</li>
+<li><code>ACE_CDR_Output</code> 支持 <code>ACE_Message_Block</code> 链，但 <code>ACE_Input_CDR</code> 不支持。</li>
+<li>从 <code>ACE_Message_Block</code> 构造 <code>ACE_CDR_Output</code> 时，不会复制 <code>rd_ptr</code> 和 <code>wr_ptr</code> 位置；但 <code>ACE_Input_CDR</code> 会这么做。</li>
+<li>从栈上的 <code>ACE_Message_Block</code> 构造 <code>ACE_CDR_*</code> 时会深拷贝；从堆上的 <code>ACE_Message_Block</code> 构造 <code>ACE_CDR_*</code> 时，只会浅拷贝。</li>
+</ol>
+<p>总之，<code>ACE_CDR_*</code> 实现得不太好，是个充满陷阱的机制。</p>
+<p>(https://blog.csdn.net/DLite/article/details/6180283)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

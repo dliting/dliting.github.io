@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用systemd配置SVN服务器自动启动 · DLite 的技术博客</title>
+<meta name="description" content="使用systemd配置SVN服务器自动启动">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2016-03-22 · 系统与底层</p>
+      <h1>使用systemd配置SVN服务器自动启动</h1>
+    </header>
+    <p>使用 systemd 配置 SVN 服务器开机自动启动，步骤比较简单。步骤如下：</p>
+<h2>1）创建服务单元文件</h2>
+<p>在 <code>/etc/systemd/system/</code> 目录创建单元文件，并且保证只能被 root 用户编辑：</p>
+<div class="codehilite"><pre><span></span><code>touch<span class="w"> </span>/etc/systemd/system/svn.service
+chmod<span class="w"> </span><span class="m">664</span><span class="w"> </span>/etc/systemd/system/svn.service
+</code></pre></div>
+
+<p>其中，&rdquo;svn.service&rdquo; 是我们自定义的服务单元文件名称，可以根据情况修改，下同。</p>
+<h2>2）添加服务配置</h2>
+<p>打开 svn.service 文件，添加服务配置：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[Unit]</span>
+<span class="na">Description</span><span class="o">=</span><span class="s">Subversion Server</span>
+<span class="k">[Service]</span>
+<span class="na">Type</span><span class="o">=</span><span class="s">forking</span>
+<span class="na">ExecStart</span><span class="o">=</span><span class="s">/usr/bin/svnserve -d -r /opt/svndata</span>
+<span class="na">ExecStop</span><span class="o">=</span><span class="s">/usr/bin/killall svnserve</span>
+<span class="na">Restart</span><span class="o">=</span><span class="s">always</span>
+<span class="k">[Install]</span>
+<span class="na">WantedBy</span><span class="o">=</span><span class="s">default.target</span>
+</code></pre></div>
+
+<p>其中，&rdquo;/opt/svndata&rdquo; 是 SVN 仓库的根路径，请根据情况修改。</p>
+<h2>3）通知 systemd 有新服务添加</h2>
+<div class="codehilite"><pre><span></span><code>systemctl<span class="w"> </span>daemon-reload
+</code></pre></div>
+
+<h2>4）启动和停止 SVN 服务</h2>
+<div class="codehilite"><pre><span></span><code>systemctl<span class="w"> </span>start<span class="w"> </span>svn.service
+systemctl<span class="w"> </span>stop<span class="w"> </span>svn.service
+</code></pre></div>
+
+<p>用于测试刚才创建的服务单元是否工作正常。</p>
+<h2>5）配置开机自动启动</h2>
+<div class="codehilite"><pre><span></span><code>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>svn.service
+</code></pre></div>
+
+<h2>其他常用查询</h2>
+<p>列出 systemd 管理的所有服务状态：</p>
+<div class="codehilite"><pre><span></span><code>systemctl<span class="w"> </span>list-units<span class="w"> </span>--type<span class="w"> </span>service<span class="w"> </span>--all
+</code></pre></div>
+
+<p>检查 SVN 服务运作状态：</p>
+<div class="codehilite"><pre><span></span><code>systemctl<span class="w"> </span>status<span class="w"> </span>svn.service
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/50956190)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

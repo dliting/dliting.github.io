@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>为什么不加位置编码注意力权重不会变化 · DLite 的技术博客</title>
+<meta name="description" content="为什么不加位置编码注意力权重不会变化">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2025-02-19 · 人工智能</p>
+      <h1>为什么不加位置编码注意力权重不会变化</h1>
+    </header>
+    <p>在理解 Transformer 模型时，一个关键问题是：为什么不加位置编码时，注意力权重不会变化？我们可以通过一个生动的&rdquo;找朋友&rdquo;类比来理解。</p>
+<p>假设在一个班级里，小明和小红这两个名字分别对应了不同座位的同学。老师提出两个要求：其一，同学们只看名字标签，这就好比在 Transformer 中不加位置编码；其二，每个同学要写纸条说明&rdquo;自己和谁最相似&rdquo;。</p>
+<p>在这种情况下，会出现如下现象：第 1 排的小明和第 5 排的小明，由于名字完全相同，他们会被认为相似度是 100%；同样，第 3 排的小红和第 6 排的小红也会被判定为完全相似。而且，无论同学们怎么调换座位，相似度的判断仅仅取决于名字。</p>
+<p>这一过程其实对应着 Transformer 的计算过程：</p>
+<ul>
+<li><strong>词向量如同名字标签</strong>：每个词的嵌入向量就像名字一样，比如&rdquo;bank&rdquo;这个词，无论它表达&rdquo;河边&rdquo;还是&rdquo;银行&rdquo;的意思，在不同位置时词向量都是相同的。</li>
+<li><strong>Q/K 计算类似查字典</strong>：在通过 <code>Q = XW_Q</code> 和 <code>K = XW_K</code> 进行计算时，如果 <code>X</code> 中不包含位置信息，那么相同词语的 Q 值和 K 值会完全一致，就像两个&rdquo;bank&rdquo;；并且不同位置的相同词语点积得分也相同，即 <code>softmax(QK^T / sqrt(d))</code> 的值保持不变。</li>
+<li><strong>最终结果</strong>：注意力权重仅仅依赖于词语本身，而与位置毫无关系。</li>
+</ul>
+<p>这也就解释了，为什么在没加位置编码时，调换词语位置不会改变注意力权重。就如同只看名字不看座位时，小明换座位并不会改变大家对他与其他同学相似度的判断。</p>
+<h2>进一步从 Transformer 原理深入分析</h2>
+<p>当未加入位置编码时，相同词语在不同位置的点积得分相同，原因如下：</p>
+<p><strong>1、词向量相同</strong></p>
+<p>每个词语的初始嵌入向量仅仅包含语义信息。例如，两个&rdquo;bank&rdquo;（分别表示&rdquo;银行&rdquo;和&rdquo;河岸&rdquo;）在不同位置的词向量完全一样，即 <code>X_i = X_j</code>（这里假设 i 和 j 是相同词语所处的不同位置）。</p>
+<p><strong>2、Q/K 计算过程</strong></p>
+<p>在通过线性变换生成查询向量 <code>Q = XW_Q</code> 和键向量 <code>K = XW_K</code> 时，如果 <code>X_i = X_j</code>，那么必然有 <code>Q_i = Q_j</code> 且 <code>K_i = K_j</code>。进而，点积得分 <code>Q_i K_j^T = Q_j K_i^T = Q_i K_i^T</code>，这体现了点积运算的对称性。</p>
+<p><strong>3、数学推导</strong></p>
+<p>假设两个相同词语分别位于位置 m 和 n，那么计算点积得分的公式为：</p>
+<div class="codehilite"><pre><span></span><code>Score(m,n) = Q_m K_n^T / sqrt(d)
+           = (XW_Q)(XW_K)^T / sqrt(d)
+           = X W_Q W_K^T X^T / sqrt(d)
+</code></pre></div>
+
+<p>由于 <code>X</code> 相同，无论位置如何变化，这个计算结果都不会改变。</p>
+<p><strong>4、直观例子</strong></p>
+<p>比如有句子 A：&rdquo;猫 追 老鼠&rdquo;，句子 B：&rdquo;老鼠 追 猫&rdquo;（仅仅调换了词语位置）。在没有位置编码时，&rdquo;追&rdquo;与&rdquo;猫&rdquo;的点积得分会等于&rdquo;追&rdquo;与&rdquo;老鼠&rdquo;的点积得分，这样模型就无法区分到底是谁追谁了。</p>
+<p>只有当加入位置编码后，<code>X</code> 会变成 <code>X + P</code>（其中 <code>P</code> 是位置向量），此时相同词语在不同位置的 Q 向量和 K 向量会不同，点积得分才会发生变化。</p>
+<p>(https://blog.csdn.net/DLite/article/details/145728349)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

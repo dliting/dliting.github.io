@@ -62,7 +62,7 @@
   "seq": 5,
   "title": "处理TADOQuery查询返回的Null值",
   "date": "2006-03-31",
-  "series": "数据库;其他",
+  "series": "数据库",
   "tags": [
    "null",
    "delphi",
@@ -304,7 +304,7 @@
   "seq": 22,
   "title": "安装Sybase ASE 15.15.0.2 for Linux的注意事项",
   "date": "2009-04-08",
-  "series": "数据库;系统与底层",
+  "series": "数据库",
   "tags": [
    "sybase",
    "linux",
@@ -319,7 +319,7 @@
   "seq": 23,
   "title": "关于线程池实现思考——分离任务队列与线程池",
   "date": "2009-04-28",
-  "series": "C/C++编程;Java编程;系统与底层",
+  "series": "C/C++编程",
   "tags": [
    "任务",
    "jdk",
@@ -334,7 +334,7 @@
   "seq": 24,
   "title": "关于集合操作边界处理的设计",
   "date": "2009-05-20",
-  "series": "Java编程;其他",
+  "series": "Java编程",
   "tags": [
    "jdk",
    "null",
@@ -393,7 +393,7 @@
   "seq": 28,
   "title": "缓存管理的基本问题",
   "date": "2009-07-22",
-  "series": "C/C++编程;Java编程;分布式系统",
+  "series": "C/C++编程",
   "tags": [
    "数据结构",
    "数据库",
@@ -438,7 +438,7 @@
   "seq": 31,
   "title": "场景集群的划分思路",
   "date": "2010-08-05",
-  "series": "分布式系统;其他",
+  "series": "分布式系统",
   "tags": [
    "集群",
    "服务器",
@@ -453,7 +453,7 @@
   "seq": 32,
   "title": "在Windows下使用vim输入换行符",
   "date": "2010-08-21",
-  "series": "系统与底层;其他",
+  "series": "系统与底层",
   "tags": [
    "vim",
    "windows"
@@ -478,7 +478,7 @@
   "seq": 34,
   "title": "解决CentOS 5.5下编译gcc 4.5.1问题",
   "date": "2010-09-02",
-  "series": "C/C++编程;系统与底层",
+  "series": "C/C++编程",
   "tags": [
    "centos",
    "gcc",
@@ -493,7 +493,7 @@
   "seq": 35,
   "title": "游戏服务器集群设计思路",
   "date": "2010-09-07",
-  "series": "分布式系统;其他",
+  "series": "分布式系统",
   "tags": [
    "游戏",
    "服务器",
@@ -523,7 +523,7 @@
   "seq": 37,
   "title": "linux下用ACE获取主机名一个Bug",
   "date": "2010-09-12",
-  "series": "C/C++编程;系统与底层",
+  "series": "C/C++编程",
   "tags": [
    "linux",
    "buffer",
@@ -646,7 +646,7 @@
   "seq": 46,
   "title": "关于网络编程中字节序转换优化的思考",
   "date": "2011-02-16",
-  "series": "C/C++编程;分布式系统",
+  "series": "C/C++编程",
   "tags": [
    "优化",
    "网络",
@@ -661,7 +661,7 @@
   "seq": 47,
   "title": "C++命名空间中操作符函数的动态链接问题",
   "date": "2011-03-22",
-  "series": "C/C++编程;系统与底层",
+  "series": "C/C++编程",
   "tags": [
    "c++",
    "reference",
@@ -789,7 +789,7 @@
   "seq": 58,
   "title": "用Visual Studio实现一个最小的LLVM JIT程序",
   "date": "2014-01-11",
-  "series": "C/C++编程;编译技术",
+  "series": "C/C++编程",
   "tags": [
    "jit",
    "llvm",
@@ -804,7 +804,7 @@
   "seq": 59,
   "title": "关于静态常量的编译",
   "date": "2014-03-04",
-  "series": "编译技术;nlang",
+  "series": "编译技术",
   "tags": [
    "编译器",
    "编译器设计",
@@ -819,7 +819,7 @@
   "seq": 60,
   "title": "LLVM IR和C/C++函数相互调用时的注意事项",
   "date": "2015-03-07",
-  "series": "C/C++编程;编译技术",
+  "series": "C/C++编程",
   "tags": [
    "c++",
    "llvm",
@@ -833,7 +833,7 @@
   "seq": 61,
   "title": "使用systemd配置SVN服务器自动启动",
   "date": "2016-03-22",
-  "series": "系统与底层;软件工程",
+  "series": "系统与底层",
   "tags": [
    "svnserve",
    "systemd",
@@ -880,7 +880,7 @@
   "seq": 65,
   "title": "Windows下Docker删除指定镜像的容器",
   "date": "2023-05-13",
-  "series": "系统与底层;分布式系统",
+  "series": "系统与底层",
   "tags": [
    "docker",
    "容器",
@@ -893,7 +893,7 @@
   "seq": 66,
   "title": "不修改MMDetection源码使用自定义数据和模型",
   "date": "2023-06-19",
-  "series": "人工智能;Python编程",
+  "series": "人工智能",
   "tags": [
    "python",
    "mmdetection",
@@ -919,7 +919,7 @@
   "seq": 68,
   "title": "C++中用Boost::Python调用Python模块",
   "date": "2024-02-05",
-  "series": "Python编程;C/C++编程",
+  "series": "Python编程",
   "tags": [
    "c++",
    "python"
@@ -1017,7 +1017,7 @@
   "seq": 76,
   "title": "国内Ubuntu离线安装和配置Ollama服务",
   "date": "2025-02-12",
-  "series": "人工智能;系统与底层",
+  "series": "人工智能",
   "tags": [
    "服务器",
    "人工智能"
@@ -1103,7 +1103,7 @@
   "seq": 83,
   "title": "VMware与WSL2中Docker部署避坑",
   "date": "2026-07-27",
-  "series": "系统与底层;分布式系统",
+  "series": "系统与底层",
   "tags": [
    "docker"
   ],
@@ -1114,7 +1114,7 @@
   "seq": 84,
   "title": "开源一个轻量化本地知识库：Bishon V2",
   "date": "2026-07-27",
-  "series": "人工智能;Bishon",
+  "series": "人工智能",
   "tags": [
    "开源",
    "人工智能",
@@ -1127,7 +1127,7 @@
   "seq": 85,
   "title": "FAISS GPU 在 CUDA 12.5+ 环境下 libcublasLt 符号解析失败的排查与解决",
   "date": "2026-08-03",
-  "series": "人工智能;Python编程",
+  "series": "人工智能",
   "tags": [
    "python",
    "开发语言"
@@ -1139,7 +1139,7 @@
   "seq": 86,
   "title": "轻量化知识库Bishon V2.2 发布：部署工程化升级",
   "date": "2026-08-08",
-  "series": "人工智能;Bishon",
+  "series": "人工智能",
   "tags": [
    "Bishon",
    "自然语言处理",
@@ -1153,7 +1153,7 @@
   "seq": 87,
   "title": "开源一个静态类型语言——NLang",
   "date": "2026-08-30",
-  "series": "C/C++编程;编译技术;nlang",
+  "series": "C/C++编程",
   "tags": [
    "nlang",
    "编译器",
@@ -1178,7 +1178,7 @@
   "seq": 89,
   "title": "NLang V0.5.0发布：调试器支持",
   "date": "2026-09-10",
-  "series": "编译技术;nlang",
+  "series": "编译技术",
   "tags": [
    "nlang",
    "c++",
@@ -1204,7 +1204,7 @@
   "seq": 91,
   "title": "NLang0.8.0发布：语言完善与包扩展机制",
   "date": "2026-10-08",
-  "series": "C/C++编程;编译技术;nlang",
+  "series": "C/C++编程",
   "tags": [
    "开发语言",
    "nlang",
@@ -1218,7 +1218,7 @@
   "seq": 92,
   "title": "NLang 0.9.0发布：成为可嵌入语言",
   "date": "2026-10-13",
-  "series": "编译技术;nlang",
+  "series": "编译技术",
   "tags": [
    "开发语言",
    "nlang",
@@ -1232,7 +1232,7 @@
   "seq": 93,
   "title": "Claude Code更新失败解决方案",
   "date": "2026-10-24",
-  "series": "人工智能;系统与底层",
+  "series": "人工智能",
   "tags": [
    "Claude",
    "1024程序员节"
@@ -1244,7 +1244,7 @@
   "seq": 94,
   "title": "AI会话代理要取代所有软件？",
   "date": "2026-10-24",
-  "series": "人工智能;程序人生",
+  "series": "人工智能",
   "tags": [
    "人工智能",
    "程序人生"
@@ -1256,7 +1256,7 @@
   "seq": 95,
   "title": "Windows 非系统盘安装Pi Harness",
   "date": "2026-10-24",
-  "series": "人工智能;系统与底层",
+  "series": "人工智能",
   "tags": [
    "pi",
    "人工智能",
@@ -1599,5 +1599,19 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/172909473",
   "zhihu": "https://zhuanlan.zhihu.com/p/2118936925738484078"
+ },
+ {
+  "seq": 140,
+  "title": "NLang 0.14.0发布：泛型、异常与调试完善",
+  "date": "2026-12-25",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "泛型",
+   "异常",
+   "调试器"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172951560",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2119237107302639518"
  }
 ]

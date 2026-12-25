@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泛型实现启示（四）：编译期条目生成 · DLite 的技术博客</title>
+<meta name="description" content="泛型实现启示（四）：编译期条目生成">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-14 · 编译技术</p>
+      <h1>泛型实现启示（四）：编译期条目生成</h1>
+    </header>
+    <p>在泛型类<code>Factory&lt;T&gt;</code>的同一个方法里，有两行看起来很相似的代码。</p>
+<div class="codehilite"><pre><span></span><code>Box&lt;int&gt; a = Box(7);
+Box&lt;T&gt; b = Box(v);
+</code></pre></div>
+
+<p>当<code>T</code>是<code>int</code>、<code>v</code>也是7时，两个对象的类型和内容完全相同。可是在NLang的反汇编里，第一条构造指令写着<code>boxes.Box&lt;int&gt;</code>，第二条却只有一个编号<code>composition#2</code>。</p>
+<p>编译器明明知道调用者传入了<code>int</code>，为什么还要把第二个对象的类型留到运行时才能确定？</p>
+<h2>一、共享代码中的类型信息</h2>
+<p>假设程序里还用到了<code>Factory&lt;string&gt;</code>。如果编译器分别为<code>Factory&lt;int&gt;</code>和<code>Factory&lt;string&gt;</code>生成两份方法体，就能在每一份里把<code>T</code>替换成具体类型。Rust编译泛型函数时采用的单态化（monomorphization）就是这种做法。</p>
+<p>如果两个调用共用一份方法体，第二行的<code>T</code>就有了两个可能的取值。只看这行代码，虚拟机无法判断这次该创建<code>Box&lt;int&gt;</code>还是<code>Box&lt;string&gt;</code>。</p>
+<p>一种办法是由调用者把所需的类型信息一并传进来。以Go 1.18的泛型实现为例，编译器为共享代码准备字典。假如函数体里需要用到<code>[]T</code>的运行时类型，字典里可以直接存放代入实参后的切片类型信息。这样，函数执行时就能从字典中查到所需的类型。</p>
+<p>NLang也让共享代码从调用上下文取得类型实参，但它把构造<code>Box&lt;T&gt;</code>所需的信息分在两处。编译器在模块中记录怎样组成这个类型，虚拟机执行构造指令时再从当前调用帧取得<code>T</code>的值。这样做的好处是，一条记录可以供不同的调用复用。代价是执行到这里时，虚拟机还要完成一次类型绑定。</p>
+<h2>二、两条构造指令</h2>
+<p>把开头的代码补全，保存为<code>boxes.n</code>。<code>Box</code>的<code>name()</code>方法返回自身的泛型类型名，便于观察每次构造的结果。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Box&lt;T&gt; {
+    public T value;
+    public Box(T v) { value = v; }
+    public string name() { return typeName(Box&lt;T&gt;); }
+}
+
+class Factory&lt;T&gt; {
+    public void show(T v) {
+        Box&lt;int&gt; a = Box(7);
+        Box&lt;T&gt; b = Box(v);
+        io.print(a.name());
+        io.print(b.name());
+    }
+}
+
+int main() {
+    Factory&lt;int&gt; fi = Factory&lt;int&gt;();
+    Factory&lt;string&gt; fs = Factory&lt;string&gt;();
+    fi.show(7);
+    fs.show(&quot;abc&quot;);
+    return 0;
+}
+</code></pre></div>
+
+<p>执行<code>ncc build boxes.n</code>编译，再用<code>nvm boxes.ncu</code>运行。前两行来自<code>fi.show(7)</code>，后两行来自<code>fs.show("abc")</code>。输出中的<code>boxes</code>是模块名。</p>
+<div class="codehilite"><pre><span></span><code>boxes.Box&lt;int&gt;
+boxes.Box&lt;int&gt;
+boxes.Box&lt;int&gt;
+boxes.Box&lt;string&gt;
+</code></pre></div>
+
+<p>第一次调用看不出区别。第二次调用时，<code>a</code>仍然是<code>Box&lt;int&gt;</code>，只有<code>b</code>跟着<code>Factory</code>的类型实参变成了<code>Box&lt;string&gt;</code>。</p>
+<p>执行<code>ndisasm -func show boxes.ncu</code>，从同一份<code>show</code>方法体中摘出两条分配对象的指令。</p>
+<div class="codehilite"><pre><span></span><code>0008: new 64 class=0 Box desc=boxes.Box&lt;int&gt;
+0035: new 64 class=0 Box desc=composition#2
+</code></pre></div>
+
+<p>两条指令都写着<code>class=0 Box</code>。其中的0能定位到<code>Box</code>的类定义，却无法区分<code>Box&lt;int&gt;</code>和<code>Box&lt;string&gt;</code>。区分两者还需要一份记录具体类型实参的元数据，称为<strong>类型描述符</strong>。</p>
+<p>两条指令的<code>desc</code>字段实际保存的都是模块描述符表的下标。反汇编器查表后，根据条目的内容选择显示方式。</p>
+<ul>
+<li><strong>静态条目</strong>记录已经确定的类型。第一条指令引用的条目保存了完整类型名<code>boxes.Box&lt;int&gt;</code>，反汇编器直接把它显示出来。</li>
+<li><strong>组合记录</strong>描述怎样构造类型。第二条指令引用的记录指定了模板<code>boxes.Box</code>，还指定第一个类型实参要从当前<code>Factory</code>实例的类型信息中取得。<code>composition#2</code>中的2就是这条记录在表中的下标。</li>
+</ul>
+<p><img alt="同一份show方法体中的两条new指令。第一条直接取得Box&lt;int&gt;的描述符，第二条根据当前调用帧里的T取得Box&lt;int&gt;或Box&lt;string&gt;的描述符。" src="pics/generics_minting_binding.png" /></p>
+<p>这里最容易混淆的是<strong>对象的值和类型实参的来源</strong>。<code>Box(v)</code>里的<code>v</code>提供要存进对象的值，左边的<code>Box&lt;T&gt;</code>给出了构造的目标类型。即使运行时能看到<code>v</code>指向哪个对象，也不能靠它猜出<code>T</code>。</p>
+<p>可以在同一文件里增加两个类，再把下面两条调用语句放到<code>main</code>的<code>return 0;</code>之前。</p>
+<div class="codehilite"><pre><span></span><code>// 类定义放在 main 之前
+class Animal { }
+class Cat : Animal { }
+
+// 以下两行放在 main 中
+Factory&lt;Animal&gt; f = Factory&lt;Animal&gt;();
+f.show(Cat());
+</code></pre></div>
+
+<p>最后一行输出是<code>boxes.Box&lt;boxes.Animal&gt;</code>。传入的对象是<code>Cat</code>的实例，但<code>Factory</code>的类型实参是<code>Animal</code>。如果虚拟机根据对象的实际类型构造<code>Box&lt;Cat&gt;</code>，就改变了源码中<code>Box&lt;T&gt;</code>的含义。</p>
+<h2>三、类型参数的绑定时机</h2>
+<p>回到最初的两行代码。它们都在泛型类的同一个方法里，却只有一条指令需要组合记录。编译器判断的依据是<strong>目标类型里是否还含有必须从调用上下文取得的类型参数</strong>。</p>
+<p>嵌套类型也遵守这条规则。例如，在创建<code>b</code>之后再写一句<code>Box&lt;Box&lt;T&gt;&gt; c = Box(b);</code>。外层和内层的模板都已确定，但只要内层还有一个<code>T</code>，整个类型就得等到运行时才能确定。若改为<code>Box&lt;Box&lt;int&gt;&gt;</code>，编译器就能直接写出完整的类型名。</p>
+<p>恢复最初的程序，只把<code>a</code>的声明改成<code>Box&lt;T&gt; a = Box(v);</code>，重新编译，再看两条<code>new</code>指令。</p>
+<div class="codehilite"><pre><span></span><code>0006: new 64 class=0 Box desc=composition#1
+0033: new 64 class=0 Box desc=composition#1
+</code></pre></div>
+
+<p>现在两处构造都需要从同一位置读取<code>T</code>，再把它代入<code>Box</code>。编译器只保留一条组合记录，两条指令都引用它。记录的编号也从原来的2变成了1。这个编号只在当前产物的表里有意义，不能用来判断两次编译得到的类型是否相同。</p>
+<h2>四、跨模块的描述符合并</h2>
+<p>假设模块A和B都引用了同一个库里定义的<code>boxes.Box</code>。它们分别编译，各自从0开始给描述符表编号。链接器合并两张表时，会同时遇到两种情况。</p>
+<p><img alt="两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box&lt;string&gt;条目。" src="pics/generics_minting_linking.png" /></p>
+<p>先看两个0号条目。A的0号表示<code>Box&lt;int&gt;</code>，B的0号表示<code>Box&lt;string&gt;</code>。如果直接沿用原来的下标，B中本来要创建<code>Box&lt;string&gt;</code>的指令就会拿到<code>Box&lt;int&gt;</code>的描述符。</p>
+<p>再看图中两条绿色的记录。它们的本地下标分别是1和0，记录的却都是<code>boxes.Box&lt;string&gt;</code>。链接器只需保留一份，并把B中引用本地0号条目的指令改为引用合并表的1号条目。这一步称为<strong>重定位</strong>。</p>
+<p>具体怎样判断两条记录能否合并，取决于它们记录了什么。</p>
+<table>
+<thead>
+<tr>
+<th>条目</th>
+<th>链接器比较的内容</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>静态条目</td>
+<td>包含模板限定名和全部类型实参的规范类型名</td>
+<td>不同包可以各自定义同名的<code>Box</code></td>
+</tr>
+<tr>
+<td>组合记录</td>
+<td>记录的完整编码，包括模板和类型参数的来源</td>
+<td>取第一个类型参数与取第二个类型参数可能得到不同结果</td>
+</tr>
+</tbody>
+</table>
+<p>例如，<code>Pair&lt;K, V&gt;</code>的某个方法里同时构造了<code>Box&lt;K&gt;</code>和<code>Box&lt;V&gt;</code>。即使碰巧有一次调用让<code>K</code>和<code>V</code>都是<code>int</code>，链接器也不能合并这两条组合记录。换成<code>Pair&lt;int, string&gt;</code>，这两处构造就需要不同的描述符。</p>
+<h2>五、运行时能缓存什么</h2>
+<p>开头的程序还留下一个问题。第一次调用<code>show</code>时，静态条目和组合记录最终都得到<code>Box&lt;int&gt;</code>。虚拟机会为它们保留两份相同的描述符吗？</p>
+<p>NLang在加载模块时建立一张与描述符表下标对应的缓存。对于静态条目，虚拟机按规范类型名查找描述符，找不到才创建，然后把指针填入缓存。这种让相同类型复用同一份描述符的做法称为<strong>驻留</strong>（interning）。</p>
+<p>组合记录对应的缓存位置则留空。执行第二条<code>new</code>时，虚拟机从当前调用帧读取<code>T</code>，组成完整类型名，再到同一个驻留池里查找。第一次调用得到<code>boxes.Box&lt;int&gt;</code>，正好复用静态条目已经取得的描述符。两个<code>Box</code>对象各自分配，只有描述符共享。</p>
+<p>为什么不顺手把这次查到的指针填回<code>composition#2</code>对应的缓存位置？因为第二次调用仍会经过这条指令，<code>T</code>却已经变成了<code>string</code>。如果只按下标2查缓存，第二次就会错误地复用<code>Box&lt;int&gt;</code>。</p>
+<p>因此，同一条组合记录可以复用，绑定后的结果却取决于调用上下文。如果要为绑定结果增加缓存，缓存键除了标识这条记录，还得包含它实际用到的类型实参。</p>
+<h2>参考</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/book/ch10-01-syntax.html#performance-of-code-using-generics">Rust程序设计语言 · 泛型代码的单态化</a></li>
+<li><a href="https://go.googlesource.com/proposal/+/master/design/generics-implementation-dictionaries-go1.18.md">Go 1.18泛型实现 · 字典与代码共享</a></li>
+<li><a href="/zh/articles/generics-impl-1-choosing-a-model/">《泛型实现启示（一）：模型的选择》</a></li>
+<li><a href="/zh/articles/generics-impl-2-instantiation-sharing/">《泛型实现启示（二）：实例化共享》</a></li>
+<li><a href="/zh/articles/generics-impl-3-runtime-safety-net/">《泛型实现启示（三）：运行时安全网》</a></li>
+</ul>
+<p>文中示例与描述对应NLang 0.13.x。反汇编输出取自NLang 0.13.24，指令偏移和表下标可能随编译版本变化。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

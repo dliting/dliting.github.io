@@ -138,7 +138,7 @@ HEAD /v2/team/app/blobs/sha256:<digest>
 
 A `200` means the object is there and is skipped directly. On `404`, if another repository on the same registry service has it, the client may try a cross-repository mount, which requires server support and the corresponding permissions; only when there is nothing reusable does it upload the data. The upload follows the order in the lower half of the diagram: `POST` creates a session, `PATCH` appends data, `PUT` completes the upload and the server verifies the digest; the protocol also supports single-shot uploads. Once the config and each layer are ready, the client publishes the manifest that references them.
 
-![Object graph and upload flow for a single-platform image](https://i-blog.csdnimg.cn/direct/193453f3d7f54be3987a3b9f003d1416.png#pic_center)
+![Object graph and upload flow for a single-platform image](/assets/img/incremental-image-build-and-distribution/193453f3d7f54be3987a3b9f003d1416.png)
 
 *The upper half shows the objects a manifest references: the green layer is already in the repository and skipped directly, only the orange layer needs uploading; the lower half is the upload of one missing object, and several objects can upload in parallel.*
 
@@ -204,7 +204,7 @@ When troubleshooting, note that the `RootFS.Layers` shown by `docker image inspe
 
 Draw the two paths side by side and the difference is clear: a filesystem change is first archived into a tar, then compressed into a blob, and the two digests are computed on either side of the compression.
 
-![Two digest paths for the same layer content](https://i-blog.csdnimg.cn/direct/0d51a63609404ebf8ee1f48917edc8ed.png#pic_center)
+![Two digest paths for the same layer content](/assets/img/incremental-image-build-and-distribution/0d51a63609404ebf8ee1f48917edc8ed.png)
 
 *Left: the digest computed when the layer is produced, written into the config; right: the digest computed when the object is distributed, written into the manifest. Switching compression methods changes only the right one.*
 
@@ -214,7 +214,7 @@ Draw the two paths side by side and the difference is clear: a filesystem change
 
 "Chunked" here invites a comparison with file-sync tools. Suppose one 500 MB layer changes a single file inside it; the new layer is still 500 MB and the repository does not have it. Split the upload into ten requests and you still transfer about 500 MB in total. **Chunking decides how much one request carries; the way the image is layered decides which whole objects can be skipped across versions.**
 
-![Cutting requests into pieces and layering the image are two different things](https://i-blog.csdnimg.cn/direct/49ed13c8ddda425bb7f38b0455098446.png#pic_center)
+![Cutting requests into pieces and layering the image are two different things](/assets/img/incremental-image-build-and-distribution/49ed13c8ddda425bb7f38b0455098446.png)
 
 *Left: the change lands inside one big layer; however finely the upload is split, the total remains the size of that layer. Right: layers cut by change frequency — the big stable layer's digest is unchanged, so it is skipped directly.*
 

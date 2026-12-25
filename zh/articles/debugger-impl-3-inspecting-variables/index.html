@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调试器实现（三）：断点处的变量检查 · DLite 的技术博客</title>
+<meta name="description" content="调试器实现（三）：断点处的变量检查">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-20 · 编译技术</p>
+      <h1>调试器实现（三）：断点处的变量检查</h1>
+    </header>
+    <p>在GDB里执行<code>print cache.value</code>，缓存是空的。接着执行<code>print cache.get()</code>，再看<code>cache.value</code>，里面却有了数据。还没按过“继续”，缓存是谁填的？</p>
+<p>如果<code>get()</code>在缓存未命中时会从数据库加载数据并写回缓存，那么第二条命令就足以改变现场。两条命令都以<code>print</code>开头，一条读取字段，另一条却让被调程序执行了一次函数调用。</p>
+<h2>一、调试器里的函数调用</h2>
+<p>GDB默认允许调用被调程序中的函数。排查这类问题时，可以先执行<code>set may-call-functions off</code>。之后再尝试调用<code>cache.get()</code>，GDB就会拒绝。这个开关只限制函数调用，仍然可以用赋值表达式修改变量。</p>
+<p>在多线程程序里，即使方法只读数据，也可能让调试器一直等下去。假设Java程序的线程A命中了断点，线程B也随之暂停，此时B正持有一把锁。此时调试器让A调用某个对象的<code>toString()</code>来显示它的内容，而这个方法恰好需要B持有的锁。如果只恢复A，A就会一直等待暂停中的B释放锁。</p>
+<p>Java的调试通信协议（Java Debug Wire Protocol，JDWP）考虑到了这种死锁。调试器通过<code>ObjectReference.InvokeMethod</code>调用方法时，执行该方法的线程必须因调试事件而挂起。默认情况下，虚拟机会对因调试事件或命令而挂起的所有线程各执行一次恢复操作，让其他线程也有机会释放锁。如果某个线程被挂起了多次，一次恢复还不足以让它运行。调用结束后，虚拟机再挂起所有线程。</p>
+<p>调试器也可以指定<code>INVOKE_SINGLE_THREADED</code>只恢复目标线程，但这样就可能发生前面所说的死锁。</p>
+<p>排查并发问题时，如果IDE的变量窗口会自动调用<code>toString()</code>，可以暂时关闭这项功能，直接查看字段。</p>
+<h2>二、变量何时可见</h2>
+<p>直接查看字段也有个前提。调试器得知道变量存放在哪里，里面的值又该怎样解释。用NLang的命令行调试器<code>ndb</code>可以观察到这两个步骤。</p>
+<p>把下面的程序保存为<code>dbg_shallow.n</code>。局部变量<code>it</code>引用一个<code>Item</code>对象，它的<code>loc</code>字段又引用一个<code>Point</code>对象。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Point {
+    public int x;
+    public int y;
+}
+
+class Item {
+    public string name;
+    public Point loc;
+}
+
+int main() {
+    Item it = Item{name: &quot;widget&quot;, loc: Point{x: 1, y: 2}};
+    int[] nums = [10, 20, 30];
+    char c = &#39;中&#39;;
+    io.print(it.name);
+    return 0;
+}
+</code></pre></div>
+
+<p>执行<code>ncc build dbg_shallow.n</code>编译，再用<code>ndb dbg_shallow.ncu</code>启动调试。程序会停在<code>main</code>的第一条语句前。先查看<code>it</code>和<code>nums</code>。</p>
+<div class="codehilite"><pre><span></span><code><span class="go">Stopped: dbg_shallow.main (dbg_shallow.n:14)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it</span>
+<span class="go">it = null</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p nums</span>
+<span class="go">No local &#39;nums&#39; in frame 0.</span>
+</code></pre></div>
+
+<p>两个变量都还没有初始化，为什么一个是<code>null</code>，另一个却查不到？</p>
+<p>进入<code>main</code>时，虚拟机已经在栈帧里为两个变量预留了存储空间。每个变量都有对应的存储单元，通常称为槽位。<code>ndb</code>还会根据当前指令位置判断执行是否已到达变量的声明语句。第14行正要初始化<code>it</code>，它已经可见，槽位里仍是空引用。<code>nums</code>要到第15行才可见。</p>
+<p>接着在第17行设置断点。执行到<code>io.print</code>之前，三个局部变量都已经初始化。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b 17</span>
+<span class="go">Breakpoint 1 at dbg_shallow.main (dbg_shallow.n:17)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, dbg_shallow.main (dbg_shallow.n:17)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it</span>
+<span class="go">it = Item{name=&quot;widget&quot;, loc=&lt;Point&gt;}</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p it.loc</span>
+<span class="go">No local &#39;it.loc&#39; in frame 0.</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p nums</span>
+<span class="go">nums = int[3]{10, 20, 30}</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">p c</span>
+<span class="go">c = &#39;中&#39; (U+4E2D)</span>
+</code></pre></div>
+
+<h2>三、从变量名到堆对象</h2>
+<p><code>p it</code>能显示<code>name</code>和<code>loc</code>，说明调试器已经找到了堆里的<code>Item</code>对象。它是怎样从变量名找到这个对象的？</p>
+<p>用<code>ndisasm -func dbg_shallow.main dbg_shallow.ncu</code>查看反汇编。下面摘出两条访问<code>it</code>的指令。</p>
+<div class="codehilite"><pre><span></span><code>0043: assign 80
+00b8: var_local 80 ; line 17
+</code></pre></div>
+
+<p>左边的<code>0043</code>和<code>00b8</code>是两条指令在函数字节码中的偏移，用十六进制表示。右边的<code>80</code>是十进制数，表示从当前栈帧的局部变量区起始地址算起的字节偏移。<code>assign</code>把对象引用写入这个槽位，第17行的<code>var_local</code>正要从这里读出引用。</p>
+<p><img alt="局部变量it位于栈帧局部变量区的偏移80处，保存着指向堆中Item对象的引用。" src="pics/debugger_freeze_locals.png" /></p>
+<p>调试器不必执行<code>var_local</code>就能取得这个引用。编译器为<code>it</code>记录了名字、类型和存储偏移，调试器据此读取当前栈帧，再按<code>Item</code>的字段布局显示对象。即使下一条指令根本用不到<code>it</code>，照样能查到它。递归调用时，每次调用都有自己的栈帧，同一个偏移也就能对应不同的值。</p>
+<p>在经过优化的原生程序里，同一个变量可能先保存在寄存器中，随后被写回栈上。DWARF调试信息可以用<strong>位置列表</strong>为不同的指令地址范围分别描述取值方法。如果程序停在某个地址，而调试信息不足以还原此处的变量值，GDB就可能显示<code>&lt;optimized out&gt;</code>。即使变量仍在源码的作用域内，调试器也未必能读到它。</p>
+<h3>字段的读取与显示</h3>
+<p>示例里还有个看似矛盾的现象。<code>p it</code>列出了<code>loc</code>，<code>p it.loc</code>却说找不到这个变量。</p>
+<p>原因在于<code>ndb</code>的<code>p</code>命令只接受局部变量名。它会在当前栈帧里查找名为<code>it.loc</code>的变量，不会把点号解析成字段访问操作。</p>
+<p><code>ndb</code>只展开一层对象字段，遇到嵌套对象就显示类型名，所以只能看到<code>&lt;Point&gt;</code>。这样做可以控制输出量。想象一个双向链表，如果每次打印节点都递归展开<code>prev</code>和<code>next</code>，沿着<code>next.prev</code>马上就会回到原来的节点。</p>
+<p>只读检查同样可以支持逐层展开。比如IDE可以等用户展开<code>loc</code>时，再沿着对象引用去读<code>x</code>和<code>y</code>，全程都不需要调用对象的方法。当前版本的<code>ndb</code>只提供第一层预览。</p>
+<h2>四、只读检查的实现</h2>
+<p><code>ndb</code>和NLang虚拟机运行在同一进程里。程序命中断点后，调试会话通过<code>OnStopped</code>通知前端，再调用<code>WaitUntilResume</code>等待恢复执行。只有在这段暂停期间，前端才能通过只读接口查询调用栈和变量。</p>
+<p>在这个接口中，前端代码运行在虚拟机的执行线程上，需要遵守三项约束。</p>
+<ul>
+<li><strong>不执行NLang代码。</strong> 显示对象时直接读取字段，避免调用<code>toString()</code>引起状态变化，甚至再次命中断点。</li>
+<li><strong>不在NLang堆上分配对象。</strong> 垃圾回收器已经把当前线程视为暂停状态，随时可能开始扫描堆。调试器需要拼接显示文本时，可以在C++侧分配缓冲区。</li>
+<li><strong>不让C++异常越过回调边界。</strong> 异常若沿调用栈向外传播，就可能跳过恢复执行前的清理步骤。</li>
+</ul>
+<h2>五、暂停线程与垃圾回收</h2>
+<p>把前面的单线程示例放到一个有两条工作线程的程序里。线程A在第17行命中断点，线程B仍在运行，随后触发了一次需要暂停所有执行线程的垃圾回收（GC）。</p>
+<p>通常，虚拟机要等各执行线程到达安全点，确认它们不会继续修改堆，才能开始回收。如果A停在调试器里等用户输入，GC又在等A执行到下一个安全点，那么只要用户不按“继续”，B也无法从这次回收中返回。</p>
+<p>这里要区分GC的两个阶段。<strong>同步时，GC无需等待已经暂停的A。扫描根引用时，GC仍须检查A的栈。</strong></p>
+<p><img alt="线程A暂停后，GC只需等待仍在运行的B到达安全点。扫描A的栈时，GC从局部变量it出发，经过Item的loc字段找到Point对象。" src="pics/debugger_freeze_gc.png" /></p>
+<p>A进入调试暂停状态时，虚拟机就将它从GC需要等待的线程中移除。如果已有一次GC正在等待，A这次退出也算到达了安全点。若它恰好是最后一个到达的线程，就先完成这次回收，再等待调试命令。当用户要求继续执行时，A要先重新加入GC同步。如果回收正在进行，A必须等它结束才能继续执行。</p>
+<p>与此同时，A的栈帧仍然留在原工作线程上。栈中保存的对象引用是GC追踪存活对象的起点，称为<strong>GC根</strong>。在这个例子里，回收器从局部变量<code>it</code>找到<code>Item</code>，再沿着<code>loc</code>找到<code>Point</code>。即使这两个对象没有其他引用，它们也必须保留下来。调试器只显示一层，回收器却要沿着引用继续追踪。</p>
+<h3>临时引用与GC根</h3>
+<p>有些引用在源码中连名字都没有，GC也不能漏掉。假设求值顺序是从左到右，程序正在计算<code>f(g(), h())</code>。<code>g()</code>刚返回一个新对象，<code>h()</code>又触发了GC。此时<code>f</code>还没开始执行，源码里也没有局部变量接收<code>g()</code>的结果。如果回收器只扫描<code>info locals</code>能列出的变量，这个对象就可能在传给<code>f</code>之前被回收。</p>
+<p>NLang把这类中间结果暂存在栈帧里。编译器用两个比特标记每个非参数槽位。一个比特表示这里可能存放字符串句柄，另一个表示可能存放堆对象索引。两位都为零，GC就跳过这个槽位。两位都为一，则按两种可能分别检查。</p>
+<p>调试器根据声明位置筛选可见的变量。GC根据槽位类型查找可能的引用，连尚未传给<code>f</code>的临时结果也要检查。</p>
+<h3>暂停期间的共享数据</h3>
+<p>调试暂停期间，NLang会阻止调度器分派新的执行上下文。已经在其他工作线程上运行的代码仍可能继续执行。假设A在命中断点前已经把<code>it</code>指向的对象放进共享队列，B就可能取出它并修改<code>name</code>。这时连续两次执行<code>p it</code>，A的槽位里保存的引用没有变，显示出来的名字却可能不同。</p>
+<p>回到开头的缓存问题。如果两次检查之间数据变了，先确认变量窗口有没有调用程序里的方法，再看还有哪些线程能写入同一个对象。这两件事都可能发生在你按下“继续”之前。</p>
+<h2>参考</h2>
+<ul>
+<li><a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Calling.html">GDB手册 · Calling Program Functions</a></li>
+<li><a href="https://dwarfstd.org/doc/DWARF5.pdf">DWARF 5标准 · 第2.6节，Location Descriptions</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/docs/specs/jdwp/jdwp-protocol.html#JDWP_ObjectReference_InvokeMethod">JDWP规范 · ObjectReference.InvokeMethod</a></li>
+<li><a href="/zh/articles/debugger-impl-1-where-breakpoints-stop/">调试器实现（一）：断点停在哪里</a></li>
+<li><a href="/zh/articles/debugger-impl-2-resolving-binding-breakpoints/">调试器实现（二）：断点的解析与绑定</a></li>
+</ul>
+<p>文中示例与描述对应NLang 0.13.22。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

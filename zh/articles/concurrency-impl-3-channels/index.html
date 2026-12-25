@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>并发语言实现（三）：通道 · DLite 的技术博客</title>
+<meta name="description" content="并发语言实现（三）：通道">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-31 · 编译技术</p>
+      <h1>并发语言实现（三）：通道</h1>
+    </header>
+    <p>在消息传递并发模型中，通道负责数据在不同执行单元之间的投递，同时处理收发速度不匹配带来的等待问题。实际实现里真正麻烦的往往是后者——生产者跑太快而消费者处理不过来时，缓冲区该如何处理；发生等待时，应当挂起虚拟线程还是直接阻塞载体；通道关闭之后，如何保证所有正在等待的任务都能被妥善唤醒。一旦这些细节处理不当，就容易出现内存持续膨胀，或是任务永久挂起这类很难复现的bug。</p>
+<p><strong>阅读提示</strong> ：本文面向对并发底层机制感兴趣的读者。了解线程、锁、消息传递的基础概念阅读体验最好；文中陌生名词会附带简短提示，新手可以跟随主线阅读，基础概念释义放在文末附录，有基础可以直接跳过附录。</p>
+<p>Go channel有一处容易被忽略的快路径：当发送时恰好有接收方在等待，数据直接从发送者栈拷贝到接收者栈，完全绕过缓冲区；这也是传递结构体不一定触发堆分配的原因。本文会拆解通道的通用实现思路，对比Rust、Erlang、C#的做法差异，再介绍NLang<code>Channel&lt;T&gt;</code>的内部实现。M:N、载体概念详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>；两阶段停泊握手详见<a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a>。</p>
+<p>主流语言的通道底层结构都很接近，基本都由一把保护锁、一块缓冲区、两条等待队列构成，Go、NLang、C#、Rust都沿用这套骨架，真正的差异集中在缓冲策略、等待语义这些业务层面。</p>
+<h3>一、Go的hchan</h3>
+<p>Go通道的运行时结构叫 <code>hchan</code>，不少语言的通道实现都参考了这套布局。结构中保存元素类型、容量，还有发送队列 <code>sendq</code>、接收队列 <code>recvq</code>，由一把互斥锁做整体保护。</p>
+<p>其中环形缓冲区是很关键的组件。它本质是首尾相连的数组，读写分别维护下标，通过下标循环前进避免大量搬运元素；容量为0的无缓冲通道不会分配这块缓冲区。所有 <code>send</code>/<code>recv</code> 都在锁的保护下，走同一棵决策树：</p>
+<ul>
+<li><code>recv</code>：缓冲区里有数据，从读下标取一份、下标前移；没有数据但 <code>sendq</code> 里有人等着，直接接走对方带来的值；都没有，把当前goroutine进入 <code>recvq</code> 等待。</li>
+<li><code>send</code>：<code>recvq</code> 里有人等着，跳过缓冲区，把值直接拷进接收者栈上的变量，再唤醒它；没人等且缓冲未满，写进环形缓冲；缓冲满了，进入 <code>sendq</code> 排队等待。</li>
+</ul>
+<p>send逻辑里有一条<strong>直接交接</strong> （direct handoff，收发双方无缓冲中转的数据直传机制）快路径。数据直接从发送者栈拷贝到接收者栈，完全绕开环形缓冲区，也就不会产生堆分配。这正是Go通道传递大结构体也不会造成堆压力的关键。交接完成，接收者标记为可运行，数据传递与任务唤醒在同一轮操作完成。</p>
+<h3>二、等待队列里睡的是谁</h3>
+<p>在M:N运行时里，通道等待时挂起的是虚拟线程或goroutine，不是载体线程（详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>）。空通道上的 <code>recv</code> 把goroutine现场存进 <code>recvq</code> 节点，载体线程转身去跑别的任务。这就是第一篇介绍过的「阻塞式直书」——用同步阻塞的写法，让底层自动完成挂起和让位——在机器层面的实际表现。</p>
+<h3>三、同一结构的几种方言</h3>
+<p>Rust生态里有两套 mpsc（multi-producer single-consumer，多生产者单接收者）通道，分别来自标准库（std）和异步运行时tokio。发送端克隆即可共享；std的队列无界，<code>send</code> 立即返回；tokio的队列有界，写满时 <code>send().await</code> 挂起任务等空位。接收侧std的 <code>recv()</code> 阻塞当前OS线程，tokio的 <code>recv().await</code> 挂起任务。没有内建select，多路等待靠 <code>select!</code> 宏把多个 <code>recv()</code> 拼起来。通道还承担所有权转移的语义：值一旦进入通道，借用检查器（Rust编译器的一部分）就认定发送方不能再碰它，数据竞争在编译期就被排除。</p>
+<p>Erlang / Elixir 没有独立的通道对象，每个进程自带邮箱。send 属于O(1)异步投递，执行耗时固定，不受收件箱大小影响，发送操作不会等待接收方就绪；接收端依靠 <code>receive ... after</code> 完成模式匹配与超时处理，进程本身就充当了通道的角色。配合「进程不共享内存」的纪律，这套邮箱机制撑起了整个电信级容错体系。</p>
+<p>C# 的 <code>System.Threading.Channels</code> 提供显式的生产者-消费者队列，支持有界（缓冲容量固定）或无界（缓冲不设上限），有界时写满的策略可配（等待、丢旧、丢新），面向背压场景。等待走 <code>await</code>，属于无栈协程一族：同样是挂起不占线程，但挂起点只能在 <code>await</code> 处，<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>讲过的着色约束在这里生效。</p>
+<p>JavaScript语言本身并不提供原生通道，社区大多基于Promise队列做模拟，例如异步迭代器和各类queue库。单线程事件循环下没有真并发，通道退化成纯粹的排队协议。</p>
+<p>尽管各语言对外API差异很大，但底层都离不开缓冲区与等待队列这两个基础部件。真正的区别更多体现在同步异步策略、缓冲边界、所有权模型，以及多路等待如何实现。</p>
+<h3>四、close是一条广播信号</h3>
+<p>通道关闭逻辑，是业务开发中很容易踩坑的部分。Go的惯例是只由发送方close：关闭后 <code>recv</code> 先清空缓冲，再返回零值（类型的默认值），并附带一个ok标志标明「通道已关闭」；向已关闭通道 <code>send</code> 直接触发panic（Go的运行时崩溃机制，程序直接终止）。运行时并不禁止接收方close，只是违反惯例会让还在发送的一方当场panic。关闭实际做的是唤醒两条队列上的全部等待者，给他们一个「不会再有数据」的答复。</p>
+<h3>五、NLang的<code>Channel&lt;T&gt;</code>：同一结构，另一种血肉</h3>
+<p>先看用户侧拿到的是什么。创建时用容量参数区分两种模式。<code>Channel&lt;int&gt; a = {};</code> 表示无界通道，<code>send</code> 永不挂起，代价是没有背压——生产者跑得快过消费者时，缓冲无限增长，内存成了唯一刹车。<code>Channel&lt;int&gt; b = Channel(8);</code> 表示有界通道，缓冲写满时 <code>send</code> 排队等空位。</p>
+<p>之后只剩下三个方法可用。<code>send(v)</code> 放一个值进去；<code>recv()</code> 取一个值出来，通道空了就挂起等货；<code>close()</code> 宣告发送结束，可以重复调用。关闭后的行为需要记清楚。缓冲里已有的值仍会被 <code>recv</code> 取完；取空之后的 <code>recv</code>，以及关闭之后的任何 <code>send</code>，都会抛出 <code>ChannelClosedException</code>。这是个可以 <code>catch</code> 的异常，接收端用 <code>try</code>/<code>catch</code> 包住循环就能优雅收尾。通道是内建类，拿来就用，不需要 import。</p>
+<div class="codehilite"><pre><span></span><code>Channel&lt;int&gt; ch = Channel(8);
+ch.send(42);            // 缓冲满时挂起，等recv腾出槽位
+int v = ch.recv();      // 通道空时挂起，等send或close
+ch.close();             // 广播「不会再有数据」
+</code></pre></div>
+
+<p>这几行代码落到机器上，首先要弄清状态存在哪里。NLang的通道对象也只是一个壳：实例里只有一个隐藏句柄槽，真正的状态在VM侧表（详见<a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a>）的 <code>ChannelSlot</code> 条目里：</p>
+<div class="codehilite"><pre><span></span><code>ChannelSlot {
+    std::deque&lt;int32_t&gt; buffered;      // 缓冲：类型擦除后的4字节堆句柄，不论T是什么一律存句柄
+    std::deque&lt;ChannelWaiter&gt; waiters; // 接收等待者，各带一个结果指针
+    std::deque&lt;PendingSend&gt; pending;   // 有界写满时的发送队列
+    bool closed;
+    int32_t capacity;                  // 0表示无界
+}
+</code></pre></div>
+
+<p>和Go的实现相比，NLang在这里做了一处不一样的设计。通道中传递的并不是原始值，而是4字节堆句柄——基元先装箱（NLang把string也算基元，int、float、string这类值都包成堆对象），句柄指向装箱后的对象；class、数组这类引用类型直接给对象句柄。直接交接因此永远是同一条 <code>memcpy</code>——发送者帧槽（当前函数调用帧里的变量槽位）里的句柄，直接写进等待接收者预先登记的结果位置，4个字节，缓冲区全程不参与。Go通过直接传值避免装箱；NLang则采用统一句柄方案，交接逻辑只处理固定大小句柄，垃圾回收器（GC）只需要按句柄追踪，不用感知具体类型T，代价是基元送入通道时需要装箱。</p>
+<p>对于等待、唤醒逻辑，NLang直接复用<a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a>讲过的两阶段停泊握手协议。通道只是替换了协议内部的状态标记，使用 <code>kValue</code>、<code>kClosed</code> 来区分事件类型。还没睡下的接收者被盖上 <code>kValue</code> 戳，复检时自取结果原地继续，一次唤醒都不需要。<code>pending</code> 队列里的待发值不需要GC专门扫描，这个细节能省下根集的一部分工作。根集指GC扫描的起点集合，GC从这些位置出发找出所有存活对象——发送者停泊时，整条调用栈会被搬进上下文，待发的值还留在它自己函数参数所在的位置，GC从上下文出发就能扫到，天然被根集覆盖。</p>
+<p>在close处理逻辑上，大体思路和Go保持一致：唤醒全部等待中的任务，告知不会再有新数据。但NLang在如何传递这个关闭信号上，做了不一样的处理。接收侧有一个始终成立的设计约束，保证下面的行为不会出错。等待者只在缓冲为空时存在（<code>recv</code> 只在空通道上睡，发送遇到等着的接收者直接交接、从不先塞缓冲），所以睡着的接收者全部收到「已关闭」答复——已睡下的被唤醒、在恢复入口处抛 <code>ChannelClosedException</code>，还没睡下的盖上 <code>kClosed</code> 戳、复检时自己抛。至于缓冲里可能还有的余值，由之后的 <code>recv</code> 调用自行取完。发送侧，<code>pending</code> 里堵着的发送者同样抛出 <code>ChannelClosedException</code>：已经睡下的发送者被唤醒后抛出；还没睡下的发送者被打上关闭标记，复检时自己抛出。只是它们没送出去的值不再投递。这里对异常对象做了复用，避免给每个等待者各分配一个。具体做法是：所有已睡下的接收者共享同一个 <code>ChannelClosedException</code> 实例，所有已睡下的发送者也共享同一个实例，相当于按「接收者、发送者」两个群体各准备一份，谁被唤醒就用这一份。</p>
+<p>异常对象的构造放在释放同步原语域锁之后。原因来自域锁的获取顺序约束。构造 <code>ChannelClosedException</code> 要分配内存，得取容器域锁；而<a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a>定下的固定获取顺序是容器在同步原语之前——持着同步原语锁去拿容器锁，当场就会被锁序守卫（运行时检查锁获取顺序的机制）终止。唤醒时把异常句柄存进被唤醒上下文，恢复执行的入口处抛出，程序计数器还停在 <code>recv()</code> 或 <code>send()</code> 的调用点。从用户视角看，就是那次调用自己抛的。</p>
+<p>Go可以通过返回值搭配ok标志来标记通道关闭，但这套语法在强类型语言里并不容易复刻。因此NLang选择用异常表达通道关闭，避免让返回值承担多重语义。有界通道缓冲写满时 <code>send</code> 挂起，天然给生产者施加背压（消费跟不上时，生产者被迫一起放慢）。唤醒时机也选得很直接。<code>recv</code> 取走一个值、腾出槽位之后，立刻把 <code>pending</code> 队首等待的发送者唤醒，值直接交给它。<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>的流水线例子里，消费者就是靠捕获这个异常退出循环的：close即「数据流结束」的广播。</p>
+<h3>六、最后</h3>
+<p>拆解下来会发现，通道的底层构件并不复杂：缓冲区、两组等待队列，再加上直接交接这条快路径。</p>
+<p>有意思的是，仅仅修改缓冲策略、关闭信号的处理逻辑，同一套底层骨架，就能演化出行为差别很大的API。Go依靠直接传值规避装箱开销，而NLang选择统一句柄模型简化交接逻辑，两边都是在实现复杂度和运行时特性之间做权衡。</p>
+<p>在虚拟线程体系下，通道的正确性往往卡在唤醒逻辑的校验上。close广播如果处理有疏漏，很容易产生任务永久挂起这种极难复现的隐蔽bug。</p>
+<h4>阅读补充：基础概念速查（附录｜不影响主线阅读，有基础可直接跳过）</h4>
+<blockquote>
+<p>仅收录理解本文用到的最小释义，不作为完整教科书教程，需要深入可以查阅相关资料。</p>
+</blockquote>
+<ol>
+<li><strong>直接交接（direct handoff）</strong> ：通道收发的特殊快路径，发送方与等待接收方直接传递数据，绕过缓冲区。</li>
+<li><strong>M:N调度</strong> ：多条虚拟线程复用少量操作系统载体线程的调度模型，详见第一篇。</li>
+<li><strong>两阶段停泊握手</strong> ：虚拟线程等待时，区分「登记等待」和「真正停泊睡眠」，用来解决唤醒竞态窗口，详见第二篇。</li>
+<li><strong>着色约束</strong> ：无栈协程的编译约束，<code>await</code> 只能写在 <code>async</code> 函数内，调用链会层层传染。</li>
+<li><strong>背压</strong> ：生产者速度快于消费者时，通过阻塞生产者，避免队列无限膨胀的保护机制。</li>
+<li><strong>根集</strong> ：垃圾回收扫描的起点集合，从这些位置出发能找到所有仍被引用的对象。</li>
+<li><strong>panic</strong> ：Go的运行时崩溃机制，触发后程序直接终止执行。</li>
+</ol>
+<p>本文的讨论基于NLang 0.11.x版本，以后可能发生变化。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

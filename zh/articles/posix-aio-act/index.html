@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用POSIX AIO实现ACT · DLite 的技术博客</title>
+<meta name="description" content="用POSIX AIO实现ACT">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-05-16 · 系统与底层</p>
+      <h1>用POSIX AIO实现ACT</h1>
+    </header>
+    <p>异步完成令牌（Asynchronous Completion Token，ACT）常用来在异步 IO 中传递用户自定义参数。例如，在多路 IO 复用/解复用的时候，我们可以在 ACT 中存放异步调用发起者的信息，在操作完成时便于定位最初的调用者。</p>
+<p>为传递异步调用的环境信息，Windows 平台提供了 I/O 完成端口，POSIX 提供了 <code>aiocb</code>（Asynchronous I/O control block）。但 <code>aiocb</code> 中并没有专门的字段来存放用户自定义信息。因此，在早期的 ACE 框架中，只有 Windows 平台支持 ACT。</p>
+<p>下面代码摘自 Linux 2.6.18（原截图已失效，以下为 <code>struct aiocb</code> 的还原示意）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">struct</span><span class="w"> </span><span class="nc">aiocb</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">aio_fildes</span><span class="p">;</span><span class="w">          </span><span class="cm">/* 文件描述符 */</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">aio_lio_opcode</span><span class="p">;</span><span class="w">      </span><span class="cm">/* LIO 操作码 */</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">aio_reqprio</span><span class="p">;</span><span class="w">         </span><span class="cm">/* 请求优先级 */</span>
+<span class="w">    </span><span class="k">volatile</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="n">aio_buf</span><span class="p">;</span><span class="w">  </span><span class="cm">/* 缓冲区地址 */</span>
+<span class="w">    </span><span class="kt">size_t</span><span class="w"> </span><span class="n">aio_nbytes</span><span class="p">;</span><span class="w">       </span><span class="cm">/* 传输字节数 */</span>
+<span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">sigevent</span><span class="w"> </span><span class="n">aio_sigevent</span><span class="p">;</span>
+<span class="w">    </span><span class="cm">/* 内核内部字段 ... */</span>
+<span class="w">    </span><span class="cm">/* 结构末尾的 32 字节未被系统使用 */</span>
+<span class="p">};</span>
+</code></pre></div>
+
+<p>可以发现，<code>aiocb</code> 的最后 32 字节未被系统使用，因此我们可以利用这些字节存放用户自定义信息。通常我们最多传递一个地址指针，32 字节足够了。新版 ACE 框架中的 <code>ACE_POSIX_Asynch_Result</code> 正是利用了这一特性，从 <code>aiocb</code> 派生并扩展其特性（还原示意）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ACE_POSIX_Asynch_Result</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">aiocb</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// ...</span>
+<span class="w">    </span><span class="c1">// act_ 字段利用 aiocb 末尾未使用的空间存放 ACT 信息</span>
+<span class="p">};</span>
+</code></pre></div>
+
+<p>上述代码中的 <code>act_</code> 字段实现了用 <code>aiocb</code> 存放 ACT 信息。调用 <code>aio*</code> 系列函数时，只要传递 <code>ACE_POSIX_Asynch_Result</code> 对象即可。</p>
+<p>(https://blog.csdn.net/DLite/article/details/6424967)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

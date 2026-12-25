@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>批量修改文件名的bat批处理文件 · DLite 的技术博客</title>
+<meta name="description" content="批量修改文件名的bat批处理文件">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-12-11 · 系统与底层</p>
+      <h1>批量修改文件名的bat批处理文件</h1>
+    </header>
+    <p>在网友 http://blog.163.com/sycdc_j/blog/static/3234244220091199519207/ 的基础上，稍加修改的一个批量修改文件名的 bat 文件。</p>
+<div class="codehilite"><pre><span></span><code>@echo off
+
+setlocal
+
+set /p oldname=请输入老名字：
+set /p newname=请输入新名字：
+set /p wildcard=请输入文件名通配符列表（缺省为所有文件，即&quot;*&quot;）：
+
+for /f &quot;usebackq delims=&quot; %%i in (`dir /s/b/a-d %wildcard%`) do (
+    setlocal enabledelayedexpansion
+    set var=%%~nxi
+    set &quot;var=!var:%oldname%=%newname%!&quot;
+
+    if not &quot;%%~nxi&quot;==&quot;!var!&quot; (echo 正在改名：&quot;%%i&quot; =》 &quot;!var!&quot;)
+    echo %%i | find &quot;mutiren.bat&quot; &gt;nul || ren &quot;%%i&quot; &quot;!var!&quot; &gt;nul
+
+    endlocal
+)
+
+endlocal
+</code></pre></div>
+
+<p>说明：</p>
+<ol>
+<li>本处理的功能是查找替换文件名。</li>
+<li>在 for 语句中使用到了变量延迟的语句 <code>setlocal enabledelayedexpansion</code> 和 <code>endlocal</code>。</li>
+<li><code>dir /s /b /a-d</code> 是列出当前目录及其子目录（<code>/s</code>）的文件（<code>/a-d</code>）的名称（<code>/b</code>），<code>/a-d</code> 是指文件属性非目录，即文件。</li>
+<li><code>|</code> 是用来传递参数的管道，<code>||</code> 则是当前面的句子执行失败后才执行。</li>
+<li><code>&gt;nul</code>，成功的不提示。</li>
+<li>multiren.bat 为本批处理的文件名，不会被修改。</li>
+<li>增加了输入文件名通配符过滤，例如 <code>*.c *.h</code>（输入不包括双引号）。</li>
+<li>开头的 <code>setlocal</code> 是将变量作用域限制在局部，以防修改外部全局变量造成混淆。</li>
+</ol>
+<p>(https://blog.csdn.net/DLite/article/details/6069991)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

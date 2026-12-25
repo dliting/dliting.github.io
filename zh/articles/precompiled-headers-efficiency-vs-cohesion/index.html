@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>预编译头文件：效率还是内聚性？ · DLite 的技术博客</title>
+<meta name="description" content="预编译头文件：效率还是内聚性？">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-11-18 · C/C++编程</p>
+      <h1>预编译头文件：效率还是内聚性？</h1>
+    </header>
+    <p>在用 VC 做项目的过程中，为提高 C/C++ 头文件的编译速度，常用的做法是把一些常用的头文件放到一个头文件里，然后将这个头文件作为预编译头文件，程序的其他部分如果直接引用预编译头文件，就可以加快编译速度了。</p>
+<p>然而，如果预编译头文件使用不当，至少有两个缺点：</p>
+<ol>
+<li><strong>程序间的耦合性增加，不需要的头文件也被引用了进来。</strong> 这是由于预编译头文件通常集成了多个不同的头文件——不管你的模块用不用得到。</li>
+<li><strong>增加了程序逻辑和编译特性的依赖关系。</strong> 首先，头文件通常是模块的外部接口，对于头文件的包含，应该反映的是程序逻辑依赖关系，而不是编译关系。其次，由于 VC 下的预编译头文件命名方式通常是以 <code>pch</code> 结尾，进一步违反了模块设计的&rdquo;单一职责&rdquo;原则。这样的头文件反映的更多的是编译优化依赖关系，而不是程序逻辑依赖关系。</li>
+</ol>
+<p>不过，并不是所有编译器都像 VC 一样，把预编译和程序逻辑混在一起。例如，GCC 的预编译头文件机制就是和头文件引用方式分离的。在 GCC 中，我们只要预编译我们关注的头文件，程序如果引用到这些头文件，就可以自动使用预编译特性了；反之，如果不预编译这些头文件，程序还按常规的方式编译。Borland 的 C++ 和 Delphi 编译器，也应该用类似于 GCC 的预编译机制实现，只是智能化程度更强，所有的头文件几乎都只编译一次，做到了自动预编译，因此速度更快。</p>
+<p>为避免 VC 预编译头文件的使用限制，对于大型项目，我建议遵守以下编程原则：</p>
+<ol>
+<li>模块内部引用，不用预编译头文件；模块之间引用，可以使用预编译头文件。</li>
+<li>模块间引用的头文件的名称，不必加 <code>pch</code> 后缀，而应该反映模块本身的意义，建议参考 <code>windows.h</code> 的设计和命名。</li>
+</ol>
+<p>(https://blog.csdn.net/DLite/article/details/6018523)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

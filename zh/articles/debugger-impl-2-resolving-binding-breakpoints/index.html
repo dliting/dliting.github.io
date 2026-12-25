@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调试器实现（二）：断点的解析与绑定 · DLite 的技术博客</title>
+<meta name="description" content="调试器实现（二）：断点的解析与绑定">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-19 · 编译技术</p>
+      <h1>调试器实现（二）：断点的解析与绑定</h1>
+    </header>
+    <p>在GDB里给C++函数模板设断点，只在模板定义的那一行设了一个断点（<code>break t.cc:3</code>），为什么<code>info breakpoints</code>会列出<code>1.1</code>和<code>1.2</code>两个位置？反过来，如果按函数名设一个断点，再给函数体的第一条语句设一个断点，程序执行到这条语句时，会停两次吗？</p>
+<p>调试器按函数名或源码行去找指令位置，这一步叫<strong>解析</strong>；再把这些位置挂到断点上，叫<strong>绑定</strong>。一个断点可以绑定多个位置，几个断点也可以共享同一个位置。</p>
+<h2>一、一个断点，多个位置</h2>
+<p>C++编译器可以为同一个函数模板生成多份机器码。例如，<code>max&lt;int&gt;</code>和<code>max&lt;double&gt;</code>的函数体来自同一段源码，指令地址却可能不同。在模板定义中给某一行设断点，如果两份代码都保留了这一行对应的调试信息，GDB就可能找到两个地址。执行<code>info breakpoints</code>，这个断点的地址栏显示<code>&lt;MULTIPLE&gt;</code>，下面每个位置各占一行：先是位置编号，然后依次是启用标记、地址、实例化后的签名，再往后是源文件与行号，例如<code>1.1  y  0x… in max&lt;int&gt;(int, int) at t.cc:3</code>（<code>y</code>是启用标记，<code>disable 1.2</code>后会变成<code>n</code>）。设点当时GDB还会先写一句<code>(2 locations)</code>。
+<code>1</code>是断点编号，<code>1.1</code>和<code>1.2</code>分别标识它绑定的两个位置。想只跟踪整数版本，就在这两行签名里比对，找到浮点版本那一行，假设是<code>1.2</code>，执行<code>disable 1.2</code>只禁用它，<code>disable 1</code>则禁用整个断点——位置编号写在断点编号后面，用点分开，<code>enable</code>也接受这种写法。</p>
+<p>断点绑定的位置还会随程序运行变化。程序加载的共享库里若有同一模板的另一个实例，GDB会把新找到的位置加到原断点下。一个位置都没找到时，GDB也可以先保留这个断点，等共享库加载后再解析。这就是未决断点（pending breakpoint）。</p>
+<p>在Java里，即便只看一个方法，同一行源码也可能对应几段不连续的字节码。Java调试接口（JDI）的<code>Method.locationsOfLine</code>会返回每段的起始位置。调试器要覆盖这些位置，就得为每个位置各建一个<code>BreakpointRequest</code>（<code>EventRequestManager.createBreakpointRequest</code>），逐个启用。如果只取返回列表的第一项，程序走到另一段字节码时，即使执行的是同一行源码，也不会触发这个断点。</p>
+<h2>二、停一次，报两个断点</h2>
+<p>回到开头的第二个问题。实验用NLang的命令行调试器<code>ndb</code>做：示例文件名为<code>pair.n</code>，第2行特意把加法和返回语句写在一起，方便观察两个断点各自覆盖了哪些语句。</p>
+<div class="codehilite"><pre><span></span><code>int add(int a, int b) {
+    int s = a + b; return s;
+}
+
+int main() {
+    int x = add(1, 2);
+    int y = add(x, 3);
+    return 0;
+}
+</code></pre></div>
+
+<p>用NLang的编译器<code>ncc</code>编译（<code>ncc build pair.n</code>），再用<code>ndb pair.ncu</code>打开产物。先按函数名设断点，再给第2行设断点。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp">$ </span>ndb<span class="w"> </span>pair.ncu
+<span class="go">Stopped: pair.main (pair.n:6)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b pair.add</span>
+<span class="go">Breakpoint 1 at pair.add (pair.n:2)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">b 2</span>
+<span class="go">Breakpoint 2 at pair.add (pair.n:2)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, 2, pair.add (pair.n:2)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">i b</span>
+<span class="go">  1  pair.add (pair.n:2)  hits=1</span>
+<span class="go">  2  pair.add (pair.n:2)  hits=1</span>
+</code></pre></div>
+
+<p>程序只停了一次，<code>ndb</code>把这次暂停满足的编号全列出来，报了哪个就给哪个记一次。这与GDB不同：同一条指令上挂两个断点时，GDB的暂停报告只对应其中一个断点。</p>
+<p><code>ndb</code>沿用GDB的缩写，<code>i b</code>等同于<code>info break</code>，列出断点表的编号、位置与命中数。</p>
+<p>再执行一次<code>c</code>，程序仍然停在第2行，这一回报的只有2号断点。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 2, pair.add (pair.n:2)</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">i locals</span>
+<span class="go">a = 1</span>
+<span class="go">b = 2</span>
+<span class="go">s = 3</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">i b</span>
+<span class="go">  1  pair.add (pair.n:2)  hits=1</span>
+<span class="go">  2  pair.add (pair.n:2)  hits=2</span>
+</code></pre></div>
+
+<p>参数仍然是1和2，说明第一次调用还没结束。局部变量<code>s</code>已经等于3，加法刚刚算完，接下来要执行的是<code>return s;</code>。这一处也是第2行上的执行位置，却不是函数的开头：1号按函数名登记，只绑函数的第一条语句，所以这回只有2号命中。在<code>ndb</code>里，一次暂停报不报某个断点，取决于这个位置在不在该断点的位置列表里，与编号顺序无关。</p>
+<p><img alt="1号函数断点绑定到偏移0000，2号行断点绑到0000和0018。第一次暂停两个编号都报出来，第二次只有2号。" src="pics/debugger_breakpoint_bindings.png" /></p>
+<h2>三、从行号表到断点表</h2>
+<p>第2行在产物里对应哪几条指令，第一篇讲过的那张行号表写着；这里只看它在示例里的分布。<code>pair.add</code>编译后是这样（<code>ndisasm -func pair.add pair.ncu</code>，输出里另有模块与类表，这里只截取字节码段并省掉了缩进；左边是字节码偏移，行尾的<code>; line</code>由反汇编按行号表补出）：</p>
+<div class="codehilite"><pre><span></span><code>0000: var_local 0     ; line 2
+0003: assign 64
+0006: var_local 8
+0009: assign 72
+000c: add&lt;int&gt; 64 72
+0012: var_local 64
+0015: assign 80
+0018: var_local 80    ; line 2
+001b: assign 16
+001e: var_local 16
+0021: return
+0022: var_local 16
+0025: return
+</code></pre></div>
+
+<p>扫一遍就能看出，第2行在这一段里对应两个偏移：<code>0000</code>和<code>0018</code>。行号表里就是两条记录，各带一个偏移和它所属的行号。这两个偏移要记到调试器一侧，就成了断点表里这个断点的位置。表里的一个位置用两个数定位：这个函数在产物函数表里排第几，指令在函数内的字节码偏移是多少；不同函数的偏移都从零开始，只凭偏移无法区分函数。断点表怎么存，下一段说。</p>
+<p>设置函数断点时，<code>ndb</code>查找名称匹配的函数，取每个函数的第一条带行号的记录，也就是它的第一个位置；这里的<code>pair.add</code>只匹配一个函数，1号断点绑定到偏移<code>0000</code>。设置行断点时，<code>ndb</code>收集指定文件中该行的所有记录，所以2号断点同时绑定<code>0000</code>和<code>0018</code>。</p>
+<p>运行时是反方向的查找：拿VM即将执行的那个位置去断点表里比，位置列表里含这一项的断点都算命中，编号一并报出。一次暂停报几个，取决于这次到达的位置被几个断点覆盖。</p>
+<p>调试器给每个断点存的是一份记录，字段有编号、键、行号（行断点记源码行，函数断点记0，两类键因此不会撞上）、显示用的标签、绑定的位置列表、命中数，另有两条只用于回执（协议对命令的结果确认事件）：位置所在函数的源文件、行号。</p>
+<p>键决定“什么算同一个断点”——行断点用规范化后的（文件路径，行号），函数断点用函数名；重复设置同一条命令拿到的是原来的编号。GDB不合并：同一条<code>break</code>执行两次会得到两个编号，地址相同也各占一个。位置就是前面说的（函数序号，偏移）对，同一个断点可以跨函数、跨文件收集位置。标签只用于回显，取第一条位置所在函数的名称和行号，这也是<code>i b</code>里两行看起来一模一样的原因。第一次暂停之后，本例的表是这样：</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>键</th>
+<th>绑定的位置</th>
+<th>命中数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>pair.add</code>（函数断点）</td>
+<td><code>pair.add</code> <code>0000</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>pair.n:2</code>（行断点）</td>
+<td><code>pair.add</code> <code>0000</code>、<code>pair.add</code> <code>0018</code></td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>表里的命中数就是<code>i b</code>回显的<code>hits</code>。第二次暂停只改两处：2号的命中数变成2，位置和键都不变；1号仍是1。编号按登记顺序递增，删掉的编号不再复用，所以老编号不会突然指到别的断点上。位置列表为空时这条记录根本不会建：<code>b 1</code>那样查不到语句的命令直接被拒，而不是留一个永远不命中的断点。</p>
+<p>趁程序还停在<code>return s;</code>，删掉2号断点，再继续运行。</p>
+<div class="codehilite"><pre><span></span><code><span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">d 2</span>
+<span class="go">Deleted breakpoint 2.</span>
+<span class="gp gp-VirtualEnv">(ndb)</span> <span class="go">c</span>
+<span class="go">Breakpoint 1, pair.add (pair.n:2)</span>
+</code></pre></div>
+
+<p>第二次调用<code>add</code>时，1号断点依然有效，这对采用软件断点的调试器并不轻松：两个断点共用同一条指令时，删掉其中一个得先确认另一个是否还在，否则直接恢复原字节会让另一个断点一起失效（<code>INT3</code>那一套原理第一篇讲过）。这是所有靠改写代码设点的调试器共有的一层麻烦，不是机器指令独有：换上的字节码操作码在撤销时同样要恢复原字节码。NLang的VM在指令执行前查表，不改字节码，没有这个问题。</p>
+<h2>四、源文件匹配</h2>
+<p>上面的程序只有一个源文件，<code>b 2</code>里的文件名可以省略——不写文件名，用的就是当前选中栈帧的源文件。在多文件工程里切换栈帧后再执行同一条命令，断点可能就落到另一个文件里。三种写法查到的范围不同，差别在匹配的层次：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th><code>ndb</code>的查找范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>b 2</code></td>
+<td>当前栈帧源文件的完整路径，规范化后整串相等（不做后缀匹配）</td>
+</tr>
+<tr>
+<td><code>b pair.n:2</code></td>
+<td>源文件路径以<code>pair.n</code>为最后一段路径分量的所有文件</td>
+</tr>
+<tr>
+<td><code>b pair.add</code></td>
+<td>产物函数表里名称与<code>pair.add</code>完全匹配的所有函数；名字按模块限定，多文件工程里要写<code>utils.addBoth</code>这种形式，只写短名匹配不到</td>
+</tr>
+</tbody>
+</table>
+<p>如果工程里同时有<code>src/pair.n</code>和<code>tests/pair.n</code>，<code>b pair.n:2</code>会把两个文件里这一行的位置收进同一个断点：编号只有一个，位置列表跨两个文件，<code>i b</code>的位置行只显示先匹配到的那个函数。只想调试前者，写成<code>b src/pair.n:2</code>。路径前可以省略目录，但最后一段不能只写一部分，<code>b air.n:2</code>匹配不到<code>pair.n</code>。</p>
+<p>行断点按文件路径加行号区分，路径先统一过大小写和路径分隔符：<code>b Pair.N:2</code>和<code>b pair.n:2</code>落到同一个断点，重复执行<code>b 2</code>得到的也是原来的编号。函数断点按函数名区分。<code>b pair.add</code>和<code>b 2</code>显示的文件、行号完全相同，它们仍各占一个编号。</p>
+<p>如果指定行没有可执行语句，<code>ndb</code>会直接拒绝设置断点。比如第1行只有函数头和左花括号，执行<code>b 1</code>会得到<code>No statement at 1.</code>。</p>
+<h2>五、换行对断点的影响</h2>
+<p>最后做个对照实验。把<code>return s;</code>移到第3行，文件仍然叫<code>pair.n</code>，重新编译，仍然设置<code>b pair.add</code>和<code>b 2</code>，连续执行两次<code>c</code>。结果如下。</p>
+<table>
+<thead>
+<tr>
+<th><code>add</code>的写法</th>
+<th>第一次暂停</th>
+<th>第二次暂停</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>两条语句写在同一行</td>
+<td><code>Breakpoint 1, 2</code>，<code>add(1, 2)</code>，加法前</td>
+<td><code>Breakpoint 2</code>，<code>add(1, 2)</code>，返回前</td>
+</tr>
+<tr>
+<td>两条语句分成两行</td>
+<td><code>Breakpoint 1, 2</code>，<code>add(1, 2)</code>，加法前</td>
+<td><code>Breakpoint 1, 2</code>，<code>add(3, 3)</code>，加法前</td>
+</tr>
+</tbody>
+</table>
+<p>对比两次反汇编，变的只有偏移<code>0018</code>那条记录的行号，从2变成3：</p>
+<div class="codehilite"><pre><span></span><code>两条语句写在同一行          两条语句分成两行
+0000: var_local 0  ; line 2  0000: var_local 0  ; line 2
+…                            …
+0018: var_local 80 ; line 2  0018: var_local 80 ; line 3
+</code></pre></div>
+
+<p>于是第2行的记录不再包含<code>0018</code>，2号断点的位置列表只剩<code>0000</code>。第二次暂停时，程序已经进入下一次调用，停在下一次调用的开头<code>0000</code>，两个断点都覆盖它，所以两个编号都报了出来。两版的差别不在指令，只在一行源码落在哪几条记录上。</p>
+<p>调试时如果连续两次停在同一行，先看调用参数和局部变量：参数变了，是又调用了一次；参数没变、某个局部变量却已经算完，是这一行里的上一条语句刚执行完。要落到具体位置，就比较偏移或指令地址。</p>
+<h2>参考</h2>
+<ul>
+<li>GDB手册：<a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Breaks.html">设置断点</a>、<a href="https://sourceware.org/gdb/current/onlinedocs/gdb.html/Disabling.html">禁用断点</a></li>
+<li>NLang工具手册：<a href="https://github.com/dliting/nlang/blob/master/docs/user_manual/zh/cli-tools/ndb.md">ndb的<code>b</code>命令与裸行号规则</a></li>
+<li>Java调试文档：<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/Method.html#locationsOfLine(int)"><code>Method.locationsOfLine</code></a>、<a href="https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jdi/com/sun/jdi/request/EventRequestManager.html#createBreakpointRequest(com.sun.jdi.Location)"><code>EventRequestManager.createBreakpointRequest</code></a></li>
+</ul>
+<h2>附录：术语表</h2>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>断点</td>
+<td>让程序在指定源码位置暂停的标记</td>
+</tr>
+<tr>
+<td>行号表</td>
+<td>每个函数一张，给出偏移区间的起点与源码行的对应，合成区域记行号0；随产物发布</td>
+</tr>
+<tr>
+<td>位图</td>
+<td>每个函数一张的位表，一位对应一个字节码偏移，置1表示该偏移是语句起点、执行到那里要问一次是否暂停；只在装调试钩子时建</td>
+</tr>
+<tr>
+<td>停点</td>
+<td>一次执行到达的语句起点位置</td>
+</tr>
+<tr>
+<td>解析</td>
+<td>按函数名或源码行查出它对应的指令位置</td>
+</tr>
+<tr>
+<td>绑定</td>
+<td>把查出的位置挂到断点上，一个断点可以挂多个</td>
+</tr>
+<tr>
+<td>位置</td>
+<td>用（函数序号，偏移）两个数定位的一处可暂停点；不同函数的偏移都从0开始</td>
+</tr>
+<tr>
+<td>位置列表</td>
+<td>一个断点绑定的全部位置，为空则这条记录不建</td>
+</tr>
+<tr>
+<td>键</td>
+<td>判定“什么算同一个断点”的依据：行断点取规范化后的（文件路径，行号），函数断点取函数名</td>
+</tr>
+<tr>
+<td>标签</td>
+<td>只用于回显的显示名，取第一条位置所在函数的名称与行号</td>
+</tr>
+<tr>
+<td>命中数</td>
+<td>断点被命中并报告的次数，即<code>i b</code>回显的<code>hits</code></td>
+</tr>
+<tr>
+<td>未决断点（pending breakpoint）</td>
+<td>设点时找不到位置、先保留、等共享库加载后再解析的断点</td>
+</tr>
+</tbody>
+</table>
+<p>文中示例与描述对应NLang 0.13.22。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

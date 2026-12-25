@@ -227,7 +227,7 @@ int generic = add&lt;byte&gt;(x, y);
 int wide = add&lt;int&gt;(100, 28);
 </code></pre></div>
 
-<p><img alt="Diagram of the two generic calls' return values and the conversions on assignment" src="https://i-blog.csdnimg.cn/direct/64080ed25e344b28a0e9e277e90b5283.png" /></p>
+<p><img alt="Diagram of the two generic calls' return values and the conversions on assignment" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns.png" /></p>
 <h3>Literals Out of Range</h3>
 <p>If a number outside <code>byte</code>&rsquo;s range is written directly into the function body, the virtual machine catches the problem before the addition runs. Save the program below as <code>bump.n</code>, and run <code>ncc build bump.n</code> and <code>nvm bump.ncu</code>.</p>
 <div class="codehilite"><pre><span></span><code>import io;

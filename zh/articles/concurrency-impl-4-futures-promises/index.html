@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>并发语言实现（四）：Future/Promise与多路等待 · DLite 的技术博客</title>
+<meta name="description" content="并发语言实现（四）：Future/Promise与多路等待">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-01 · 编译技术</p>
+      <h1>并发语言实现（四）：Future/Promise与多路等待</h1>
+    </header>
+    <p>在异步编程中，经常会遇到几个现实问题。后台任务在别处运行，我们该如何获取它的返回结果？任务抛出异常，要怎样跨任务传递？获取结果又存在哪些不同实现思路？Future/Promise正是用来解决这一组问题的通用抽象。JS的<code>Promise</code>、Java的<code>CompletableFuture</code>、C#的<code>Task</code>、Rust的<code>Future</code>、NLang的<code>Future&lt;T&gt;</code>，虽然名字各不相同，但底层结构很相近。核心由一个状态字段，搭配一组等待者构成。状态分为三类：未完成、已完成（携带返回值）、已失败（携带异常）。等待者列表上可以挂载回调函数，也可以挂载已经挂起的执行流。当任务完成时，写入状态，再逐个唤醒所有等待中的对象。本文会拆解这套抽象，介绍轮询、回调、挂起三种结果消费方式，再来讲NLang一处比较特别的设计：Future对象本身不存储独立状态，状态托管在虚拟线程的上下文之中。M:N、停泊概念详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>。</p>
+<p><strong>阅读提示</strong> ：阅读过程中如果遇到不熟悉的术语，可以查看文末的概念附录，不影响理解主线的话也可以直接跳过。</p>
+<h3>一、三态加等待者列表</h3>
+<p>针对同一个Future对象，可以采用轮询、回调、挂起这三种不同方式消费结果，几种方式之间也允许混用。</p>
+<p>轮询调用<code>isDone</code>完成一次状态查询后就直接返回，适合在事件循环中做轻量状态检查。</p>
+<p>回调模式会预先注册一段逻辑，告知运行时任务完成后执行该段代码，程序的控制流会移交到回调内部。</p>
+<p>挂起模式会让当前执行流就地暂停，等到任务完成之后再从暂停位置继续运行。这是M:N体系（Go、Loom、NLang，详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>）采用的实现思路。</p>
+<p>C#、Rust、JS这类无栈协程环境并不支持执行流就地暂停。编译器会借助<code>await</code>，把原始函数拆分为状态机来模拟同等效果，代价就是引入着色约束（详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>）。</p>
+<p>C#的<code>Task</code>搭配<code>Awaiter</code>，就把这套逻辑封装成语法糖。执行<code>await t</code>会先检查<code>IsCompleted</code>。倘若任务还没有结束，就保存当前运行状态然后返回，将<code>OnCompleted</code>回调注册到Task内部。等到被唤醒，再恢复之前保存的状态继续执行。<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>给出的状态机示例，对应的正是这套编译逻辑。</p>
+<p>JS的<code>Promise.then</code>会把回调送入微任务队列，同样是登记唤醒位置。区别在于唤醒后运行的不是原有函数的恢复现场，而是另一段独立的回调函数。回调地狱，以及<code>async/await</code>所要解决的痛点，根源就来自这种控制流切换。</p>
+<h3>二、Promise：手工完成的Future</h3>
+<p>Promise模式会把结果写入权限和读取权限拆分开，Future负责读取结果，Promise负责写入结果。</p>
+<p>在JavaScript中两者是一体的，由<code>new Promise</code>的执行器参数来完成写入；Java的<code>CompletableFuture</code>读写两端都开放给调用方；Tokio的Rust生态借助oneshot channel来模拟，发送端等价于Promise，接收端等价Future。</p>
+<p>这套模式适合结果的产生并不来自常规后台任务的场景，比如外部事件回调、多任务竞速裁决、跨语言桥接。当多个完成请求同时到来，只有最先到达的会生效，后续写入会被直接忽略，这是各类实现普遍遵守的规则。</p>
+<h3>三、多路等待：race与all</h3>
+<p><code>Promise.race</code>、<code>CompletableFuture.anyOf</code>、NLang的<code>Future.selectAny</code>，实现的是同一类竞速逻辑。通用做法是给一组Future各自注册等待者，任意一个任务完成，就唤醒等待方。至于剩下的任务继续运行还是直接取消，不同语言有不同处理策略。</p>
+<p>与之相对的是汇合语义，对应<code>Promise.all</code>、Java的<code>allOf</code>，也包括NLang的<code>WaitGroup</code>，或是多次手动调用<code>join</code>。逻辑会阻塞直到全部任务执行完毕才继续往下走。WaitGroup是用于等待一批任务收尾的计数工具，后面会展开说明。</p>
+<p>多路等待实现本身并不复杂，核心就是把等待者注册到每一个目标Future，哪个任务率先完成，就触发对应的处理逻辑。竞速场景的开销，会跟随Future的数量同步上升。</p>
+<h3>四、NLang的实现：Future没有自己的状态机</h3>
+<p>了解完Future/Promise的通用行为，我们再来看看NLang暴露给开发者的接口。调用<code>thread.spawn(f)</code>启动后台任务，会立刻返回。如果传入函数f没有返回值，得到<code>Thread</code>句柄，可以使用<code>thread.join(t)</code>等待任务结束；如果函数带有返回值，返回的就是<code>Future&lt;T&gt;</code>。</p>
+<p><code>Future&lt;T&gt;</code>对外提供两个核心操作。调用<code>get()</code>获取结果，任务尚未结束时，当前执行流会停泊等待。如果任务执行失败，会原样重新抛出任务内部产生的异常。调用<code>isDone()</code>不会产生等待，只会查询任务是否已经产出结果。</p>
+<p><code>Promise&lt;T&gt;</code>允许用户手动构造结果源。你可以调用<code>complete(v)</code>设置成功结果，或是调用<code>completeExceptionally(reason)</code>标记任务失败，再通过<code>future()</code>拿到用于读取的句柄。多次调用完成相关接口，只有最先到达的调用会生效，后续调用直接返回false。<code>Future.selectAny(数组)</code>用于等待一组Future，任意一个任务产出结果，就返回对应任务的下标。</p>
+<p>NLang在这里做了一个很有特点的设计。<code>Future&lt;T&gt;</code>对象自身并不维护独立的状态字段。未完成、已完成、已失败这三态，直接保存在被派生任务对应的虚拟线程上下文当中。上下文保存虚拟线程完整执行现场，帧栈、状态标记、结果槽，全部存放在调度器注册表内。</p>
+<p><code>Finished</code>、<code>Failed</code>标记写入上下文状态字段，执行结果存放在上下文内部8字节的<code>resultCell</code>槽位。<code>Future&lt;T&gt;</code>、<code>Promise&lt;T&gt;</code>、<code>Thread</code>三类对外对象结构完全一致，内部只存放上下文id句柄，不携带其他额外数据。</p>
+<p>前文所说的「状态+等待者列表」结构被拆分开存储。状态放在目标任务上下文，等待者信息则记录在等待者自己的上下文。执行流发生停泊时，会在自身上下文记录<code>parkHandle</code>，指向目标上下文id。唤醒逻辑遍历调度器注册表，找出所有<code>parkHandle</code>指向当前上下文的等待者。将状态托管给任务本身的上下文，就不需要维护多份状态副本，降低副本与真实状态不一致的风险。</p>
+<p><code>thread.spawn</code>的返回类型判断，分别会在编译期、运行期各执行一次，两套逻辑必须保持一致。编译器从函数<code>func&lt;T&gt;</code>提取类型T，T为void时静态推导成<code>Thread</code>，否则推导为<code>Future&lt;T&gt;</code>。运行时再根据被调用函数真实返回类型，创建对应的对外对象，并且将结果类型信息记录到上下文。GC扫描栈时，会借助这个标记判断<code>resultCell</code>存放的是不是对象引用，如果是对象引用，就要纳入根集做追踪。</p>
+<p><code>get()</code>是直接的阻塞取值逻辑，分为三条执行分支。目标任务状态如果是<code>Finished</code>，就从<code>resultCell</code>拷贝8字节内容到本地取值槽，直接返回。</p>
+<p>如果目标状态是<code>Failed</code>，会原样重抛原始异常对象。异常本身是堆对象，上下文只保存它的堆索引，唤醒后抛出的仍然是同一个实例。异常的message、回溯信息在抛出时就已经构造完毕，可以跨任务边界完整保留。</p>
+<p>倘若任务还没有产出结果，就会登记取值目的地址（指向自身停泊帧内部，帧驻留在注册表期间地址保持稳定），随后进入停泊。帧栈整体移入上下文，让出载体线程。</p>
+<p>任务收尾会执行一套固定流程。先标记任务完成，将结果拷贝到每一个停泊等待者的目标位置，再唤醒全部等待者。被唤醒之后不会重新跑函数逻辑，程序计数器仍然停留在<code>get()</code>的调用点。</p>
+<p>失败分支的「恢复入口重抛异常」逻辑，和<a href="/zh/articles/concurrency-impl-3-channels/">《并发语言实现（三）：通道》</a>介绍的通道关闭广播复用同一套机制。异常句柄写入被唤醒的上下文，任务恢复执行时抛出，调用点位置不会改动。站在开发者角度，看上去就如同是本次<code>get()</code>调用直接抛出异常。</p>
+<p>JavaScript在这方面约束宽松不少，rejection可以传入字符串等任意类型值，类型正确性只能依靠编码规范，得不到类型系统的保障。</p>
+<h3>五、Promise、selectAny与WaitGroup：原语的边界</h3>
+<p>普通Future由后台派生任务驱动，而<code>Promise&lt;T&gt;</code>允许用户手动控制完成时机，实现逻辑也比较特殊。<code>Promise&lt;T&gt;</code>本质是一个自创建就处于未完成状态的上下文。它会被注册进调度器注册表，GC根扫描、join等待、失败报告，都会将它当作普通虚拟线程上下文处理。区别是它初始状态为未决定，没有可执行的代码帧，也不会进入运行队列。</p>
+<p><code>complete</code>的整套逻辑由调度器锁完整保护。未决状态检查、状态迁移、结果投递、唤醒等待者共同构成一个原子序列。两个并发的<code>complete</code>调用会自动分出先后，后到达的调用检测到状态已经确定，直接返回false。对同一个上下文多次调用<code>future()</code>，会生成多个独立读取句柄，全部共享同一份任务状态。</p>
+<p>在多路等待的实现上，<code>Future.selectAny(futures)</code>采用了和常规思路不一样的登记策略。它不会给每一个目标Future挂载等待者列表，而是在等待者自身上下文保存一份目标任务清单，清单上限固定64个。</p>
+<p>设置64这个上限，来自现实工程层面的考量。实际业务中很少会构建规模很大的等待集合，如果出现这类场景，往往代表业务逻辑需要重新审视。登记信息存放在等待者上下文，每当任意目标任务完成，就要遍历这份清单。把规模限制在64个以内，登记和扫描带来的开销基本可以忽略。</p>
+<p>当任意一个目标任务完成，调度器扫描注册表，找到上下文清单包含该任务的等待者。最先完成的任务成为竞速赢家，它的下标写入等待者取值槽，同时清空整张目标清单。其余任务对应的登记关系随之失效，不需要逐个向目标执行退订。</p>
+<p>Go的<code>select</code>实现，则是赢家胜出之后主动向各个队列退订。在全局锁模型下，两套方案效果等价。已经失败的任务同样算作「已决定」，<code>selectAny</code>只会返回对应下标，本身不会抛出异常；异常需要开发者后续调用<code>get()</code>再做获取。</p>
+<p>除了<code>selectAny</code>这种竞速等待，批量等待任务完成还有一个常用工具<code>WaitGroup</code>。有意思的是，它并没有作为内核原语内置到虚拟机内部，而是基于已有的基础原语，在标准库<code>concurrent</code>包中实现，整体代码只有三十多行。</p>
+<div class="codehilite"><pre><span></span><code>class WaitGroup {
+    private int m_pending;
+    private Mutex m_gate;
+    private Channel&lt;int&gt; m_done;
+    public void add(int n) {
+        m_gate.lock();
+        m_pending = m_pending + n;
+        m_gate.unlock();
+    }
+    public void done() {
+        m_gate.lock();
+        m_pending = m_pending - 1;
+        m_gate.unlock();
+        m_done.send(1);
+    }
+    public void wait() {
+        bool pending = true;
+        while (pending) {
+            m_gate.lock();
+            pending = m_pending &gt; 0;
+            m_gate.unlock();
+            if (pending) { m_done.recv(); }
+        }
+    }
+}
+</code></pre></div>
+
+<p>内部只维护一个计数、一把<code>Mutex</code>、一条无界<code>Channel&lt;int&gt;</code>。<code>add</code>在锁保护范围内增加计数；<code>done()</code>在锁内部递减计数，释放锁之后发出信号；<code>wait()</code>会在<code>recv()</code>位置停泊，直到计数归零。</p>
+<p>信号的发送放在锁外部，因此有可能产生多余信号，但不会造成错误。<code>wait()</code>每次被唤醒，都会重新加锁读取真实计数，确认计数归零之后才返回。多余信号只会带来一次额外的检查，没有其他副作用。</p>
+<p>使用上参考Go WaitGroup的习惯：建议在调用<code>wait</code>之前执行<code>add</code>，每增加一笔计数，最好对应调用一次<code>done</code>。如果多调用一次<code>done</code>，会导致等待者提前唤醒；缺少对应的<code>done</code>调用，等待者就会一直停泊。NLang调度器能够检测这类没有唤醒来源的场景，主动报告死锁，防止程序毫无提示地静默挂死。只要逻辑可以在语言层清晰实现，就不会把它下沉进虚拟机内核。</p>
+<h3>六、最后</h3>
+<p>Future/Promise这套抽象，可以适配1:1线程、M:N虚拟线程、事件循环这些完全不一样的并发模型。实现之间的区别，主要来源于等待方实体的形态。</p>
+<p>NLang将任务状态托管到虚拟线程上下文，不在Future对象上维护独立状态副本，以此规避多副本带来的数据不一致风险。这套做法简化了Future对外暴露的对象，但实现层面会深度依赖调度器注册表，属于M:N虚拟线程运行时下权衡出来的结果。像多路等待这类场景，登记、扫描、清理策略的选择，也会对运行时行为和开销产生明显影响。</p>
+<h4>阅读补充：基础概念速查（附录｜不影响主线阅读，有基础可直接跳过）</h4>
+<blockquote>
+<p>这里整理了文中出现的部分术语简要说明，方便快速查阅。</p>
+</blockquote>
+<ol>
+<li><strong>轮询</strong> ：反复查询任务完成状态，不会发生阻塞停泊。</li>
+<li><strong>回调</strong> ：注册任务完成之后执行的函数，不会原地等待执行流挂起。</li>
+<li><strong>着色约束</strong> ：无栈协程的编译约束，<code>await</code>只能写在<code>async</code>函数内，调用链会层层传染。</li>
+<li><strong>oneshot channel</strong> ：通道特殊变体，仅允许发送一次消息，发送之后通道就结束。</li>
+<li><strong>parkHandle</strong> ：等待方上下文内记录目标任务上下文id，用于唤醒时定位等待执行流。</li>
+<li><strong>上下文</strong> ：虚拟线程完整执行现场，保存帧栈、状态标记、结果槽等信息。</li>
+</ol>
+<p>本文的讨论基于NLang 0.11.x版本，以后可能发生变化。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

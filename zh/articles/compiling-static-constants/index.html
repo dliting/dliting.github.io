@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>关于静态常量的编译 · DLite 的技术博客</title>
+<meta name="description" content="关于静态常量的编译">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2014-03-04 · 编译技术</p>
+      <h1>关于静态常量的编译</h1>
+    </header>
+    <p>最近在设计一种语法类似 C# 的脚本语言，我们称之为 N 语言，简称 nlang。关于编译和初始化静态常量有一些注意事项，记录在本文中。为描述方便，下面将静态常量简称为常量。</p>
+<p>先考虑 nlang 中支持的几种静态常量定义：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">BASE_FACT</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="mf">3.1415927</span><span class="p">;</span><span class="w">           </span><span class="c1">// 1</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">SCALE_IN_FACT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">2.53</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">BASE_FACT</span><span class="p">;</span><span class="w">    </span><span class="c1">// 2</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">uint</span><span class="w">  </span><span class="n">MAX_CONN</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="n">getConfigConn</span><span class="p">();</span><span class="w">     </span><span class="c1">// 3</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Bar</span><span class="w">   </span><span class="n">MY_BAR</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;a bar&quot;</span><span class="p">};</span><span class="w">        </span><span class="c1">// 4</span>
+</code></pre></div>
+
+<p>对于表达式 1，处理很简单，编译时直接替换为字面常量就可以。</p>
+<p>对于表达式 2，似乎可以直接在编译时定值，实际并非如此。如果语言支持动态连接，假设表达式 1 位于模块 A 中，且表达式 2 位于模块 B 中，那么表达式 1 改变并独立编译模块 A 后，如果不重新编译模块 B，我们无法保证表达式 2 能正确更新。这种情况，常量表达式的值在链接时才能确定。</p>
+<p>对于表达式 3，依赖于运行时配置，显然需要运行时定值。</p>
+<p>表达式 4 是一个对象常量，为初始化相关 RTTI 信息，也需要运行时定值。</p>
+<p>因此要支持上述功能，我们需要考虑以下问题：</p>
+<ul>
+<li>如何处理依赖于其他非字面常量的常量定义？</li>
+<li>如何处理依赖于函数的常量？</li>
+<li>如何处理对象常量？</li>
+</ul>
+<p>在解决这些问题的同时，还需要保持语言的简洁性，避免规则过于复杂；性能因素也不能忽视。</p>
+<p>下面给出最终采用的处理规则和方法。</p>
+<p>首先，我们规定编译时的<strong>可定值变换</strong>：</p>
+<ol>
+<li>恒同变换；</li>
+<li>基本类型操作符（<code>+ - * /</code> 等）对应的内置函数。<sup>[1]</sup></li>
+</ol>
+<p>其次，我们规定编译时的<strong>可定值性</strong>：</p>
+<ol>
+<li>基本类型字面常量，可以在编译时直接定值。</li>
+</ol>
+<p>例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">A</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span><span class="p">;</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="n">KITTY_NAME</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;Tommy&quot;</span><span class="p">;</span>
+</code></pre></div>
+
+<ol start="2">
+<li>作用于字面常量的可定值变换，可以在编译时直接定值。</li>
+</ol>
+<p>例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1234</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5678</span><span class="p">;</span><span class="w">  </span><span class="c1">// 整数加法运算是可定值变换</span>
+</code></pre></div>
+
+<ol start="3">
+<li>作用于同一个编译单元中已定值常量的可定值变换，可以在编译时直接定值。</li>
+</ol>
+<p>例如：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="k">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Y</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">X</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">  </span><span class="c1">// Y 可编译时定值，因为 X 在同一编译单元中已定值</span>
+</code></pre></div>
+
+<p>然后，对于简单类型的其他非字面常量，比如依赖于函数的常量，分两种情况处理：</p>
+<ol>
+<li>如果所依赖的内容可在编译时定值，则在编译时计算并定值。</li>
+<li>如果所依赖的内容不能在编译时定值，则在模块加载时统一定值。<sup>[2]</sup></li>
+</ol>
+<p>上述依赖定值需要递归进行，并且在发现循环依赖时，提示编译错误。</p>
+<p>最后，对于对象常量，因为需要设置 RTTI 信息，在模块加载时统一定值。</p>
+<p>备注：</p>
+<p>[1] 以后做进一步优化时，可以参考 C 语言，规定更宽泛一些。例如，某些内置函数也支持可定值变换，例如 <code>cos()</code> 等，或者通过支持 Annotation 来通用化。</p>
+<p>[2] 模块加载时定值，发生在动态链接之后、用户初始化模块函数之前。在此处理之前，所有未定值静态量都会被初始化为其缺省值。</p>
+<p>(https://blog.csdn.net/DLite/article/details/20451219)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

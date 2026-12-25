@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>镜像增量构建与增量分发的两种方法 · DLite 的技术博客</title>
+<meta name="description" content="镜像增量构建与增量分发的两种方法">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-22 · 容器技术</p>
+      <h1>镜像增量构建与增量分发的两种方法</h1>
+    </header>
+    <p>服务通常以容器镜像的形式发布：Dockerfile描述构建步骤，构建器按步骤生成镜像，推送进仓库，各节点再拉取。镜像由若干只读层叠加而成，每条步骤通常产生一层。一次发布要传多少数据，取决于改动落在哪一层。</p>
+<p>本文讲两种省掉重复的办法。构建侧用Buildx，它是Docker的命令行插件，调用BuildKit这个构建引擎，上次算过的步骤可以直接复用。分发侧用Registry，也就是镜像仓库服务，Docker Hub、Harbor和各家云厂商的镜像服务都是它的实现；它按内容判断对象是否已经存在，已有的就不再传。两者都依赖同一套东西：层、清单和摘要。</p>
+<p>先看问题。一次发版，代码只改了一处版本号：<code>app.txt</code>里的<code>v1</code>变成<code>v2</code>，旁边的资源文件一字未动。构建只用了几秒，日志里好几行<code>CACHED</code>，推送却又要传几百兆。原因是这个字符和几百兆资源进了同一层：内容摘要随之一变，整层都要重传。</p>
+<p>下面先把这个现象算清楚，再分别看两种方法怎么用、各自省在哪，然后拆开层与摘要的机制，最后用本地仓库验证一遍，并给出一份按现象定位的排查顺序。</p>
+<h2>一、一个字符影响多大范围</h2>
+<p>设想一个静态资源服务：镜像里放一个几十兆的资源包<code>assets.bin</code>，和一个只有一行版本号的文本文件<code>app.txt</code>，每次发版只改后者。两个Dockerfile分别是整目录一次复制、以及先复制资源再复制版本号。</p>
+<div class="codehilite"><pre><span></span><code><span class="c"># 写法 A</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">scratch</span>
+<span class="k">COPY</span><span class="w"> </span>data/<span class="w"> </span>/app/
+
+<span class="c"># 写法 B</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">scratch</span>
+<span class="k">COPY</span><span class="w"> </span>data/assets.bin<span class="w"> </span>/app/
+<span class="k">COPY</span><span class="w"> </span>data/app.txt<span class="w"> </span>/app/
+</code></pre></div>
+
+<p><code>scratch</code>表示从空文件系统开始，这样层里只有这两个文件，便于对照；真实项目会叠在基础镜像之上，机制相同。两种写法最终的<code>/app/</code>内容一样，差别要到第二次发布时才显出来。</p>
+<p><strong>镜像层记录的是这一步相对下层文件系统的变化。</strong> 写法A的输入是<code>data/</code>下全部文件，<code>app.txt</code>一变，这一层的摘要就不同；重建时<code>/app/</code>相对下层还是空的，两个文件都要重新写进新层。写法B执行最后一条<code>COPY</code>时，资源已经在下层，这一层只记录<code>app.txt</code>一个文件。</p>
+<p>每一层都有一个根据该层字节算出的标识，称为内容摘要（digest）。下表用字母简写摘要：R是资源层，T是文本层，M是两者合在一起的层，数字对应版本；假设接收方只保留了同一种写法的v1。</p>
+<table>
+<thead>
+<tr>
+<th>布局</th>
+<th>v1的层</th>
+<th>v2的层</th>
+<th>接收方缺少的内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一次复制</td>
+<td>M1</td>
+<td>M2</td>
+<td>M2，包含资源和新版文本</td>
+</tr>
+<tr>
+<td>分开复制</td>
+<td>R、T1</td>
+<td>R、T2</td>
+<td>T2，只包含新版文本</td>
+</tr>
+</tbody>
+</table>
+<p>后面的实验会实测这两个数：M2约4 MB，T2只有135字节。两版文本本身都只有3字节，多出来的部分是文件名、权限等归档信息和压缩开销；M2比R大几十字节，同样来自两个层的条目差异。<strong>只改一个字符，写法A要重传整个资源包，写法B只传一个文本层。</strong></p>
+<p>这里有两个不同的比较对象。<strong>生成一层时，比较的是当前这一步和它的下层。发布一个版本时，比较的是新版引用的对象和接收方已有的对象。</strong> 理解了这一点，就能解释为什么只改了一个字符，推送量却取决于它和哪些文件放在一起。</p>
+<h2>二、方法一：用Buildx复用构建结果</h2>
+<p>上例中的资源只需要复制，构建本身没什么可省的。实际项目中，耗时更多在下载依赖、编译和打包，这一步也最容易被整段重跑；Buildx能省下多少，取决于Dockerfile有没有给构建器留出判断依据。以一个Python服务为例：依赖写在<code>requirements.txt</code>里，入口是<code>src/main.py</code>，<code>pip install</code>一次要几十秒。先看一种常见写法。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
+<span class="k">WORKDIR</span><span class="w"> </span><span class="s">/app</span>
+<span class="k">COPY</span><span class="w"> </span>.<span class="w"> </span>.
+<span class="k">RUN</span><span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<span class="k">CMD</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;python&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;src/main.py&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>这个写法在本机改代码时，最直接的感受是构建变慢：只改了<code>src/main.py</code>，为什么连<code>pip install</code>也要重跑？</p>
+<p>构建器能看到<code>RUN</code>的命令行，却很难事先知道命令会读取哪些文件。安装脚本可能读取本地包，也可能根据目录中的文件生成代码。上面的<code>COPY . .</code>已经把新源码放进了安装步骤的输入。即使命令和依赖清单都没变，构建器通常也得重新执行它。</p>
+<p>如果安装依赖只需要<code>requirements.txt</code>，可以把这项约束直接写进Dockerfile。</p>
+<div class="codehilite"><pre><span></span><code><span class="c"># syntax=docker/dockerfile:1</span>
+<span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
+<span class="k">WORKDIR</span><span class="w"> </span><span class="s">/app</span>
+<span class="k">COPY</span><span class="w"> </span>requirements.txt<span class="w"> </span>./
+<span class="k">RUN</span><span class="w"> </span>--mount<span class="o">=</span><span class="nv">type</span><span class="o">=</span>cache,target<span class="o">=</span>/root/.cache/pip<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<span class="k">COPY</span><span class="w"> </span>src/<span class="w"> </span>./src/
+<span class="k">CMD</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;python&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;src/main.py&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p>要验证拆分是否生效，连续构建两次：第一次全量，第二次只改一行源码，看安装步骤是否还有<code>CACHED</code>。命令是<code>docker build --progress=plain .</code>。假设基础镜像未变、上次的缓存仍在，第二次构建的日志应当出现类似下面的结果，这里省略了步骤编号和耗时。</p>
+<div class="codehilite"><pre><span></span><code>COPY requirements.txt ./                          CACHED
+RUN --mount=type=cache,... pip install ...         CACHED
+COPY src/ ./src/                                  DONE
+</code></pre></div>
+
+<p>没有安装Buildx时，去掉<code>--progress=plain</code>，改用<code>DOCKER_BUILDKIT=0 docker build .</code>。日志格式不同，命中的步骤显示<code>Using cache</code>。</p>
+<p>安装步骤的输入不止<code>requirements.txt</code>一个文件。清单里如果还有<code>-r base.txt</code>、<code>-c constraints.txt</code>或本地包路径，就要把这些文件也放在安装步骤之前。可以用<code>.dockerignore</code>排除日志、虚拟环境和测试输出，避免无关文件进入构建上下文。</p>
+<h3>两种缓存各省了什么</h3>
+<p>上面同时用到了BuildKit的构建步骤缓存和pip自己的缓存。改一次代码，再改一次依赖，两次构建就能分清。</p>
+<table>
+<thead>
+<tr>
+<th>这次改了什么</th>
+<th>安装步骤</th>
+<th>挂载到<code>/root/.cache/pip</code>的目录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只改源码</td>
+<td>命中步骤缓存，跳过安装</td>
+<td>pip没有启动，用不到它</td>
+</tr>
+<tr>
+<td>更新一项依赖</td>
+<td>安装命令重新执行</td>
+<td>pip可以复用仍适用的下载内容和预编译的wheel包</td>
+</tr>
+<tr>
+<td>换到未导入缓存的新构建机</td>
+<td>重新执行</td>
+<td>目录通常为空，需要重新获取依赖</td>
+</tr>
+</tbody>
+</table>
+<p><code>--mount=type=cache</code>让构建器在多次执行之间保留一个目录。目录里的缓存不会随这条<code>RUN</code>写入镜像，安装到Python环境的包则会留下来。构建器可以回收缓存，所以即使挂载目录为空，构建也应能成功。</p>
+<h3>哪些变化会让缓存失效</h3>
+<p>BuildKit把构建过程表示成依赖图。判断一个步骤能否复用时，可以先看操作本身、它依赖的上游结果和这一步从构建上下文复制的文件。沿着同一条依赖链，上游变化会影响下游。没有依赖关系的阶段可以分别复用缓存。</p>
+<p>有两个容易误判的例子。对<code>COPY</code>和<code>ADD</code>，只改文件的修改时间（mtime）不会使缓存失效，文件权限等元数据则可能影响判断。对普通的<code>RUN pip install ...</code>，远端软件源发布了新版也不会主动使缓存失效。需要更新时，应明确更新依赖清单或让相应步骤重跑。检查基础镜像是否更新可以用<code>--pull</code>，它和禁用步骤缓存的<code>--no-cache</code>解决的是不同问题。</p>
+<h3>临时构建机如何复用结果</h3>
+<p>步骤缓存默认留在本机，换成新机器就没了。Buildx可以把缓存导出到镜像仓库，下次构建再导入，这是它比<code>docker build</code>多出来的能力。下面是给每次分配新机器的持续集成（CI）环境准备的，<code>repo</code>换成自己的仓库地址，并先执行<code>docker login</code>。</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">repo</span><span class="o">=</span>registry.example.com/team/app
+docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>--progress<span class="o">=</span>plain<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cache-from<span class="w"> </span><span class="s2">&quot;type=registry,ref=</span><span class="nv">$repo</span><span class="s2">:buildcache&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cache-to<span class="w"> </span><span class="s2">&quot;type=registry,ref=</span><span class="nv">$repo</span><span class="s2">:buildcache,mode=max&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tag<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$repo</span><span class="s2">:v2&quot;</span><span class="w"> </span>--push<span class="w"> </span>.
+</code></pre></div>
+
+<p><code>v2</code>供运行节点拉取，<code>buildcache</code>供下次构建导入。<code>mode=max</code>还会导出中间阶段的构建缓存，适合编译耗时的多阶段构建。不要指望它顺便把pip的缓存挂载目录也带到新机器上。</p>
+<p>如果日志中大部分步骤都已命中，整条流水线依然很慢，可以把导入缓存、执行构建、导出缓存和推送镜像的时间分开看。多导出一份很大的中间结果，有时比下次重新计算还费时。</p>
+<p>这些能力legacy构建器都没有：它按顺序逐步执行，缓存只留在本机，不认<code># syntax</code>和<code>--mount</code>，也不能导出缓存或构建多平台镜像。Docker 23.0起<code>docker build</code>默认走BuildKit，更早的版本或显式设了<code>DOCKER_BUILDKIT=0</code>时才会退回legacy。</p>
+<h2>三、方法二：用Registry复用镜像层</h2>
+<p>回到第一节那个资源服务。即使构建步骤全部命中，把镜像推到一个空的registry（镜像仓库服务），仍要上传它所需的全部对象。Registry这一侧能做的只有一件事：按内容摘要比对，已有的对象不再传。</p>
+<p>推送前，客户端先向目标仓库逐个查询对象是否存在。</p>
+<div class="codehilite"><pre><span></span><code><span class="err">HEAD /v2/team/app/blobs/sha256:&lt;digest&gt;</span>
+</code></pre></div>
+
+<p>返回<code>200</code>表示已有该对象，直接跳过。返回<code>404</code>时，如果同一仓库服务中的另一个仓库有它，客户端可以尝试跨仓库挂载，这需要服务端支持和相应权限；没有可复用的对象，才上传数据。上传按图下半部的顺序进行：<code>POST</code>创建会话，<code>PATCH</code>追加数据，<code>PUT</code>提交并由服务端校验摘要；协议也支持整块上传。配置和各层就绪后，客户端再发布引用它们的清单。</p>
+<p><img alt="单平台镜像的对象关系和上传流程" src="/assets/img/incremental-image-build-and-distribution/193453f3d7f54be3987a3b9f003d1416.png" /></p>
+<p><em>图上半部是清单引用的对象，绿色那层仓库已有、直接跳过，橙色那层才需要上传；下半部是一个缺失对象的上传过程，多个对象可以并行上传。</em></p>
+<p>镜像进入仓库之后，同样的规则还会继续作用在接收方身上。</p>
+<h3>拉取时为什么新节点更慢</h3>
+<p>推送结束后，接收方从仓库换成了每一台运行节点。假设一个服务的基础环境和依赖792 MB，应用层8 MB，合计800 MB。新版只替换应用层，大小仍为8 MB。以下按压缩后的十进制MB估算。</p>
+<table>
+<thead>
+<tr>
+<th>接收方</th>
+<th>已有内容</th>
+<th style="text-align: right;">缺少的层数据</th>
+<th style="text-align: right;">100 Mbit/s下的理想传输时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>保留旧版的仓库</td>
+<td>基础环境和依赖</td>
+<td style="text-align: right;">8 MB</td>
+<td style="text-align: right;">0.64秒</td>
+</tr>
+<tr>
+<td>保留旧层的运行节点</td>
+<td>基础环境和依赖</td>
+<td style="text-align: right;">8 MB</td>
+<td style="text-align: right;">0.64秒</td>
+</tr>
+<tr>
+<td>新节点</td>
+<td>无</td>
+<td style="text-align: right;">800 MB</td>
+<td style="text-align: right;">64秒</td>
+</tr>
+</tbody>
+</table>
+<p>100 Mbit/s相当于每秒12.5 MB。只算层数据，旧节点需要<code>8 ÷ 12.5 = 0.64</code>秒，新节点需要<code>800 ÷ 12.5 = 64</code>秒。十台新节点各自从仓库拉取，仓库出口就要承担约8 GB的流量。</p>
+<p>这些数字没有计入请求往返、配置、清单、重试和解压。若下载量很小，拉取仍然很慢，可以接着检查解压时的CPU占用、磁盘吞吐和小文件数量。若镜像已经就绪，再看应用初始化和就绪探针。</p>
+<p>在Kubernetes里，这套机制直接体现在发布速度上。<code>imagePullPolicy: Always</code>每次都向仓库重新解析清单，本地已有的层仍然可以复用；反过来，用<code>IfNotPresent</code>又反复覆盖同一个标签，不同节点可能运行不同版本，部署时记录镜像摘要、在回滚窗口内保留旧清单及其引用的对象，才能准确找回当时的版本。</p>
+<p>节点上的缓存也不是永久的。kubelet在镜像占用超过阈值（默认85%）时回收最久未用的镜像，被回收的层下次要重新下载。滚动更新时每台节点各拉一次，节点多、镜像大，仓库出口就会吃紧。需要提前铺开时，可以用DaemonSet在每个节点上预热镜像；要减少拉取量，仍然回到分层和镜像体积。</p>
+<p>和构建侧的复用相比，这一层的节省更稳。Buildx的缓存是尽力而为：Dockerfile改动、基础镜像更新、缓存被清理、换到没有导入缓存的机器，都可能让它一次次落空，只能从头再算几分钟。Registry只看内容摘要，构建机缓存丢光、依赖重新装一遍，只要产出的层字节相同，推送仍然跳过它，节点也照样只拉缺的那几兆代码层。代价是它要求层切得够细：代码和依赖挤在同一层里，这一层一变，再怎么复用也省不下来。</p>
+<h3>同一台机器上还需要仓库吗</h3>
+<p>开发机上常遇到这种情形：<code>docker build</code>明明成功，部署之后Pod却报找不到镜像。先看构建结果导出到了哪里，再看运行服务的进程能否访问这份镜像。Docker Engine和Kubernetes即便都使用containerd，也可能连接不同的实例，或使用不同的命名空间。</p>
+<ul>
+<li>本机开发时，若构建和运行共用镜像存储，可以直接使用本地镜像；需要把单平台构建结果导入Docker时，用<code>docker buildx build --load</code>。</li>
+<li>多台机器频繁更新时，各节点可以按已有内容分别拉取缺失的层，仓库省下的正是重复下载。</li>
+<li>离线交付时，<code>docker save</code>导出镜像归档。即使用管道直接传给接收端，发送前也没有协商对方已有的层：接收端导入时能去重，已经流过管道的字节却省不下来。</li>
+</ul>
+<h2>四、两种方法背后的原理</h2>
+<p>两种方法能成立，靠的是同一套对象结构：清单引用配置和一组层，每个对象都有一个按内容算出的摘要。谁都不需要知道上一版是什么，只要摘要对得上，对象就能复用。</p>
+<h3>清单、配置和层</h3>
+<p>以单平台镜像为例。拉取<code>app:v2</code>时，客户端先解析标签，取得镜像清单（manifest）。清单引用一份配置（config）和一组按顺序排列的文件系统层（layers）。多平台镜像通常还多一级索引，客户端先选出匹配操作系统和处理器架构的清单。</p>
+<p>回到开头分两层的例子。下面节选了v2清单中用于计算传输量的字段，摘要仍用R、T2代替，大小以字节为单位。</p>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;layers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;digest&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;R&quot;</span><span class="p">,</span><span class="w">  </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">4195783</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;digest&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;T2&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;size&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">135</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>仓库有R和T1。客户端逐个检查v2的引用，跳过R，上传T2。它甚至不需要知道旧标签叫v1。只要目标仓库能提供R，即便R最早来自另一版镜像，结果也一样。</p>
+<h3>两种摘要</h3>
+<p>排查时要注意，<code>docker image inspect</code>显示的<code>RootFS.Layers</code>与清单里的摘要针对的字节不同。</p>
+<table>
+<thead>
+<tr>
+<th>在哪里看</th>
+<th>摘要针对的字节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>清单的<code>layers[i].digest</code></td>
+<td>实际分发的层对象（blob），常见形式是gzip压缩的tar归档</td>
+</tr>
+<tr>
+<td>配置的<code>rootfs.diff_ids[i]</code>，也就是这里的<code>RootFS.Layers</code></td>
+<td>解压后的tar字节流，摘要称为DiffID</td>
+</tr>
+</tbody>
+</table>
+<p>把两条路径并排画出来，差别就清楚了：一次文件系统变化先归档成tar，再压缩成blob，两个摘要分别算在压缩的前后。</p>
+<p><img alt="同一层内容的两条摘要路径" src="/assets/img/incremental-image-build-and-distribution/0d51a63609404ebf8ee1f48917edc8ed.png" /></p>
+<p><em>图左是生成层时算的摘要，写进配置；图右是分发对象时算的摘要，写进清单。换一种压缩方式只改变右边那个。</em></p>
+<p><code>COPY</code>的缓存只比对文件内容与权限，所以<code>touch</code>通常不会让缓存失效。重新生成层时却可能改变摘要：同一份tar换一种压缩方式，DiffID不变，清单里的摘要却会变；即使每个文件的正文都相同，归档顺序、权限或时间戳不同，也会改变tar字节流。时间戳是否计入、怎样规范化，不同构建器有各自的做法。</p>
+<h3>分块上传为什么不等于增量分发</h3>
+<p>这里的“分块”很容易让人想起文件同步工具。假设一个500 MB的层只改动了其中一个文件，新层仍有500 MB，仓库里也没有它。把上传拆成十次请求，合计仍要传约500 MB。<strong>分块决定一次请求传多少，镜像的分层方式决定跨版本能跳过哪些完整对象。</strong></p>
+<p><img alt="把请求切碎与把镜像分层是两件事" src="/assets/img/incremental-image-build-and-distribution/49ed13c8ddda425bb7f38b0455098446.png" /></p>
+<p><em>图左：改动落在一个大层里，上传拆得再细，总量仍是这一层的大小。图右：按变化频率分层，稳定的大层摘要没变，直接跳过。</em></p>
+<h2>五、验证：从两份清单算出增量</h2>
+<p>开头算的账需要验证。两组对照都只读清单，不启动容器：第一组固定资源、只改版本号，看层的粒度如何影响传输量；第二组连版本号也不动，只加一条标签指令，看配置变化会不会带来新的文件层。</p>
+<h3>准备两种布局</h3>
+<p>这些命令在Linux的Docker Engine上跑，需要Bash、curl和Python 3，请在同一个Bash会话里依次执行。</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">work</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
+<span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="nv">reg</span><span class="o">=</span><span class="k">$(</span>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--rm<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1::5000<span class="w"> </span>registry:2<span class="k">)</span>
+<span class="nv">addr</span><span class="o">=</span><span class="k">$(</span>docker<span class="w"> </span>port<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$reg</span><span class="s2">&quot;</span><span class="w"> </span><span class="m">5000</span>/tcp<span class="k">)</span>
+curl<span class="w"> </span>-fsS<span class="w"> </span>--retry<span class="w"> </span><span class="m">5</span><span class="w"> </span>--retry-connrefused<span class="w"> </span><span class="s2">&quot;http://</span><span class="nv">$addr</span><span class="s2">/v2/&quot;</span>
+mkdir<span class="w"> </span>data
+head<span class="w"> </span>-c<span class="w"> </span><span class="m">4194304</span><span class="w"> </span>/dev/urandom<span class="w"> </span>&gt;<span class="w"> </span>data/assets.bin
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;FROM scratch\nCOPY data/ /app/\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>together
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;FROM scratch\nCOPY data/assets.bin /app/\nCOPY data/app.txt /app/\n&#39;</span><span class="w"> </span>&gt;<span class="w"> </span>apart
+</code></pre></div>
+
+<p><code>curl</code>返回<code>{}</code>说明仓库已经就绪。真实资源常有一两百兆，这里缩到4 MiB，才好在本机把两次推送的数据量比出来。资源用随机数据，因为它不可压缩，能模拟真实资源里最难压缩的那种。</p>
+<p>下面定义一个函数，构建指定版本、推送到仓库，再把清单保存到本地。装了Buildx时用BuildKit构建，关掉附加的来源证明，便于直接读单平台清单；没有Buildx时退回自带构建器。</p>
+<div class="codehilite"><pre><span></span><code>publish<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">layout</span><span class="o">=</span><span class="nv">$1</span><span class="w"> </span><span class="nv">version</span><span class="o">=</span><span class="nv">$2</span>
+<span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">tag</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$addr</span><span class="s2">/</span><span class="nv">$layout</span><span class="s2">:</span><span class="nv">$version</span><span class="s2">&quot;</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span>docker<span class="w"> </span>buildx<span class="w"> </span>version<span class="w"> </span>&gt;/dev/null<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span>docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"> </span>--load<span class="w"> </span>--provenance<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--progress<span class="o">=</span>plain<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>-f<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">&quot;</span><span class="w"> </span>-t<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span>.<span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span><span class="k">else</span>
+<span class="w">    </span><span class="nv">DOCKER_BUILDKIT</span><span class="o">=</span><span class="m">0</span><span class="w"> </span>docker<span class="w"> </span>build<span class="w"> </span>-f<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">&quot;</span><span class="w"> </span>-t<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span>.<span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span><span class="k">fi</span>
+<span class="w">  </span>docker<span class="w"> </span>push<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$tag</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+<span class="w">  </span>curl<span class="w"> </span>-fsS<span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="s2">&quot;http://</span><span class="nv">$addr</span><span class="s2">/v2/</span><span class="nv">$layout</span><span class="s2">/manifests/</span><span class="nv">$version</span><span class="s2">&quot;</span><span class="w"> </span>-o<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$layout</span><span class="s2">-</span><span class="nv">$version</span><span class="s2">.json&quot;</span>
+<span class="o">}</span>
+
+<span class="k">for</span><span class="w"> </span>v<span class="w"> </span><span class="k">in</span><span class="w"> </span>v1<span class="w"> </span>v2<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;%s\n&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>data/app.txt
+<span class="w">  </span>publish<span class="w"> </span>together<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>publish<span class="w"> </span>apart<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$v</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">break</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>第二次推送<code>apart</code>时，资源层通常会显示<code>Layer already exists</code>。要知道它到底省了多少字节，可以直接取出两份清单中的<code>digest</code>和<code>size</code>。</p>
+<h3>比较层摘要</h3>
+<p>把旧版的摘要放进集合，再逐个检查新版的层。每遇到一个缺失的摘要，就累加它的大小。下面把这段逻辑保存成<code>compare.py</code>，稍后可以原样再用一次。</p>
+<div class="codehilite"><pre><span></span><code>cat<span class="w"> </span>&gt;<span class="w"> </span>compare.py<span class="w"> </span><span class="s">&lt;&lt;&#39;PY&#39;</span>
+<span class="s">import json</span>
+<span class="s">import sys</span>
+
+<span class="s">def read_manifest(path):</span>
+<span class="s">    with open(path, encoding=&quot;utf-8&quot;) as f:</span>
+<span class="s">        manifest = json.load(f)</span>
+<span class="s">    if &quot;layers&quot; not in manifest:</span>
+<span class="s">        raise ValueError(f&quot;{path} 不是单平台镜像清单，请先选定平台&quot;)</span>
+<span class="s">    return manifest</span>
+
+<span class="s">old, new = map(read_manifest, sys.argv[1:])</span>
+<span class="s">seen = {layer[&quot;digest&quot;] for layer in old[&quot;layers&quot;]}</span>
+<span class="s">total = 0</span>
+<span class="s">for layer in new[&quot;layers&quot;]:</span>
+<span class="s">    digest = layer[&quot;digest&quot;]</span>
+<span class="s">    if digest not in seen:</span>
+<span class="s">        print(&quot;新增层&quot;, digest, layer[&quot;size&quot;], &quot;字节&quot;)</span>
+<span class="s">        total += layer[&quot;size&quot;]</span>
+<span class="s">        seen.add(digest)</span>
+<span class="s">print(&quot;新增层合计&quot;, total, &quot;字节&quot;)</span>
+<span class="s">print(&quot;配置是否改变&quot;, old[&quot;config&quot;][&quot;digest&quot;] != new[&quot;config&quot;][&quot;digest&quot;])</span>
+<span class="s">PY</span>
+
+python3<span class="w"> </span>compare.py<span class="w"> </span>together-v1.json<span class="w"> </span>together-v2.json
+python3<span class="w"> </span>compare.py<span class="w"> </span>apart-v1.json<span class="w"> </span>apart-v2.json
+</code></pre></div>
+
+<p>下表是一次使用Docker Engine 29.1.3、经典镜像存储、传统构建器和<code>registry:2</code>的实测记录，也就是上面脚本退回自带构建器的那条路径。换用BuildKit构建，数字会有出入，来源是随机数据、归档元数据和压缩器。对照时重点看资源层的摘要有没有保留。</p>
+<table>
+<thead>
+<tr>
+<th>布局</th>
+<th style="text-align: right;">v2各层的压缩大小（字节）</th>
+<th style="text-align: right;">相比v1新增的层数据（字节）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一次复制</td>
+<td style="text-align: right;">4,195,825</td>
+<td style="text-align: right;">4,195,825</td>
+</tr>
+<tr>
+<td>分开复制</td>
+<td style="text-align: right;">4,195,783 + 135</td>
+<td style="text-align: right;">135</td>
+</tr>
+</tbody>
+</table>
+<p>两个v2的全部层加起来有多大？分开复制是4,195,918字节，比一次复制还多93字节。可换成已经有v1的接收方，分开复制却少传了4,195,690字节。<strong>完整镜像略大，更新时反而传得更少。</strong> 新节点首次拉取时没有旧层可用，自然也享受不到这次节省。</p>
+<p>脚本计算的是接收方只有对应v1时缺少的层数据。真实仓库可能还保留着其他版本，能复用更多对象。另一方面，配置、清单和HTTP交互也会产生流量。要测量实际传输量，还需查看仓库访问日志或网络指标。</p>
+<h3>只改配置会怎样</h3>
+<p>保留<code>data/app.txt</code>中的<code>v2</code>，给分层版本追加一条标签指令，再推送为v3。</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;LABEL demo.revision=&quot;3&quot;\n&#39;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>apart
+publish<span class="w"> </span>apart<span class="w"> </span>v3<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python3<span class="w"> </span>compare.py<span class="w"> </span>apart-v2.json<span class="w"> </span>apart-v3.json
+</code></pre></div>
+
+<p>若原有文件层得到复用，预期输出如下。</p>
+<div class="codehilite"><pre><span></span><code>新增层合计 0 字节
+配置是否改变 True
+</code></pre></div>
+
+<p><code>LABEL</code>写入镜像配置，文件系统没有变化。配置的摘要变了，引用它的清单也随之改变。此时即使镜像摘要不同，接收方也不用再下载任何文件系统层。只改最后一条<code>CMD</code>通常也能观察到同样的现象。</p>
+<p>实验结束后，<code>docker image rm</code>掉这几个临时标签、<code>docker stop "$reg"</code>停掉仓库即可，清单和脚本留在<code>$work</code>里便于复查。</p>
+<h2>六、总结</h2>
+<p>回到开头那个字符。它改变的是这一层的内容摘要，而这一层恰好装着几百兆资源。把资源单独放在稳定的下层，接收方只需补上新的文本层；构建时资源不动，那一层也不用重建。<strong>Buildx让构建跳过重复的步骤，Registry让传输跳过已有的对象，两者都依赖同一件事：层的边界切在哪里。</strong></p>
+<p>两种方法各有各的代价，选哪个取决于问题出在哪一段。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Buildx（增量构建）</th>
+<th>Registry（增量分发）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>省什么</td>
+<td>重复执行的构建步骤</td>
+<td>重复上传、下载的层数据</td>
+</tr>
+<tr>
+<td>生效条件</td>
+<td>Dockerfile按变化频率分层，缓存能被找回</td>
+<td>层的内容逐字节相同，对端还留着旧对象</td>
+</tr>
+<tr>
+<td>受益范围</td>
+<td>本机和接入了同一缓存后端的构建机</td>
+<td>所有推送方和拉取方，客户端不用改</td>
+</tr>
+<tr>
+<td>代价</td>
+<td>要维护缓存存储，导入导出本身也占时间和流量</td>
+<td>仓库要留存旧对象，占存储；标签被覆盖后旧版本可能被回收</td>
+</tr>
+<tr>
+<td>帮不上的地方</td>
+<td>缓存失效、换机器又没导出缓存时，仍要全量构建</td>
+<td>层本身变了就得整层重传，首次拉取无从复用</td>
+</tr>
+<tr>
+<td>缺省时</td>
+<td>legacy构建器顺序执行，缓存留在本机，不认<code>--mount</code>和多平台</td>
+<td>直接用<code>docker save</code>传包，发送前不协商对方已有的层</td>
+</tr>
+<tr>
+<td>相对另一方的优势</td>
+<td>省的是重复计算，构建多少次就省多少次，与集群规模无关</td>
+<td>不需要改Dockerfile，也不需要构建机能连上缓存后端；一次上传，所有下游和节点都能复用</td>
+</tr>
+</tbody>
+</table>
+<p>Registry的优势在覆盖面：它不要求构建侧配合，也不要求客户端做配置，上传一次，所有拉取方都能按摘要跳过已有的层，收益随节点数和镜像副本数放大；不过层切得太粗时，它同样帮不上忙。Buildx的优势在频次：同一条流水线反复构建，省下的是每次都要重跑的安装和编译。两者不冲突，实际项目里通常一起用。</p>
+<p>用到自己的项目上，先看发布慢在哪一步。下面四行按流程先后排列，前两行的问题出在构建侧，查Buildx的缓存；后两行出在分发侧，查Registry里的对象。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先查什么</th>
+<th>可以尝试的调整</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>改一行源码，依赖安装又跑了一遍</td>
+<td>构建日志中第一个意外未命中的步骤</td>
+<td>将依赖清单和源码分开复制</td>
+</tr>
+<tr>
+<td>本机快，换到CI就慢</td>
+<td>是否成功导入缓存，导出花了多久</td>
+<td>复用构建器，按需导出中间结果</td>
+</tr>
+<tr>
+<td>构建很快，推送仍然很慢</td>
+<td>两版清单中哪些大层换了摘要</td>
+<td>分离稳定资源，检查归档顺序和压缩设置</td>
+</tr>
+<tr>
+<td>推送很快，只有新节点启动慢</td>
+<td>首次拉取的数据量、仓库出口和解压时间</td>
+<td>缩小最终镜像，按需预拉取，控制并发</td>
+</tr>
+</tbody>
+</table>
+<p>决定是否拆层时，可以翻出最近几次发布的清单，按大小找出反复更换摘要的层，再看里面有没有很少变化的大文件。总是一起更新的文件，拆开往往收益有限。<strong>把更新频率相差很大的内容分开，才有机会让下一次发布跳过最重的那部分。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Docker文档：<a href="https://docs.docker.com/build/cache/invalidation/">构建缓存失效规则</a>、<a href="https://docs.docker.com/build/cache/optimize/">缓存挂载与优化</a>、<a href="https://docs.docker.com/build/cache/backends/registry/">Registry缓存后端</a></li>
+<li>OCI规范：<a href="https://github.com/opencontainers/image-spec/blob/main/manifest.md">镜像清单</a>、<a href="https://github.com/opencontainers/image-spec/blob/main/config.md">镜像配置与DiffID</a>、<a href="https://github.com/opencontainers/distribution-spec/blob/main/spec.md">镜像分发协议</a></li>
+<li>运行环境：<a href="https://docs.docker.com/engine/storage/containerd/">Docker的containerd镜像存储</a>、<a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes镜像拉取策略</a></li>
+</ul>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

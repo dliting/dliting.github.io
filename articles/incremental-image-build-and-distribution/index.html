@@ -153,7 +153,7 @@ docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"
 </code></pre></div>
 
 <p>A <code>200</code> means the object is there and is skipped directly. On <code>404</code>, if another repository on the same registry service has it, the client may try a cross-repository mount, which requires server support and the corresponding permissions; only when there is nothing reusable does it upload the data. The upload follows the order in the lower half of the diagram: <code>POST</code> creates a session, <code>PATCH</code> appends data, <code>PUT</code> completes the upload and the server verifies the digest; the protocol also supports single-shot uploads. Once the config and each layer are ready, the client publishes the manifest that references them.</p>
-<p><img alt="Object graph and upload flow for a single-platform image" src="https://i-blog.csdnimg.cn/direct/193453f3d7f54be3987a3b9f003d1416.png#pic_center" /></p>
+<p><img alt="Object graph and upload flow for a single-platform image" src="/assets/img/incremental-image-build-and-distribution/193453f3d7f54be3987a3b9f003d1416.png" /></p>
 <p><em>The upper half shows the objects a manifest references: the green layer is already in the repository and skipped directly, only the orange layer needs uploading; the lower half is the upload of one missing object, and several objects can upload in parallel.</em></p>
 <p>Once the image lands in the repository, the same rules keep applying downstream to whoever receives it.</p>
 <h3>Why new nodes pull more slowly</h3>
@@ -235,12 +235,12 @@ docker<span class="w"> </span>buildx<span class="w"> </span>build<span class="w"
 </tbody>
 </table>
 <p>Draw the two paths side by side and the difference is clear: a filesystem change is first archived into a tar, then compressed into a blob, and the two digests are computed on either side of the compression.</p>
-<p><img alt="Two digest paths for the same layer content" src="https://i-blog.csdnimg.cn/direct/0d51a63609404ebf8ee1f48917edc8ed.png#pic_center" /></p>
+<p><img alt="Two digest paths for the same layer content" src="/assets/img/incremental-image-build-and-distribution/0d51a63609404ebf8ee1f48917edc8ed.png" /></p>
 <p><em>Left: the digest computed when the layer is produced, written into the config; right: the digest computed when the object is distributed, written into the manifest. Switching compression methods changes only the right one.</em></p>
 <p><code>COPY</code>&rsquo;s cache compares only file content and permissions, so <code>touch</code> usually does not invalidate it. Regenerating the layer, however, can change the digest: the same tar under a different compression keeps the DiffID unchanged but changes the digest in the manifest; and even with every file body identical, a different archive order, permissions, or timestamps change the tar byte stream. Whether timestamps are included and how things are normalized is up to each builder&rsquo;s own approach.</p>
 <h3>Chunked uploads are not incremental distribution</h3>
 <p>&ldquo;Chunked&rdquo; here invites a comparison with file-sync tools. Suppose one 500 MB layer changes a single file inside it; the new layer is still 500 MB and the repository does not have it. Split the upload into ten requests and you still transfer about 500 MB in total. <strong>Chunking decides how much one request carries; the way the image is layered decides which whole objects can be skipped across versions.</strong></p>
-<p><img alt="Cutting requests into pieces and layering the image are two different things" src="https://i-blog.csdnimg.cn/direct/49ed13c8ddda425bb7f38b0455098446.png#pic_center" /></p>
+<p><img alt="Cutting requests into pieces and layering the image are two different things" src="/assets/img/incremental-image-build-and-distribution/49ed13c8ddda425bb7f38b0455098446.png" /></p>
 <p><em>Left: the change lands inside one big layer; however finely the upload is split, the total remains the size of that layer. Right: layers cut by change frequency — the big stable layer&rsquo;s digest is unchanged, so it is skipped directly.</em></p>
 <h2>5. Verification: computing the delta from two manifests</h2>
 <p>The math from the opening needs verifying. Both comparisons read manifests only, with no container started: the first group keeps the asset fixed and changes only the version number, to see how layer granularity affects the transfer volume; the second does not even touch the version number and adds one label instruction, to see whether a config change brings a new file layer.</p>

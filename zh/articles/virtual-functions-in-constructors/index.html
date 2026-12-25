@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不要在构造函数中调用虚函数 · DLite 的技术博客</title>
+<meta name="description" content="不要在构造函数中调用虚函数">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-11-03 · Java编程</p>
+      <h1>不要在构造函数中调用虚函数</h1>
+    </header>
+    <p>对于有继承关系的类体系，Java 中规定了成员初始化（非静态成员）和构造函数执行的顺序：</p>
+<ol>
+<li>初始化父类非静态成员；</li>
+<li>执行父类构造方法；</li>
+<li>初始化子类非静态成员；</li>
+<li>执行子类构造方法。</li>
+</ol>
+<p>因此，我们似乎可以简单地总结出一个规律：对于同一个对象来说，其非静态成员在构造函数前初始化。</p>
+<p>可下面代码的运行结果，并不符合以上预期。</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">public</span><span class="w"> </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">class</span> <span class="nc">Base</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="nf">Base</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">doSomething</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">protected</span><span class="w"> </span><span class="kd">abstract</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">doSomething</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">Derived</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Base</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">varChild</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;CHILD&quot;</span><span class="p">;</span>
+
+<span class="w">    </span><span class="n">Derived</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">super</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="nd">@Override</span>
+<span class="w">    </span><span class="kd">protected</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">doSomething</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">System</span><span class="p">.</span><span class="na">out</span><span class="p">.</span><span class="na">println</span><span class="p">(</span><span class="s">&quot;variable in derived: &quot;</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">varChild</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="kd">static</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">args</span><span class="o">[]</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">new</span><span class="w"> </span><span class="n">Derived</span><span class="p">();</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>运行结果为：</p>
+<div class="codehilite"><pre><span></span><code>variable in derived: null
+</code></pre></div>
+
+<p>而不是：</p>
+<div class="codehilite"><pre><span></span><code>variable in derived: CHILD
+</code></pre></div>
+
+<p>这是因为：</p>
+<p>在语言设计的时候，&rdquo;在构造函数中调用虚函数&rdquo;是个两难的问题。</p>
+<ul>
+<li>如果调用的是父类的函数的话，这有点违反虚函数的定义。</li>
+<li>如果调用的是子类的函数的话，这可能产生问题：因为在构造子类对象的时候，首先调用父类的构造函数，而这时候如果去调用子类的函数，由于子类还没有构造完成，子类的成员尚未初始化，这么做显然是不安全的。</li>
+</ul>
+<p>C++ 选择了第一种，而 Java 选择了第二种。</p>
+<p>进而，Scott Meyers 在 Effective C++ 条款9中指出：Never call virtual functions during construction or destruction（绝不要在构造或析构过程中调用虚函数）。</p>
+<p>更多讨论可以参考下面这篇文章：</p>
+<p>http://www.crazyjava.org/Article/java/102.html</p>
+<p>(https://blog.csdn.net/DLite/article/details/4762187)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

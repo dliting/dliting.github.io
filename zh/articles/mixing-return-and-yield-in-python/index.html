@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不要在一个python函数中混用return和yield返回值 · DLite 的技术博客</title>
+<meta name="description" content="不要在一个python函数中混用return和yield返回值">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-04-30 · Python编程</p>
+      <h1>不要在一个python函数中混用return和yield返回值</h1>
+    </header>
+    <p>今天有一段 Python 程序，简化后大致如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">do_something</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;do_something() is called&quot;</span><span class="p">)</span>
+    <span class="n">some_list</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">123</span><span class="p">,</span> <span class="mi">500</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">some_list</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">item</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">do_something</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="mi">0</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">bar</span><span class="p">():</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="n">foo</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Results type: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">results</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">results</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+
+<span class="n">bar</span><span class="p">()</span>
+</code></pre></div>
+
+<p>输出结果如下：</p>
+<div class="codehilite"><pre><span></span><code>Results type: &lt;class &#39;generator&#39;&gt;
+r = 0.240407787079716
+</code></pre></div>
+
+<p>可以看出，<code>do_something()</code> 根本没被调用。</p>
+<p>究其原因，混合使用 return 和 yield 在同一个函数中确实会导致一些不直观的行为。在 <code>foo()</code> 函数中，当 r &gt; 0.1 时，尽管看起来是通过 return 返回了 <code>do_something()</code> 的迭代器，但由于 foo 中存在 yield 语句，整个函数都被视为生成器函数。因此，<code>foo()</code> 的调用者会收到一个生成器对象（生成器的每个元素为生成器，而不是预想的数字），而不是直接接收到从 <code>do_something()</code> 返回的迭代器。这可能导致调用者在处理返回值时遇到一些意料之外的行为。</p>
+<p>因此，正确的做法应该是让函数统一用 return 或 yield 来返回值，而不应该混用二者。</p>
+<p>如果要统一使用 yield，需要在调用方进行迭代，如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">do_something</span><span class="p">():</span>
+            <span class="k">yield</span> <span class="n">item</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="mi">0</span>
+</code></pre></div>
+
+<p>如果要统一使用 return，将 yield 语句包装成类似 return 的形式来减少代码冗余是一个很好的想法。方法如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">yield_once</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+    <span class="k">yield</span> <span class="n">value</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">foo</span><span class="p">():</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;r = </span><span class="si">{</span><span class="n">r</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="mf">0.1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">do_something</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">yield_once</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>上述两种修改方法都可以得到预想的结果：</p>
+<div class="codehilite"><pre><span></span><code>r = 0.8093101114456676
+Results type: &lt;class &#39;generator&#39;&gt;
+do_something() is called
+1
+123
+500
+2
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/138349330)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

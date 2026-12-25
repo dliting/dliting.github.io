@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用SQL查看ASE数据库设备的使用情况 · DLite 的技术博客</title>
+<meta name="description" content="用SQL查看ASE数据库设备的使用情况">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-02-27 · 数据库</p>
+      <h1>用SQL查看ASE数据库设备的使用情况</h1>
+    </header>
+    <p>Sybase ASE本身不提供直接查看设备使用情况的系统存储过程。我写了一个SQL，可以实现查看各设备的总空间、已用空间和剩余空间，如下：</p>
+<p>/<em> 查看数据库设备的使用情况 </em>/
+use master
+go
+select d.name, total=(d.high - d.low + 1)/512,
+used=sum(u.size)/512,
+free=(d.high-d.low - sum(u.size) + 1)/512
+from sysdevices d, sysusages u
+where u.vstart between d.low and d.high
+and cntrltype=0
+group by d.name
+order by d.name
+go</p>
+<p>(https://blog.csdn.net/DLite/article/details/611508)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

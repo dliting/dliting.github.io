@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C++中用Boost::Python调用Python模块 · DLite 的技术博客</title>
+<meta name="description" content="C++中用Boost::Python调用Python模块">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-02-05 · Python编程</p>
+      <h1>C++中用Boost::Python调用Python模块</h1>
+    </header>
+    <p>这个过程有挺多坑，记录一下。我这里的环境：</p>
+<ul>
+<li>Windows 11</li>
+<li>Qt 6.2</li>
+<li>Boost 1.8.4</li>
+<li>CMake 3.25.2</li>
+<li>Visual Studio 2019（主要用于 C++ 编译）</li>
+</ul>
+<h2>1、下载并将 Boost 编译为静态库</h2>
+<div class="codehilite"><pre><span></span><code>b2.exe<span class="w"> </span><span class="nv">toolset</span><span class="o">=</span>msvc-14.2<span class="w"> </span>install<span class="w"> </span>--prefix<span class="o">=</span>boost安装路径<span class="w"> </span><span class="nv">link</span><span class="o">=</span>static
+</code></pre></div>
+
+<p>参考：C++ Boost 库在 Windows 下的安装与使用 - 知乎。</p>
+<h2>2、CMake 中使用静态库</h2>
+<div class="codehilite"><pre><span></span><code><span class="nb">set</span><span class="p">(</span><span class="s">Boost_USE_STATIC_LIBS</span><span class="w"> </span><span class="s">ON</span><span class="p">)</span>
+<span class="nb">add_compile_definitions</span><span class="p">(</span><span class="s">BOOST_PYTHON_STATIC_LIB</span><span class="p">)</span>
+</code></pre></div>
+
+<p>参考：Win10 下 CMakeList.txt 配置使用 Boost.python - 知乎。</p>
+<h2>3、Python 程序</h2>
+<p>如下（foo.py）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">greeting</span><span class="p">(</span><span class="n">s</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Get the param in Python: &quot;</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="s2">&quot; </span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">&quot;Hello, I come from Pyhon world.&quot;</span>
+</code></pre></div>
+
+<h2>4、CMake 程序</h2>
+<div class="codehilite"><pre><span></span><code><span class="nb">cmake_minimum_required</span><span class="p">(</span><span class="s">VERSION</span><span class="w"> </span><span class="s">3.14</span><span class="p">)</span>
+
+<span class="nb">project</span><span class="p">(</span><span class="s">PythonCaller</span><span class="w"> </span><span class="s">LANGUAGES</span><span class="w"> </span><span class="s">CXX</span><span class="p">)</span>
+
+<span class="nb">set</span><span class="p">(</span><span class="s">CMAKE_INCLUDE_CURRENT_DIR</span><span class="w"> </span><span class="s">ON</span><span class="p">)</span>
+
+<span class="nb">set</span><span class="p">(</span><span class="s">CMAKE_CXX_STANDARD</span><span class="w"> </span><span class="s">17</span><span class="p">)</span>
+<span class="nb">set</span><span class="p">(</span><span class="s">CMAKE_CXX_STANDARD_REQUIRED</span><span class="w"> </span><span class="s">ON</span><span class="p">)</span>
+
+<span class="nb">set</span><span class="p">(</span><span class="s">Boost_USE_MULTITHREADED</span><span class="w"> </span><span class="s">ON</span><span class="p">)</span>
+<span class="nb">set</span><span class="p">(</span><span class="s">Boost_USE_STATIC_LIBS</span><span class="w"> </span><span class="s">ON</span><span class="p">)</span>
+<span class="nb">set</span><span class="p">(</span><span class="s">PYTHON_ROOT</span><span class="w"> </span><span class="s">编译boost时python的运行环境根路径</span><span class="p">)</span><span class="w">  </span><span class="c"># 例如：d:/dev/Anaconda3</span>
+<span class="nb">add_compile_definitions</span><span class="p">(</span><span class="s">BOOST_PYTHON_STATIC_LIB</span><span class="p">)</span>
+
+<span class="nb">set</span><span class="p">(</span><span class="s">PYTHON_INCLUDE</span><span class="w"> </span><span class="o">${</span><span class="nv">PYTHON_ROOT</span><span class="o">}</span><span class="s">/include</span><span class="p">)</span>
+<span class="nb">set</span><span class="p">(</span><span class="s">PYTHON_LIBRARIES</span><span class="w"> </span><span class="o">${</span><span class="nv">PYTHON_ROOT</span><span class="o">}</span><span class="s">/libs/python38.lib</span><span class="p">)</span>
+
+<span class="nb">add_definitions</span><span class="p">(</span><span class="s">-DBOOST_PYTHON_NO_ASSERT</span><span class="p">)</span>
+
+<span class="nb">find_package</span><span class="p">(</span><span class="s">Boost</span><span class="w"> </span><span class="s">REQUIRED</span><span class="w"> </span><span class="s">COMPONENTS</span><span class="w"> </span><span class="s">python</span><span class="w"> </span><span class="s">system</span><span class="p">)</span>
+
+<span class="nb">include_directories</span><span class="p">(</span><span class="o">${</span><span class="nv">PYTHON_INCLUDE</span><span class="o">}</span><span class="w"> </span><span class="o">${</span><span class="nv">Boost_INCLUDE_DIRS</span><span class="o">}</span><span class="p">)</span>
+
+<span class="nb">MESSAGE</span><span class="p">(</span><span class="w"> </span><span class="s">STATUS</span><span class="w"> </span><span class="s2">&quot;Boost_LIBRARIES = ${Boost_LIBRARIES}. &quot;</span><span class="p">)</span>
+<span class="nb">MESSAGE</span><span class="p">(</span><span class="w"> </span><span class="s">STATUS</span><span class="w"> </span><span class="s2">&quot;Boost_INCLUDE_DIRS = ${Boost_INCLUDE_DIRS}.&quot;</span><span class="p">)</span>
+<span class="nb">MESSAGE</span><span class="p">(</span><span class="w"> </span><span class="s">STATUS</span><span class="w"> </span><span class="s2">&quot;Boost_LIBRARY_DIRS = ${Boost_LIBRARY_DIRS}.&quot;</span><span class="p">)</span>
+<span class="nb">MESSAGE</span><span class="p">(</span><span class="w"> </span><span class="s">STATUS</span><span class="w"> </span><span class="s2">&quot;Boost_PYTHON_LIBRARY = ${Boost_PYTHON_LIBRARY}.&quot;</span><span class="p">)</span>
+
+<span class="nb">add_executable</span><span class="p">(</span><span class="s">PythonCaller</span><span class="w"> </span><span class="s">main.cpp</span><span class="p">)</span>
+
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">PythonCaller</span><span class="w"> </span><span class="o">${</span><span class="nv">Boost_PYTHON_LIBRARY</span><span class="o">}</span><span class="w"> </span><span class="o">${</span><span class="nv">PYTHON_LIBRARIES</span><span class="o">}</span><span class="p">)</span>
+</code></pre></div>
+
+<h2>5、C++ 程序</h2>
+<div class="codehilite"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;boost/python.hpp&gt;</span><span class="c1"> // Boost.Python</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;iostream&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string&gt;</span>
+
+<span class="k">namespace</span><span class="w"> </span><span class="nn">py</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nn">boost</span><span class="o">::</span><span class="nn">python</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="o">*</span><span class="w"> </span><span class="n">argv</span><span class="p">[])</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">Py_Initialize</span><span class="p">();</span><span class="w"> </span><span class="c1">// 初始化 Python 解释器</span>
+
+<span class="w">    </span><span class="k">try</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// 导入模块 foo（foo.py）</span>
+<span class="w">        </span><span class="n">py</span><span class="o">::</span><span class="n">object</span><span class="w"> </span><span class="n">hello</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">boost</span><span class="o">::</span><span class="n">python</span><span class="o">::</span><span class="k">import</span><span class="p">(</span><span class="s">&quot;foo&quot;</span><span class="p">);</span>
+
+<span class="w">        </span><span class="c1">// 获取属性（函数、类等）</span>
+<span class="w">        </span><span class="n">py</span><span class="o">::</span><span class="n">object</span><span class="w"> </span><span class="n">greeting</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hello</span><span class="p">.</span><span class="n">attr</span><span class="p">(</span><span class="s">&quot;greeting&quot;</span><span class="p">);</span>
+
+<span class="w">        </span><span class="c1">// 执行 Python 函数</span>
+<span class="w">        </span><span class="n">py</span><span class="o">::</span><span class="n">object</span><span class="w"> </span><span class="n">py_res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">greeting</span><span class="p">(</span><span class="s">&quot;Hello, I come from C++ world.&quot;</span><span class="p">);</span>
+
+<span class="w">        </span><span class="c1">// 转换并返回结果（使用 boost::python::extract 转换）</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="n">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">py</span><span class="o">::</span><span class="n">extract</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="o">&gt;</span><span class="p">(</span><span class="n">py_res</span><span class="p">);</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">cout</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="s">&quot;Get the result from python: &quot;</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">res</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">endl</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">boost</span><span class="o">::</span><span class="n">python</span><span class="o">::</span><span class="n">error_already_set</span><span class="o">&amp;</span><span class="p">)</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="n">PyErr_Print</span><span class="p">();</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">-1</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">Py_Finalize</span><span class="p">();</span><span class="w"> </span><span class="c1">// 终止 Python 解释器</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>要注意头文件包含顺序，把 <code>#include &lt;boost/python.hpp&gt;</code> 放在 STL 包含头文件之前，否则报错：</p>
+<div class="codehilite"><pre><span></span><code>xxx\Boost\1_84_0\include\boost-1_84\boost/assert/source_location.hpp(102): error C2039: &quot;_snprintf&quot;: 不是 &quot;std&quot; 的成员
+</code></pre></div>
+
+<p>参考：&rsquo;_snprintf&rsquo;: is not a member of &lsquo;std&rsquo; · Issue #32 · boostorg/system · GitHub。</p>
+<h2>6、运行时设置 Python 环境变量</h2>
+<p>需要设置 Python 环境变量。在 Windows 中执行如下命令（Linux 用 export 命令）：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">set</span> <span class="nv">PYTHONHOME</span><span class="p">=</span>Python环境根目录
+</code></pre></div>
+
+<p>否则 C++ Boost 调用 Python 报错：</p>
+<div class="codehilite"><pre><span></span><code>init_fs_encoding：failed to get the Python codec of the file
+</code></pre></div>
+
+<p>原因是 Python 的环境变量没有配置好。参考：【BUG】C++ Boost 调用 python 报错 init_fs_encoding - CSDN 博客。</p>
+<h2>7、运行结果</h2>
+<div class="codehilite"><pre><span></span><code>Get the param in Python:  Hello, I come from C++ world.
+
+Get the result from python: Hello, I come from Pyhon world.
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/136045599)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

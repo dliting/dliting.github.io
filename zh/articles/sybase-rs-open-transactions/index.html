@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>查看Sybase RS队列开放事务的方法 · DLite 的技术博客</title>
+<meta name="description" content="查看Sybase RS队列开放事务的方法">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2008-03-31 · 数据库</p>
+      <h1>查看Sybase RS队列开放事务的方法</h1>
+    </header>
+    <p>Sybase RS队列阻塞，导致复制数据无法正常传输，常常是由于开放事务（未完成的事务）造成的。排查方法如下：</p>
+<ol>
+<li>
+<p>admin who, sqt
+   在 First Trans中如果显示类似于下面的内容，表示此队列有开放事务：
+   <code>st:O,cmds:1,qid:8286:41:42</code>
+   st:0表示出站队列，cmds:1表示有一个开放事务，qid:8286:41:42表示段号为8286, 块号为41， 行号为42</p>
+</li>
+<li>
+<p>查看开放事务内容和来源：
+   <code>sysadmin sqt_dump_queue, q_number, q_type, reader [, open]</code>
+   例如：
+   <code>sysadmin sqt_dump_queue, 50029, 0, 0,open</code>
+   在RS日志中输出。形如：
+   <code>I. 2007/03/08 18:44:57. TRANSACTION CACHE for 50029:0
+   I. 2007/03/08 18:44:57.    TRAN_OPEN TID=  '00000000001c8cb60014' DSFY724K_ZS Orign=50077. 1 commands. in memory
+   I. 2007/03/08 18:44:57.         Tran Name '_upd' User:'FY2000Login'
+   I. 2007/03/08 18:44:57.         LQID 8286:41:42    begin transaction
+   I. 2007/03/08 18:44:57. END TRANSACTION CACHE for 50029:0</code></p>
+</li>
+<li>
+<p>查看稳定队列内容
+   语法：
+   <code>sysadmin dump_queue, q_number, q_type, seg, blk, cnt [, RSSD | client]</code>
+   例如，看上面的出站队列50029:0, 8286:41:42
+   <code>sysadmin dump_queue, 50029, 0, 8286, 41, 10, client</code></p>
+</li>
+<li>
+<p>删除稳定队列中的单个消息
+   <code>sysadmin sqm_zap_command, q_number, q_type,seg, blk, row</code></p>
+</li>
+</ol>
+<p>参数说明：</p>
+<ul>
+<li><strong>q_number, q_type</strong>：标识包含要删除的消息的稳定队列。使用 admin who、admin who, sqm 和 admin who, sqt 可以查找这些值。</li>
+<li><strong>seg</strong>：标识稳定队列中的段。</li>
+<li><strong>blk</strong>：标识段中的 16K 块。块的编号是从 1 到 64。</li>
+<li><strong>row</strong>：块中要删除的命令所在的行号。</li>
+</ul>
+<p>示例：</p>
+<div class="codehilite"><pre><span></span><code>sysadmin sqm_zap_command, 103, 1, 15, 65, 2
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/4039123)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

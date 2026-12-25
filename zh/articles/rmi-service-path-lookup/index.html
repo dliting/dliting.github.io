@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>解决RMI服务路径查找问题 · DLite 的技术博客</title>
+<meta name="description" content="解决RMI服务路径查找问题">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-03-02 · Java编程</p>
+      <h1>解决RMI服务路径查找问题</h1>
+    </header>
+    <p>在尝试写RMI程序时，如果没有指定RMI的Codebase，程序执行注册的 bind 或 rebind 方法时，会报 ClassNotFoundException 错。</p>
+<p>假设要运行程序为&rdquo;example.hello.Server&rdquo;，解决方法如下：</p>
+<div class="codehilite"><pre><span></span><code>java<span class="w"> </span>-classpath<span class="w"> </span>classDir<span class="w"> </span>-Djava.rmi.server.codebase<span class="o">=</span>file:classDir/<span class="w"> </span>example.hello.Server
+</code></pre></div>
+
+<p>例如，使用Windows操作系统，要运行的类文件放在&rdquo;e:/test/&rdquo;目录，写法如下：</p>
+<div class="codehilite"><pre><span></span><code>java<span class="w"> </span>-classpath<span class="w"> </span><span class="s2">&quot;e:/test/&quot;</span><span class="w"> </span>-Djava.rmi.server.codebase<span class="o">=</span>file:///e:/test/<span class="w"> </span>example.hello.Server
+</code></pre></div>
+
+<p>注意：codebase 路径必需以&rdquo;/&rdquo;结尾。</p>
+<p>参考：<a href="http://java.sun.com/j2se/1.5.0/docs/guide/rmi/codebase.html">Dynamic code downloading using Java RMI</a></p>
+<p>(https://blog.csdn.net/DLite/article/details/3949612)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

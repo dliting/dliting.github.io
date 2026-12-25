@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WSL中使用Mermaid离线生成LangGraph流程图 · DLite 的技术博客</title>
+<meta name="description" content="WSL中使用Mermaid离线生成LangGraph流程图">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-01-02 · Python编程</p>
+      <h1>WSL中使用Mermaid离线生成LangGraph流程图</h1>
+    </header>
+    <p>在 WSL（Ubuntu/Debian）环境下，Mermaid 离线生成 PNG 常卡在 Chrome Headless 下载、依赖缺失、版本兼容等问题上。本文提供极简配置流程，10 分钟搞定环境，支持一键自动化生成。</p>
+<h2>一、核心痛点</h2>
+<ul>
+<li>Chrome Headless 下载报错 ECONNRESET；</li>
+<li>系统共享库缺失（如 libnspr4.so）；</li>
+<li>mmdc 与 Chrome 版本不兼容；</li>
+<li>自动化生成时路径不匹配、误判结果。</li>
+</ul>
+<h2>二、环境准备（3 步搞定）</h2>
+<ul>
+<li>WSL 发行版：Ubuntu 20.04/22.04；</li>
+<li>Node.js（LTS 版）+ npm，配置淘宝镜像：</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>npm<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>registry<span class="w"> </span>https://registry.npmmirror.com/
+</code></pre></div>
+
+<ul>
+<li>Python 3.8+，安装 IPython：</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>ipython
+</code></pre></div>
+
+<h2>三、核心配置：Chrome Headless（关键步骤）</h2>
+<h3>1、配置网络代理（如果网络不通报 ECONNRESET 错）</h3>
+<p>Windows 启动代理工具（如端口 7897），WSL 终端执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">HTTP_PROXY</span><span class="o">=</span>http://127.0.0.1:7897
+<span class="nb">export</span><span class="w"> </span><span class="nv">HTTPS_PROXY</span><span class="o">=</span>http://127.0.0.1:7897
+</code></pre></div>
+
+<h3>2、一键下载 Chrome Headless</h3>
+<div class="codehilite"><pre><span></span><code>npx<span class="w"> </span>puppeteer<span class="w"> </span>browsers<span class="w"> </span>install<span class="w"> </span>chrome-headless-shell
+</code></pre></div>
+
+<p>自动缓存到 <code>/home/用户名/.cache/puppeteer/</code>。</p>
+<h3>3、补全系统依赖</h3>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>update<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>libnspr4<span class="w"> </span>libnss3<span class="w"> </span>libatk1.0-0<span class="w"> </span>libgtk-3-0
+</code></pre></div>
+
+<h3>4、验证 Chrome 有效性</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 查找 Chrome 路径</span>
+<span class="c1"># find 结果取第一个 + 清除换行/回车，赋值给 CHROM_PATH</span>
+<span class="nv">CHROM_PATH</span><span class="o">=</span><span class="k">$(</span>find<span class="w"> </span>/home/<span class="nv">$USER</span>/.cache/puppeteer/<span class="w"> </span>-name<span class="w"> </span><span class="s2">&quot;chrome-headless-shell&quot;</span><span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;\n\r&#39;</span><span class="k">)</span>
+<span class="c1"># 查看上述路径</span>
+<span class="nb">echo</span><span class="w"> </span><span class="nv">$CHROM_PATH</span>
+<span class="c1"># 验证版本（替换为查找结果）</span>
+<span class="nv">$CHROM_PATH</span><span class="w"> </span>--headless<span class="o">=</span>new<span class="w"> </span>--version
+</code></pre></div>
+
+<p>输出 <code>Chrome xxx.xx.xxxx.xxx</code> 即为成功。</p>
+<h2>四、安装配置 mmdc（2 步）</h2>
+<h3>1、安装新版 mmdc（兼容 Chrome）</h3>
+<div class="codehilite"><pre><span></span><code>npm<span class="w"> </span>install<span class="w"> </span>-g<span class="w"> </span>@mermaid-js/mermaid-cli
+</code></pre></div>
+
+<h3>2、配置环境变量（永久生效）</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 直接追加 PUPPETEER_EXECUTABLE_PATH 配置到 ~/.bashrc，使用前面定义的 $CHROM_PATH 变量</span>
+<span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;export PUPPETEER_EXECUTABLE_PATH=</span><span class="nv">$CHROM_PATH</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>~/.bashrc
+<span class="c1"># 生效配置</span>
+<span class="nb">source</span><span class="w"> </span>~/.bashrc
+</code></pre></div>
+
+<h3>3、快速验证</h3>
+<p>新建测试文件 test.md，内容为一段 mermaid 流程图：</p>
+<div class="codehilite"><pre><span></span><code>flowchart LR
+A[开始] --&gt; B[执行] --&gt; C[结束]
+</code></pre></div>
+
+<p>然后生成 PNG：</p>
+<div class="codehilite"><pre><span></span><code>mmdc<span class="w"> </span>-i<span class="w"> </span>test.md<span class="w"> </span>-o<span class="w"> </span>test.png<span class="w"> </span>-w<span class="w"> </span><span class="m">2000</span><span class="w"> </span>-H<span class="w"> </span><span class="m">1000</span>
+</code></pre></div>
+
+<p>目录出现 test.png（或 test-1.png）即成功。</p>
+<h2>五、Python 自动化：LangGraph 流程图一键生成</h2>
+<h3>1、前置准备</h3>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>langgraph
+</code></pre></div>
+
+<h3>2.1、方法一：利用 langgraph 自带功能</h3>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">display_langgraph_flow</span><span class="p">(</span><span class="n">agent</span><span class="p">):</span>
+    <span class="n">png_data</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">get_graph</span><span class="p">(</span><span class="n">xray</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">draw_mermaid_png</span><span class="p">()</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;langgraph_flow.png&quot;</span><span class="p">,</span> <span class="s2">&quot;wb&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">png_data</span><span class="p">)</span>
+</code></pre></div>
+
+<h3>2.2、方法二：利用 mmdc 命令</h3>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">Image</span><span class="p">,</span> <span class="n">display</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">display_langgraph_flow</span><span class="p">(</span><span class="n">agent</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;从 LangGraph Agent 提取 Mermaid，离线生成 PNG 并显示&quot;&quot;&quot;</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># 1. 固定路径，提取 Mermaid 文本</span>
+        <span class="n">script_dir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span>
+        <span class="n">mermaid_text</span> <span class="o">=</span> <span class="n">agent</span><span class="o">.</span><span class="n">get_graph</span><span class="p">(</span><span class="n">xray</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">draw_mermaid</span><span class="p">()</span>
+        <span class="n">mermaid_file</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="s2">&quot;langgraph_flow.md&quot;</span><span class="p">)</span>
+
+        <span class="c1"># 2. 保存带代码块的 Markdown（mmdc 必需）</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">mermaid_file</span><span class="p">,</span> <span class="s2">&quot;w&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">&quot;utf-8&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;```mermaid</span><span class="se">\n</span><span class="si">{</span><span class="n">mermaid_text</span><span class="si">}</span><span class="se">\n</span><span class="s2">```&quot;</span><span class="p">)</span>
+
+        <span class="c1"># 3. 调用 mmdc 生成 PNG</span>
+        <span class="n">png_base</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="s2">&quot;langgraph_flow&quot;</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">&quot;mmdc -i </span><span class="si">{</span><span class="n">mermaid_file</span><span class="si">}</span><span class="s2"> -o </span><span class="si">{</span><span class="n">png_base</span><span class="si">}</span><span class="s2">.png -w 2000 -H 1000&quot;</span><span class="p">,</span>
+            <span class="n">shell</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
+
+        <span class="c1"># 4. 解析实际生成的 PNG 文件（兼容 -1 后缀）</span>
+        <span class="n">actual_png</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;✅\s*(.+?\.png)&#39;</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">stdout</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">match</span><span class="p">:</span>
+            <span class="n">actual_png</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">script_dir</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;langgraph_flow&quot;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">file</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.png&quot;</span><span class="p">):</span>
+                    <span class="n">actual_png</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">script_dir</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+                    <span class="k">break</span>
+
+        <span class="c1"># 5. 验证并显示</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">actual_png</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">actual_png</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="s2">&quot;未找到生成的PNG文件&quot;</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;✅ 流程图生成：</span><span class="si">{</span><span class="n">actual_png</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">Image</span><span class="p">(</span><span class="n">actual_png</span><span class="p">))</span>
+
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;❌ 错误：</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<h3>3、使用方法</h3>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 传入 LangGraph Agent 对象调用</span>
+<span class="n">display_langgraph_flow</span><span class="p">(</span><span class="n">your_langgraph_agent</span><span class="p">)</span>
+</code></pre></div>
+
+<h2>六、避坑速查</h2>
+<ul>
+<li><strong>下载报错 ECONNRESET</strong>：检查代理或切换手机热点；</li>
+<li><strong>库缺失</strong>：执行 <code>apt install -y libnspr4 libgtk-3-0</code>；</li>
+<li><strong>后缀 -1 问题</strong>：函数自动兼容，无需手动处理；</li>
+<li><strong>找不到 mmdc</strong>：用 <code>which mmdc</code> 获取绝对路径，替换函数中命令。</li>
+</ul>
+<h2>总结</h2>
+<p>核心流程：代理下载 Chrome → 补依赖 → 配置 mmdc → 自动化生成。配置完成后，可离线生成任意 Mermaid 图表，LangGraph 流程图无需重复配置。</p>
+<p>(https://blog.csdn.net/DLite/article/details/156518502)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

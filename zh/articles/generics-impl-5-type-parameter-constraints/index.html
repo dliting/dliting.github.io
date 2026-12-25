@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泛型实现启示（五）：类型参数约束 · DLite 的技术博客</title>
+<meta name="description" content="泛型实现启示（五）：类型参数约束">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-21 · 编译技术</p>
+      <h1>泛型实现启示（五）：类型参数约束</h1>
+    </header>
+    <p>编译器检查普通函数里的<code>a + b</code>时，可以根据两个操作数的类型决定怎样相加。换成泛型函数，编译器看到的可能只是一个<code>T</code>。它怎么知道这行代码合法？如果整数和浮点数共用一份字节码，虚拟机又怎么知道该执行哪种加法？</p>
+<p>以NLang的泛型函数<code>add</code>为例。</p>
+<div class="codehilite"><pre><span></span><code>T add&lt;T: number&gt;(T a, T b) {
+    return a + b;
+}
+</code></pre></div>
+
+<p>在<code>add&lt;int&gt;(100, 28)</code>这次调用中，<code>T</code>是类型参数，<code>number</code>是它的约束，<code>int</code>是调用者给出的类型实参。三者各有用途。同一条约束有两种用途。对函数的作者，它说明函数体里可以使用哪些操作。对调用者，它限定了哪些类型可以传给函数。</p>
+<p>IMGP1</p>
+<h2>一、编译器怎样表示约束</h2>
+<p>解析<code>add</code>的声明时，编译器要把两个形参和返回值中的<code>T</code>关联到同一个类型参数。NLang按声明顺序给类型参数编号，再按相同的顺序保存各自的约束列表。把<code>add</code>的声明简化成一张表，就能看出这些信息怎样关联。</p>
+<table>
+<thead>
+<tr>
+<th>声明中的位置</th>
+<th>编译器记录的信息</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型参数<code>T</code></td>
+<td>序号为0，约束列表中有一项<code>number</code></td>
+</tr>
+<tr>
+<td>形参<code>a</code>、<code>b</code></td>
+<td>都引用类型参数0</td>
+</tr>
+<tr>
+<td>返回值</td>
+<td>引用类型参数0</td>
+</tr>
+</tbody>
+</table>
+<p><code>number</code>和<code>ordered</code>是NLang内置的<strong>族约束</strong>。编译器用一个标记表示类型族，检查具体类型时再查该族的成员表。<code>number</code>的表里有8种整数类型以及<code>float</code>、<code>double</code>。因此，声明中只需保存族的标记，所有函数共用一份成员表。</p>
+<p>类或接口约束需要保存更多信息。例如<code>T: Comparable&lt;T&gt;</code>既要指明接口<code>Comparable</code>，还要记住它的类型实参就是当前的<code>T</code>。如果只保留接口名，编译器就无法区分<code>Comparable&lt;Doc&gt;</code>和<code>Comparable&lt;int&gt;</code>。</p>
+<h2>二、函数体与调用点</h2>
+<p>同一条约束，编译器要从两个方向使用。</p>
+<p><strong>检查函数体时，约束是已知条件。</strong> 编译器沿着<code>a</code>和<code>b</code>的类型找到类型参数0，得知它受<code>number</code>约束。NLang为这种情形规定了运算规则，两个同为<code>T</code>的数可以相加，表达式的类型仍是<code>T</code>。因此<code>a + b</code>合法，结果也符合函数声明的返回类型。</p>
+<p><strong>检查调用时，约束是调用者必须满足的条件。</strong> 对于<code>add&lt;int&gt;(100, 28)</code>，编译器要确认<code>int</code>属于<code>number</code>，还要检查100和28能否传给两个<code>int</code>形参。</p>
+<p>即使把函数体改成<code>return a;</code>，<code>add&lt;string&gt;(“a”, “b”)</code>依然编译失败。加法已经删掉了，声明中的<code>T: number</code>仍然排除了<code>string</code>。</p>
+<p>不同模块分开编译时，调用方可能根本看不到函数体。NLang把<code>T</code>和它的约束<code>number</code>写进模块的函数记录。导入<code>add</code>时，编译器据此重建声明，就能检查调用。</p>
+<p>Java有类型擦除，编译器怎样从<code>.class</code>文件里读回约束？把<code>static &lt;T extends Number&gt; T first(T a, T b) { return a; }</code>放进<code>Pick</code>类，编译后执行<code>javap -v Pick</code>。同一个方法有两份类型信息。JVM调用方法用的描述符（<code>descriptor</code>）中，两个参数和返回值都已擦除为<code>Number</code>。泛型签名（<code>Signature</code>）仍保留着<code>T extends Number</code>和三处<code>T</code>的对应关系。</p>
+<p>因此，即使手里只有<code>Pick.class</code>，<code>javac</code>也能编译<code>Integer n = Pick.first(1, 2);</code>，并在调用指令后插入<code>checkcast</code>，把返回值转回<code>Integer</code>。</p>
+<h2>三、共享指令如何选择加法</h2>
+<p>到这里，编译器已经确认<code>a + b</code>可以写进函数体。接下来还有一个实现问题。<code>add&lt;byte&gt;</code>和<code>add&lt;int&gt;</code>需要处理不同宽度的整数，NLang却只为<code>add</code>生成一份字节码。</p>
+<p>把下面的完整程序保存为<code>sum.n</code>，用编译器<code>ncc build sum.n</code>编出模块<code>sum.ncu</code>，用虚拟机<code>nvm sum.ncu</code>执行；再用反汇编器<code>ndisasm sum.ncu</code>观察两次泛型调用。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+T add&lt;T: number&gt;(T a, T b) {
+    return a + b;
+}
+
+int main() {
+    byte x = 100;
+    byte y = 28;
+    int direct = x + y;
+    int generic = add&lt;byte&gt;(x, y);
+    int wide = add&lt;int&gt;(100, 28);
+    io.print(direct);
+    io.print(generic);
+    io.print(wide);
+    return 0;
+}
+</code></pre></div>
+
+<p>以下摘录保留了两条调用指令和它们共同执行的加法指令。<code>base</code>是实参起始槽，<code>desc</code>是调用点描述符索引，<code>0xFFFF</code>表示这次调用不带描述符；两次调用这两个字段相同，区别只在<code>own</code>。<code>add_t</code>是共享函数体里按类型实参分派的加法指令；<code>add&lt;int&gt;</code>是具体种类的加法指令，与调用写法<code>add&lt;int&gt;(...)</code>同名，反汇编里指指令。</p>
+<div class="codehilite"><pre><span></span><code>sum.main
+0070: call [0] sum.add base=40 desc=0xffff own=0x0
+00a8: call [0] sum.add base=40 desc=0xffff own=0x1
+
+sum.add
+000c: add_t dst=16 ordinal=128 lhs=16 rhs=64
+</code></pre></div>
+
+<p>两条<code>call</code>都指向函数表中的第0项<code>sum.add</code>。区别在<code>own</code>字段，它是模块类型描述符表的下标。用NLang的模块装载器（代码里的<code>ModuleLoader</code>类）读取<code>sum.ncu</code>，可以列出它的类型描述符表<code>descriptorTable</code>。下表第二列是该表每条记录的<code>spelling</code>字段，也就是描述符的字符串写法。</p>
+<table>
+<thead>
+<tr>
+<th>表下标</th>
+<th><code>spelling</code>（类型描述符）</th>
+<th>本次调用中<code>T</code>的取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>sum.add&lt;byte&gt;</code></td>
+<td><code>byte</code></td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>sum.add&lt;int&gt;</code></td>
+<td><code>int</code></td>
+</tr>
+</tbody>
+</table>
+<p>调用时，虚拟机把选中的描述符关联到新建的调用帧。进入<code>sum.add</code>后，<code>add_t</code>还要指定用哪个类型参数。它的<code>ordinal</code>值为128，按8位编码写作<code>1000 0000</code>。最高位为1，表示读取函数自己的类型参数。其余七位为0，表示取第一个。</p>
+<p>泛型类的方法会同时遇到两套类型参数。下面的<code>Box&lt;E&gt;</code>上挂了一个自带类型参数的方法：</p>
+<div class="codehilite"><pre><span></span><code>class Box&lt;E: number&gt; {
+    public E v;
+    public Box(E x) { v = x; }
+    public E dbl() { return v + v; }
+    public R plus&lt;R: number&gt;(R a, R b) { return a + b; }
+}
+</code></pre></div>
+
+<p>编译后，<code>dbl</code>和<code>plus</code>里各有一条<code>add_t</code>：<code>dbl</code>的<code>ordinal</code>为0，读的是类的<code>E</code>；<code>plus</code>的<code>ordinal</code>为128，读的是方法自己的<code>R</code>。最高位为0，表示去类的类型参数里取；为1，表示去方法自己的类型参数里取。两条指令的低七位都是0，各自取那套参数里的第一个。</p>
+<p>回到<code>sum.add</code>：<strong><code>own</code>选中本次调用的描述符，<code>ordinal</code>再从中选出一个类型实参。</strong> 因而两次执行的<code>ordinal</code>完全相同，读出的类型却分别是<code>byte</code>和<code>int</code>。</p>
+<p>虚拟机把读出的类型映射成表下标，从加法运算表<code>kAddTable</code>中取出对应的函数并调用。普通加法指令<code>add&lt;int&gt;</code>也用这张表，类型直接来自指令。</p>
+<p>选择哪种加法，也可以在编译时决定。Rust编译器<code>rustc</code>通常采用<strong>单态化</strong>。同一个泛型<code>add</code>分别用于<code>i32</code>和<code>f64</code>时，编译器会为这两种类型生成相应的实例，各自调用具体类型的加法实现。这样省去了NLang的<code>add_t</code>在执行时读取类型、查表的步骤，代价是实例越多，生成的代码可能越大。</p>
+<h2>四、放宽约束的代价</h2>
+<p>把<code>sum.n</code>中<code>T: number</code>改成<code>T: ordered</code>（<code>ordered</code>收得比<code>number</code>宽），两处调用的类型实参仍然合法，编译器却在<code>add</code>函数体里那行<code>a + b</code>处报错。</p>
+<div class="codehilite"><pre><span></span><code>operator &quot;+&quot; is not available for the type parameter &quot;T&quot; under its constraint.
+</code></pre></div>
+
+<p>即使把<code>main</code>简化成<code>int main() { return 0; }</code>，没有任何地方调用<code>add</code>，错误依旧。原因就在于前面两次检查的方向不同。</p>
+<p>IMGP2</p>
+<p>从调用者看，<code>ordered</code>允许传入更多类型。从函数体看，编译器能据此推断的条件反而更少。比如<code>enum Color { Red, Green }</code>中两个枚举值默认为0和1。直接写<code>Color.Red + Color.Green</code>，NLang会生成整数加法指令，得到<code>int</code>值1。即使这个具体表达式能相加，结果类型也已经变了。它无法证明任意<code>T: ordered</code>相加都能得到<code>T</code>类型的结果。</p>
+<p>NLang直接规定了每种族约束允许哪些运算。Go的泛型还允许程序员写出类型集合。例如<code>T interface{ ~int | ~string }</code>允许底层类型为<code>int</code>或<code>string</code>的类型。集合中每一种类型都支持同型的<code>+</code>，所以可以写<code>return a + b</code>。传入整数时是加法，传入字符串时是拼接。</p>
+<h3>同型相加，结果也同型吗</h3>
+<p>设计泛型约束时，能否使用<code>+</code>和结果能否作为<code>T</code>返回，要分开考虑。</p>
+<p>Java的<code>&lt;T extends Number&gt;</code>在第一步就遇到了问题。数值加法要求操作数是基本数值类型，或能拆箱为基本数值类型。<code>Integer</code>能拆箱成<code>int</code>，同样继承<code>Number</code>的<code>BigDecimal</code>却不能。编译器只知道<code>T</code>的上界是<code>Number</code>，无法为任意<code>T</code>确定合法的拆箱转换，因而拒绝<code>a + b</code>。</p>
+<p>显式调用<code>a.intValue() + b.intValue()</code>又遇到了第二个问题。结果是<code>int</code>，无法直接作为<code>T</code>返回，带小数的<code>Double</code>还会丢失小数部分。若希望保留<code>T</code>，可以让调用方传入<code>BinaryOperator&lt;T&gt;</code>，由泛型方法调用<code>op.apply(a, b)</code>。</p>
+<p>Rust把这两个条件写在同一条约束里。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">fn</span><span class="w"> </span><span class="nf">add</span><span class="o">&lt;</span><span class="n">T</span><span class="p">:</span><span class="w"> </span><span class="nc">std</span><span class="p">::</span><span class="n">ops</span><span class="p">::</span><span class="n">Add</span><span class="o">&lt;</span><span class="n">Output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">T</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="n">a</span><span class="p">:</span><span class="w"> </span><span class="nc">T</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">:</span><span class="w"> </span><span class="nc">T</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">T</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">a</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">b</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p><code>Add</code>的右操作数类型默认为自身。只写<code>T: Add</code>，两个<code>T</code>就能相加，但实现者还可以另选结果类型。加上<code>Output = T</code>，编译器才能确认返回值符合声明。C#的<code>IAdditionOperators&lt;TSelf, TOther, TResult&gt;</code>把三个位置都列了出来，<code>where T : IAdditionOperators&lt;T, T, T&gt;</code>表达的也是同一个要求。</p>
+<h2>五、类型参数之间的关系</h2>
+<p>前面检查<code>add&lt;int&gt;</code>，只需在类型族的成员表里查找<code>int</code>。如果调用发生在另一个泛型函数里，传给<code>add</code>的也可能是一个类型参数。</p>
+<div class="codehilite"><pre><span></span><code>T add&lt;T: number&gt;(T a, T b) { return a + b; }   // 约束回到开头的 number 版
+U twice&lt;U: ordered&gt;(U x) { return add&lt;U&gt;(x, x); }
+</code></pre></div>
+
+<p>此时编译器要证明，凡是能传给<code>twice</code>的类型，都能传给<code>add</code>。<strong>检查具体类型时看它是否属于一个集合，检查类型参数时看一个集合是否包含于另一个集合。</strong></p>
+<p>NLang把两个内置类型族的包含关系直接写成判断规则。相同的族可以匹配，<code>number</code>也能满足<code>ordered</code>的要求。这里需要的却是反方向。<code>U</code>可以是<code>string</code>，而<code>add&lt;string&gt;</code>不合法，所以即使<code>main</code>从未调用<code>twice</code>，编译器也会拒绝<code>add&lt;U&gt;</code>。</p>
+<p>如果<code>twice</code>只负责数值翻倍，把约束收紧为<code>U: number</code>就能通过。如果要支持任意有序类型，还得说明两个值该如何合并，例如让调用者传入一个操作。</p>
+<h3>同一约束下的不同类型</h3>
+<p>再看一个容易混淆的例子。把下面的函数单独加入§三那份<code>sum.n</code>（先不计§四对约束的改动），编译器会拒绝<code>a + b</code>。</p>
+<div class="codehilite"><pre><span></span><code>K sum&lt;K: number, V: number&gt;(K a, V b) {
+    return a + b;
+}
+</code></pre></div>
+
+<p>在NLang 0.13.24中，这里的诊断写的是<code>values of different type parameters cannot be compared</code>。措辞容易误导，触发错误的是加法表达式中的两个不同类型参数。</p>
+<p><code>K</code>和<code>V</code>都受<code>number</code>约束，却可能分别是<code>int</code>和<code>double</code>。即使允许二者按普通数值规则混合运算，结果也未必能作为<code>K</code>返回。NLang当前的同型泛型加法要求两边引用同一个类型参数，<code>add_t</code>也只编码了一个<code>ordinal</code>。</p>
+<p>如果函数确实要求两个参数同型，开头的<code>add&lt;T: number&gt;</code>已经表达了这个要求。如果需要混合计算，可以在调用前把两个实参转换成选定的共同类型，再调用<code>add</code>。</p>
+<h3>接口中的类型参数</h3>
+<p>约束还可以用来检查方法调用。假设有个文档类<code>Doc</code>，要从两份文档中选出排序靠前的一份，比较方式由文档类型自己提供。</p>
+<div class="codehilite"><pre><span></span><code>interface Comparable&lt;U&gt; {
+    public bool less(U other);
+}
+
+T min&lt;T: Comparable&lt;T&gt;&gt;(T a, T b) {
+    if (a.less(b)) { return a; }
+    return b;
+}
+</code></pre></div>
+
+<p>这里特意把接口的类型参数写成<code>U</code>，函数的写成<code>T</code>，方便看清两次替换。检查<code>a.less(b)</code>时，编译器根据<code>Comparable&lt;T&gt;</code>把<code>U</code>替换为函数的<code>T</code>，于是<code>b</code>正好符合要求。检查<code>min&lt;Doc&gt;</code>时，函数的<code>T</code>又被替换为<code>Doc</code>，约束就成了<code>Comparable&lt;Doc&gt;</code>。</p>
+<p>NLang根据声明的接口实现关系检查这个约束。即使<code>Doc</code>有一个签名相同的<code>less</code>方法，也要实现<code>Comparable&lt;Doc&gt;</code>才能满足约束。如果一个参数同时声明了<code>T: A &amp; B</code>，编译器就逐项检查前面那份约束列表，要求两项都成立。</p>
+<h2>六、约束检查的边界</h2>
+<p>撤销对<code>sum.n</code>的实验性修改，重新执行<code>ncc build sum.n</code>和<code>nvm sum.ncu</code>。三个结果都存进<code>int</code>变量，输出却依次是<code>128</code>、<code>-128</code>和<code>128</code>。</p>
+<table>
+<thead>
+<tr>
+<th>赋值语句</th>
+<th>加法表达式的类型</th>
+<th>存入变量的值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int direct = x + y;</code></td>
+<td><code>int</code>，两个<code>byte</code>在相加前提升为<code>int</code></td>
+<td>128</td>
+</tr>
+<tr>
+<td><code>int generic = add&lt;byte&gt;(x, y);</code></td>
+<td><code>byte</code>，函数体里的<code>T</code>为<code>byte</code></td>
+<td>−128</td>
+</tr>
+<tr>
+<td><code>int wide = add&lt;int&gt;(100, 28);</code></td>
+<td><code>int</code>，函数体里的<code>T</code>为<code>int</code></td>
+<td>128</td>
+</tr>
+</tbody>
+</table>
+<p>NLang的<code>byte</code>是8位有符号整数。100与28都能用<code>byte</code>表示，和却超出了最大值127。<code>add&lt;byte&gt;</code>保留结果的低8位<code>1000 0000</code>，按有符号补码解释就是−128。函数返回后再把它扩展为<code>int</code>，数值仍是−128。</p>
+<p>为什么<code>byte x = 100;</code>能编译，<code>byte z = x + y;</code>却不行？编译器可以直接检查整数字面量100是否落在<code>byte</code>的取值范围内。这条规则只适用于字面量。<code>x + y</code>的类型是<code>int</code>，要把结果缩窄为<code>byte</code>，需显式写成<code>byte z = (x + y) as byte;</code>，此时<code>z</code>为−128。</p>
+<p>要让泛型调用也得到128，只需把初始化语句改成<code>int generic = add&lt;int&gt;(x, y);</code>。这次两个形参都是<code>int</code>，<code>x</code>和<code>y</code>在传参时就已转换成<code>int</code>，加法也按<code>int</code>执行。</p>
+<p>下面三行就是§三<code>sum.n</code>的<code>main</code>里那三条赋值，也是下图展示的内容。<code>main</code>中相加的两个<code>byte</code>仍是100和28：</p>
+<div class="codehilite"><pre><span></span><code>int direct = x + y;
+int generic = add&lt;byte&gt;(x, y);
+int wide = add&lt;int&gt;(100, 28);
+</code></pre></div>
+
+<p>IMGP3</p>
+<h3>字面量越界</h3>
+<p>如果把一个超出<code>byte</code>范围的数直接写进函数体，虚拟机会在加法之前就发现问题。把下面的程序保存为<code>bump.n</code>，执行<code>ncc build bump.n</code>和<code>nvm bump.ncu</code>。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+T bump&lt;T: number&gt;(T a) {
+    return a + 300;
+}
+
+int main() {
+    io.print(bump&lt;int&gt;(7));
+    io.print(bump&lt;byte&gt;(7));
+    return 0;
+}
+</code></pre></div>
+
+<p>第一次调用输出<code>307</code>，第二次调用抛出<code>DomainException</code>。在这个表达式中，NLang要求把字面量300当作<code>T</code>的值参与运算。300可以表示为<code>int</code>，却不能表示为<code>byte</code>。编译器在共享函数体里保留了这项检查。用<code>ndisasm bump.ncu</code>可以看到它发生在加法之前。</p>
+<div class="codehilite"><pre><span></span><code>bump.bump
+0006: const_i32 300
+000e: check_literal_domain slot=56 ordinal=128 form=0 name=1
+0015: add_t dst=8 ordinal=128 lhs=8 rhs=56
+</code></pre></div>
+
+<p>后两条指令都用<code>ordinal=128</code>引用函数的第一个类型参数。<code>check_literal_domain</code>先检查300能否表示为本次调用的<code>T</code>，检查失败时<code>add_t</code>根本不会执行。指令里的<code>slot</code>是字面量所在的槽，<code>form</code>是字面量的词法种类（0为int32，1为long，2为ulong，3为float，4为double），<code>name</code>是参数名在字符串池里的下标，出错时用来点名。在<code>add&lt;byte&gt;(x, y)</code>里，超出<code>byte</code>范围的是运算结果。在<code>bump&lt;byte&gt;</code>里，超出范围的是参与运算的字面量。</p>
+<h3>约束过宽</h3>
+<p>还有一种错误可以通过细分约束来避免。在NLang 0.13.24中，如果<code>a</code>和<code>b</code>的类型都是<code>T</code>，只要声明<code>T: number</code>，下面这个函数体里的<code>a &amp; b</code>就能通过编译。</p>
+<div class="codehilite"><pre><span></span><code>T bitAnd&lt;T: number&gt;(T a, T b) {
+    return a &amp; b;
+}
+</code></pre></div>
+
+<p><code>float</code>也属于<code>number</code>，所以调用能通过类型检查。到了运行时，虚拟机在按位与运算表中找不到浮点数对应的实现，才抛出异常。</p>
+<p>一种改进办法是为整数单独定义一个类型族，只让满足整数约束的类型参数参与按位与。这样，函数若仍声明<code>T: number</code>，错误就会出现在<code>bitAnd</code>函数体的<code>a &amp; b</code>处。改用整数约束后，函数体可以通过检查，传入<code>float</code>的调用则会被拒绝。</p>
+<p>设计泛型接口时，可以从函数体用到的运算反推约束。求较小值只需要比较，求和还要明确结果类型，按位与则需要整数运算。把这些要求准确地写进声明，即使调用者拿到的只有编译好的模块，编译器也能在错误的调用处指出缺少哪项能力。</p>
+<h2>参考</h2>
+<ul>
+<li>Java语言规范与虚拟机规范中的<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.6">类型擦除</a>、<a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.3.3">方法描述符</a>和<a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7.9">Signature属性</a></li>
+<li>Rust编译器开发指南中的<a href="https://rustc-dev-guide.rust-lang.org/backend/monomorph.html">单态化与实例收集</a></li>
+<li>Go语言规范中的<a href="https://go.dev/ref/spec#General_interfaces">类型集合</a>与<a href="https://go.dev/ref/spec#Operators">运算符</a></li>
+<li>Java语言规范中的<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.4">类型变量</a>、<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.1.8">拆箱转换</a>和<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.18">加法运算符</a></li>
+<li>Rust标准库的<a href="https://doc.rust-lang.org/std/ops/trait.Add.html">Add</a>与.NET泛型数学接口<a href="https://learn.microsoft.com/en-us/dotnet/api/system.numerics.iadditionoperators-3">IAdditionOperators</a></li>
+<li><a href="/zh/articles/generics-impl-1-choosing-a-model/">泛型实现启示（一）：模型的选择</a></li>
+<li><a href="/zh/articles/generics-impl-2-instantiation-sharing/">泛型实现启示（二）：实例化共享</a></li>
+<li><a href="/zh/articles/generics-impl-3-runtime-safety-net/">泛型实现启示（三）：运行时安全网</a></li>
+<li><a href="/zh/articles/generics-impl-4-descriptor-minting/">泛型实现启示（四）：编译期条目生成</a></li>
+</ul>
+<p>文中示例与诊断信息对应NLang 0.13.24。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

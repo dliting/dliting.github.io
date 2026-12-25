@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国内Ubuntu离线安装和配置Ollama服务 · DLite 的技术博客</title>
+<meta name="description" content="国内Ubuntu离线安装和配置Ollama服务">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2025-02-12 · 人工智能</p>
+      <h1>国内Ubuntu离线安装和配置Ollama服务</h1>
+    </header>
+    <p>以下是在 Ubuntu 22.04 系统上安装 Ollama 的完整安装和配置步骤。</p>
+<h2>1、准备工作</h2>
+<p>确保你具备 root 权限，并安装了必要的工具，如 tar、systemctl 等。</p>
+<h2>2、创建 Ollama 用户和组</h2>
+<p>创建一个专门的 ollama 用户和组来运行 Ollama 服务：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>useradd<span class="w"> </span>-r<span class="w"> </span>-s<span class="w"> </span>/bin/false<span class="w"> </span>-U<span class="w"> </span>-m<span class="w"> </span>-d<span class="w"> </span>/usr/share/ollama<span class="w"> </span>ollama
+sudo<span class="w"> </span>usermod<span class="w"> </span>-a<span class="w"> </span>-G<span class="w"> </span>ollama<span class="w"> </span><span class="k">$(</span>whoami<span class="k">)</span>
+</code></pre></div>
+
+<p>参数解释：</p>
+<ul>
+<li><code>-r</code>：创建系统用户。</li>
+<li><code>-s /bin/false</code>：禁止该用户登录系统。</li>
+<li><code>-U</code>：创建与用户同名的组。</li>
+<li><code>-m</code>：创建用户主目录。</li>
+<li><code>-d /usr/share/ollama</code>：指定用户主目录为 /usr/share/ollama。</li>
+</ul>
+<h2>3、下载 Ollama 安装包</h2>
+<p>从官网下载 Ollama 安装包：</p>
+<div class="codehilite"><pre><span></span><code>wget<span class="w"> </span>https://ollama.com/download/ollama-linux-amd64.tgz
+</code></pre></div>
+
+<p>若无法直接从官网下载，可通过其他途径获取安装包。</p>
+<h2>4、解压安装包</h2>
+<p>将安装包解压到 /opt/ollama 目录：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/opt/ollama
+sudo<span class="w"> </span>tar<span class="w"> </span>-xzf<span class="w"> </span>ollama-linux-amd64.tgz<span class="w"> </span>-C<span class="w"> </span>/opt/ollama
+</code></pre></div>
+
+<h2>5、创建 Ollama 服务文件</h2>
+<p>使用 vi 编辑器创建并编辑 <code>/etc/systemd/system/ollama.service</code> 文件：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>vi<span class="w"> </span>/etc/systemd/system/ollama.service
+</code></pre></div>
+
+<p>文件内容如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[Unit]</span>
+<span class="na">Description</span><span class="o">=</span><span class="s">Ollama Service</span>
+<span class="na">After</span><span class="o">=</span><span class="s">network-online.target</span>
+
+<span class="k">[Service]</span>
+<span class="na">ExecStart</span><span class="o">=</span><span class="s">/opt/ollama/bin/ollama serve</span>
+<span class="na">User</span><span class="o">=</span><span class="s">ollama</span>
+<span class="na">Group</span><span class="o">=</span><span class="s">ollama</span>
+<span class="na">Restart</span><span class="o">=</span><span class="s">always</span>
+<span class="na">RestartSec</span><span class="o">=</span><span class="s">3</span>
+<span class="na">Environment</span><span class="o">=</span><span class="s">&quot;PATH=$PATH&quot;</span>
+<span class="c1"># 解决 ollama 无法访问的问题</span>
+<span class="na">Environment</span><span class="o">=</span><span class="s">&quot;OLLAMA_HOST=0.0.0.0:11434&quot;</span>
+<span class="c1"># 指定配置文件路径</span>
+<span class="na">Environment</span><span class="o">=</span><span class="s">&quot;OLLAMA_CONFIG=/etc/ollama/config.yaml&quot;</span>
+
+<span class="k">[Install]</span>
+<span class="na">WantedBy</span><span class="o">=</span><span class="s">default.target</span>
+</code></pre></div>
+
+<p>输入完成后，按 Esc 键退出插入模式，然后输入 <code>:wq</code> 并按 Enter 键保存并退出编辑器。</p>
+<h2>6、创建并配置 Ollama 配置文件</h2>
+<p>创建 /etc/ollama 目录和 config.yaml 文件，并指定模型下载路径：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/etc/ollama
+sudo<span class="w"> </span>vi<span class="w"> </span>/etc/ollama/config.yaml
+</code></pre></div>
+
+<p>按 i 键进入插入模式，在文件中添加以下内容：</p>
+<div class="codehilite"><pre><span></span><code><span class="nt">models_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/opt/ollama/models</span>
+</code></pre></div>
+
+<p>按 Esc 键退出插入模式，输入 <code>:wq</code> 并按 Enter 键保存并退出编辑器。</p>
+<h2>7、设置目录权限</h2>
+<p>确保 ollama 用户对相关目录有足够的权限：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>chown<span class="w"> </span>-R<span class="w"> </span>ollama:ollama<span class="w"> </span>/opt/ollama
+sudo<span class="w"> </span>chown<span class="w"> </span>-R<span class="w"> </span>ollama:ollama<span class="w"> </span>/etc/ollama
+</code></pre></div>
+
+<h2>8、刷新系统服务配置</h2>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
+</code></pre></div>
+
+<h2>9、启动 Ollama 服务并设置开机自启</h2>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>ollama
+sudo<span class="w"> </span>systemctl<span class="w"> </span>start<span class="w"> </span>ollama
+</code></pre></div>
+
+<h2>10、检查 Ollama 服务状态</h2>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>systemctl<span class="w"> </span>status<span class="w"> </span>ollama
+</code></pre></div>
+
+<p>确保服务正常运行，没有报错信息。</p>
+<h2>11、配置全局环境变量</h2>
+<p>使用 vi 编辑器创建并编辑 <code>/etc/profile.d/ollama.sh</code> 文件：</p>
+<div class="codehilite"><pre><span></span><code>sudo<span class="w"> </span>vi<span class="w"> </span>/etc/profile.d/ollama.sh
+</code></pre></div>
+
+<p>按 i 键进入插入模式，在文件中添加以下内容：</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">PATH</span><span class="o">=</span><span class="nv">$PATH</span>:/opt/ollama/bin
+<span class="nb">export</span><span class="w"> </span>PATH
+</code></pre></div>
+
+<p>按 Esc 键退出插入模式，输入 <code>:wq</code> 并按 Enter 键保存并退出编辑器。然后刷新环境变量：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">source</span><span class="w"> </span>/etc/profile
+</code></pre></div>
+
+<h2>12、验证安装是否成功</h2>
+<p>运行以下命令，如果能正常执行且不报错，显示模型列表信息，则说明安装成功：</p>
+<div class="codehilite"><pre><span></span><code>ollama<span class="w"> </span>ls
+</code></pre></div>
+
+<h2>13、查看本地已下载的模型</h2>
+<p>如果你想查看已经下载到本地的 Ollama 模型，可以使用 <code>ollama ls</code> 命令。在终端中输入该命令后，会列出所有本地已有的模型及其相关信息，示例如下：</p>
+<div class="codehilite"><pre><span></span><code>NAME            ID           SIZE    MODIFIED
+llama2          123abc       3.8GB   2 days ago
+mistral         456def       2.5GB   1 week ago
+</code></pre></div>
+
+<p>输出结果中，NAME 列显示模型的名称，ID 是模型的唯一标识符，SIZE 表示模型占用的磁盘空间大小，MODIFIED 则显示模型最后一次修改的时间。</p>
+<h2>14、查看可从远程仓库下载的模型</h2>
+<p>若要了解可以从远程仓库下载到本地的模型列表，可以访问 Ollama 的官方模型库页面（Ollama Models）。在该网页上，会展示所有可供下载的模型，你能看到模型的名称、描述、大小等详细信息，从而根据自己的需求选择合适的模型进行下载。</p>
+<h2>额外说明</h2>
+<ul>
+<li><strong>离线安装</strong>：若要进行离线安装，可在外网下载好模型，打包后解压到 /opt/ollama/models 目录下。</li>
+<li><strong>故障排查</strong>：若服务启动失败，可使用 <code>sudo journalctl -u ollama.service</code> 命令查看详细的日志信息，根据日志内容进行排查。</li>
+</ul>
+<p>(https://blog.csdn.net/DLite/article/details/145585971)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

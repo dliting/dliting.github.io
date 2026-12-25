@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTPLook引起JVM崩溃 · DLite 的技术博客</title>
+<meta name="description" content="HTTPLook引起JVM崩溃">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-04-07 · Java编程</p>
+      <h1>HTTPLook引起JVM崩溃</h1>
+    </header>
+    <p>上周用Java写了一个检查网络中设备状态的程序，结果JVM每隔十几分钟就会莫名其妙地崩溃一次。错误类似下面：</p>
+<div class="codehilite"><pre><span></span><code>#
+# An unexpected error has been detected by Java Runtime Environment:
+#
+#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x100012c7, pid=4252, tid=2696
+#
+# Java VM: Java HotSpot(TM) Client VM (1.6.0-rc-b104 mixed mode, sharing)
+# Problematic frame:
+# C  [hlcap.dll+0x12c7]
+#
+# If you would like to submit a bug report, please visit:
+#   http://java.sun.com/webapps/bugreport/crash.jsp
+</code></pre></div>
+
+<p>胡乱找了一堆可能的原因，都没有解决。后来静下心仔细想了想，可能从&rdquo;hlcap.dll&rdquo;这个动态链接库能找到一些线索。从网上查了一下，果然如此，网上很多人也遇到相关的问题。hlcap.dll 是 HTTPLook 这个工具带的一个 dll，有时会导致系统中其他进程崩溃，卸载不用 HTTPLook 就好了。</p>
+<p>(https://blog.csdn.net/DLite/article/details/4054474)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

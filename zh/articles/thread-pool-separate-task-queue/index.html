@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>关于线程池实现思考——分离任务队列与线程池 · DLite 的技术博客</title>
+<meta name="description" content="关于线程池实现思考——分离任务队列与线程池">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-04-28 · C/C++编程</p>
+      <h1>关于线程池实现思考——分离任务队列与线程池</h1>
+    </header>
+    <p>设计线程池时，本质上所使用的逻辑模型仍然是我们熟悉的&rdquo;生产者/消费者&rdquo;模型。</p>
+<p>外部线程负责产生需要执行的任务，线程池线程负责执行这些任务。任务放在一个共享的数据结构中，通常是一个线程安全的队列。</p>
+<div class="codehilite"><pre><span></span><code>                              生产            消费
+外部线程（生产者） －－－&gt; 任务 &lt;－－－ 线程池线程（消费者）
+</code></pre></div>
+
+<p>通常，任务对象会提供一个 run() 方法，用于外部调用者执行任务。</p>
+<p>最近看 JDK1.5 的并发功能，发现我以前在 Windows 编程中实现线程池时，思路存在问题，造成了程序复杂度增加。</p>
+<p>下面整理一下线程池的实现方法，比较一下我以前的实现思路和 JDK 的实现思路。</p>
+<h2>我以前实现线程池的思路</h2>
+<h3>一、基本思路</h3>
+<p>线程池内部维护一个线程数组。外部线程和线程池线程共享一个任务队列。</p>
+<p>如果是 Windows 编程，队列中可以设置一个信标（Semaphore），表示队列中元素的个数，初始值为0，最大值为队列的上限。假设这个信标命名为 QueueSize。</p>
+<p>线程池在执行任务时，会在内部调用 task.run() 方法。</p>
+<p>外部线程的执行流程：</p>
+<ol>
+<li>产生任务；</li>
+<li>调用队列 queue.add(task) 将任务添加到队列中；</li>
+<li>如果需要，重复以上过程。</li>
+</ol>
+<p>线程池线程的执行流程：</p>
+<ol>
+<li>检查任务队列；</li>
+<li>调用队列 queue.remove() 将任务从队列中取出；</li>
+<li>执行上一步得到的任务；</li>
+<li>反复以上过程。</li>
+</ol>
+<p>队列的实现：</p>
+<ol>
+<li>队列的 add(task) 方法实现时，递增 QueueSize：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">function</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="n">queue</span><span class="o">::</span><span class="n">add</span><span class="p">(</span><span class="n">task</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 如果达到队列上限，则线程被阻塞</span>
+<span class="w">    </span><span class="n">ReleaseSemaphore</span><span class="p">(</span><span class="n">QueueSize</span><span class="p">);</span>
+<span class="w">    </span><span class="c1">// 同步修改队列</span>
+<span class="w">    </span><span class="n">EnterCriticalSection</span><span class="p">(</span><span class="n">cs</span><span class="p">);</span>
+<span class="w">    </span><span class="n">_queue</span><span class="p">.</span><span class="n">add</span><span class="p">(</span><span class="n">task</span><span class="p">);</span>
+<span class="w">    </span><span class="n">LeaveCriticalSection</span><span class="p">(</span><span class="n">cs</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<ol start="2">
+<li>队列的 remove() 方法实现时，递减 QueueSize：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">function</span><span class="w"> </span><span class="o">&amp;</span><span class="n">task</span><span class="w"> </span><span class="n">queue</span><span class="o">::</span><span class="n">remove</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 如果 queueSize==0，则线程被阻塞</span>
+<span class="w">    </span><span class="n">WaitForSingleObject</span><span class="p">(</span><span class="n">QueueSize</span><span class="p">);</span>
+<span class="w">    </span><span class="c1">// 同步修改队列</span>
+<span class="w">    </span><span class="n">EnterCriticalSection</span><span class="p">(</span><span class="n">cs</span><span class="p">);</span>
+<span class="w">    </span><span class="n">task</span><span class="w"> </span><span class="o">&amp;</span><span class="n">ret</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">_queue</span><span class="p">.</span><span class="n">remove</span><span class="p">();</span>
+<span class="w">    </span><span class="n">LeaveCriticalSection</span><span class="p">(</span><span class="n">cs</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">ret</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3>二、应用时的伪代码</h3>
+<p>线程池的创建，通常在主线程中进行：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">queue</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">TaskQueue</span><span class="p">(</span><span class="n">queueSize</span><span class="p">);</span>
+<span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">ThreadPool</span><span class="p">(</span><span class="n">queue</span><span class="p">,</span><span class="w"> </span><span class="n">poolSize</span><span class="p">);</span>
+</code></pre></div>
+
+<p>某个外部线程的执行片段：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">//...</span>
+<span class="n">task</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">Task</span><span class="p">();</span>
+<span class="c1">//...</span>
+<span class="n">queue</span><span class="p">.</span><span class="n">add</span><span class="p">(</span><span class="n">task</span><span class="p">);</span>
+</code></pre></div>
+
+<h3>三、小结</h3>
+<p>用上述思路实现的线程池，在实现了线程池功能的同时，也提供了任务队列缓存功能，看起来似乎不错。</p>
+<p>但仔细思考我们就会发现，线程池的内部实现调用了任务队列的操作接口，使得线程池和队列耦合了起来。</p>
+<h2>JDK 实现线程池的思路</h2>
+<h3>一、基本思路</h3>
+<p>线程池内部维护一个线程数组。线程池对外提供一个 execute(task) 接口，内部回调 task.run() 方法。</p>
+<p>外部线程的执行流程：</p>
+<ol>
+<li>产生任务；</li>
+<li>把任务直接交给线程池执行，当然也可以交给一个任务管理器来执行：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">pool</span><span class="p">.</span><span class="na">execute</span><span class="p">(</span><span class="n">task</span><span class="p">);</span>
+</code></pre></div>
+
+<ol start="3">
+<li>如果需要，重复上述步骤。</li>
+</ol>
+<p>线程池的执行过程：</p>
+<ol>
+<li>如果有任务且池中有空余线程，则执行任务；</li>
+<li>否则，池中线程阻塞等待；</li>
+<li>重复以上过程。</li>
+</ol>
+<h3>二、应用时的伪代码</h3>
+<p>线程池的创建：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">ThreadPool</span><span class="p">(</span><span class="n">poolSize</span><span class="p">);</span>
+</code></pre></div>
+
+<p>某个外部线程的执行片段：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">//...</span>
+<span class="n">task</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">Task</span><span class="p">();</span>
+<span class="c1">//...</span>
+<span class="n">pool</span><span class="p">.</span><span class="na">execute</span><span class="p">(</span><span class="n">task</span><span class="p">);</span>
+<span class="n">queue</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">TaskQueue</span><span class="p">(</span><span class="n">queueSize</span><span class="p">);</span>
+</code></pre></div>
+
+<h3>三、小结</h3>
+<p>可以发现，JDK 的线程池在实现时，做到了完全与队列剥离。不但降低了复杂度，而且容易通过编写外部的任务管理器来调度线程。</p>
+<p>JDK 线程池的设计，与我以前自己设计的线程池相比，更符合 SRP（单一职责原则）和低耦合原则，代码也更容易维护。值得好好学习！</p>
+<p>(https://blog.csdn.net/DLite/article/details/4132885)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>linux下用ACE获取主机名一个Bug · DLite 的技术博客</title>
+<meta name="description" content="linux下用ACE获取主机名一个Bug">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-12 · C/C++编程</p>
+      <h1>linux下用ACE获取主机名一个Bug</h1>
+    </header>
+    <p>在 Linux 2.6 下使用 ACE 根据地址解析主机名的时候，发现一个 BUG。</p>
+<p>解析用的 ACE 函数是 <code>ACE_INET_Addr::get_host_name</code>，查看源码发现，这个函数最终调用了 glibc2 中的 <code>gethostbyaddr_r</code> 函数。在 OS_NS_netdb.inl 文件中 128～141 行是相关实现（原文此处为源码截图，现已失效）。</p>
+<p>上面的问题在于，<code>gethostbyaddr_r</code> 这个函数出错时，返回值也可能为 0。所以，根据返回值为 0 判断成功是不对的。判断是否执行成功，需要判断错误号 <code>*h_errnop</code> 的值是否为 0。</p>
+<p>例如，我测试执行的时候，就发现 <code>*h_errnop == 1</code>（即 <code>HOST_NOT_FOUND</code>）、返回值 = 0 的情况。</p>
+<p>不过，这个问题最终根源更可能是 glibc2 的实现错误。因为，在 Linux 文档中，虽然没有找到关于 <code>gethostbyaddr_r</code> 返回值的表述，但有关于 <code>gethostbyname_r</code> 和 <code>gethostbyname2_r</code> 的返回值描述，其中提到：&rdquo;These return 0 on success and non-zero on error.&rdquo;（成功返回 0，出错返回非 0。）</p>
+<p>而且，从这个函数设计的角度来说，出错时返回值也不应该为 0。</p>
+<p>先记下来再说。</p>
+<hr />
+<p>补充：</p>
+<p>又查看了 glibc2.1.12 的源码，调用路径为：</p>
+<div class="codehilite"><pre><span></span><code>__gethostbyaddr_r --&gt; __gethostbyaddr2_r --&gt; __nss_hostname_digits_dots
+</code></pre></div>
+
+<p>当 <code>*h_errnop == HOST_NOT_FOUND</code> 时，返回值为 <code>errno</code>，但此时 <code>*h_errnop != errno</code>，因此 BUG 应该在这里。</p>
+<p>注：<code>h_errnop</code> 是为了函数可重入而引入、用来代替 <code>errno</code> 的。</p>
+<p>(https://blog.csdn.net/DLite/article/details/5879843)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

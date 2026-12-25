@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POSIX.1b定义的几种时钟类型 · DLite 的技术博客</title>
+<meta name="description" content="POSIX.1b定义的几种时钟类型">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-10-22 · 系统与底层</p>
+      <h1>POSIX.1b定义的几种时钟类型</h1>
+    </header>
+    <p>定义在 <code>include/linux/time.h</code> 中：</p>
+<div class="codehilite"><pre><span></span><code>CLOCK_REALTIME
+       Systemwide realtime clock.
+
+CLOCK_MONOTONIC
+       Represents monotonic time. Cannot be set.
+
+CLOCK_PROCESS_CPUTIME_ID
+       High resolution per-process timer.
+
+CLOCK_THREAD_CPUTIME_ID
+       Thread-specific timer.
+
+CLOCK_REALTIME_HR
+       High resolution version of CLOCK_REALTIME.
+
+CLOCK_MONOTONIC_HR
+       High resolution version of CLOCK_MONOTONIC.
+</code></pre></div>
+
+<p>各时钟含义如下：</p>
+<ul>
+<li><code>CLOCK_REALTIME</code>：系统级实时时钟。</li>
+<li><code>CLOCK_MONOTONIC</code>：单调时间，不可被设置。</li>
+<li><code>CLOCK_PROCESS_CPUTIME_ID</code>：高分辨率的进程级定时器。</li>
+<li><code>CLOCK_THREAD_CPUTIME_ID</code>：线程专用定时器。</li>
+<li><code>CLOCK_REALTIME_HR</code>：<code>CLOCK_REALTIME</code> 的高分辨率版本。</li>
+<li><code>CLOCK_MONOTONIC_HR</code>：<code>CLOCK_MONOTONIC</code> 的高分辨率版本。</li>
+</ul>
+<p>如无特殊注明，这些时钟可以通过 <code>clock_gettime</code>、<code>clock_settime</code> 获得和设置。</p>
+<p>(https://blog.csdn.net/DLite/article/details/5959783)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

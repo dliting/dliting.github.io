@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercurial安装配置（1）—CentOS · DLite 的技术博客</title>
+<meta name="description" content="Mercurial安装配置（1）—CentOS">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-11-26 · 软件工程</p>
+      <h1>Mercurial安装配置（1）—CentOS</h1>
+    </header>
+    <h2>1、下载最新版源码</h2>
+<p>http://mercurial.selenic.com/downloads/</p>
+<p>解压后，先看看 README。</p>
+<h2>2、编译</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># make</span>
+</code></pre></div>
+
+<p>报错：</p>
+<div class="codehilite"><pre><span></span><code>abort: couldn&#39;t generate documentation: docutils module is missing
+</code></pre></div>
+
+<p>这是缺少 docutils 模块，安装之：</p>
+<div class="codehilite"><pre><span></span><code>yum<span class="w"> </span>install<span class="w"> </span>docutils
+</code></pre></div>
+
+<h2>3、安装在缺省目录下（/usr/local）</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># make install</span>
+</code></pre></div>
+
+<h2>4、测试</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># hg debuginstall</span>
+</code></pre></div>
+
+<p>提示没有用户名，这个是需要 hg 的提交用户。</p>
+<p>源码中 contrib 文件夹下提供了一个 sample.hgrc，拷贝到 HOME 下修改：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># cp sample.hgrc ~/.hgrc</span>
+</code></pre></div>
+
+<p>它类似于 ini 文件，修改 <code>[ui]</code> 下的 username 即可。</p>
+<p>再次测试通过。</p>
+<h2>5、官方中文教程</h2>
+<p>http://mercurial.selenic.com/wiki/ChineseTutorial</p>
+<p>(https://blog.csdn.net/DLite/article/details/6038211)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

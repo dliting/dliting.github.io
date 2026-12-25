@@ -378,14 +378,14 @@ def main():
     ens.sort(key=lambda c: c["meta"].get("date", ""))
     zhs.sort(key=lambda c: c["meta"].get("date", ""), reverse=True)
 
-    # slug 唯一性门禁（路由冲突 = 生成互相覆盖，构建期必须拦截）
+    # slug 唯一性门禁（按语言判重：en 输出 articles/、zh 输出 zh/articles/，同名不互相覆盖）
     seen = {}
     for c in content:
-        s = c["meta"]["slug"]
-        if s in seen:
-            raise SystemExit("sitegen: duplicate slug %r (%s vs %s)"
-                             % (s, seen[s], c["meta"]["lang"]))
-        seen[s] = c["meta"]["lang"]
+        key = (c["meta"]["lang"], c["meta"]["slug"])
+        if key in seen:
+            raise SystemExit("sitegen: duplicate slug %r in %s"
+                             % (c["meta"]["slug"], c["meta"]["lang"]))
+        seen[key] = True
 
     # CSDN id -> {lang: 站内 URL}，供交叉引用本地化（英文链英文、中文链中文）
     id2page = {}

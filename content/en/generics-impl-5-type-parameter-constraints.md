@@ -228,7 +228,7 @@ int generic = add<byte>(x, y);
 int wide = add<int>(100, 28);
 ```
 
-![Diagram of the two generic calls' return values and the conversions on assignment](https://i-blog.csdnimg.cn/direct/64080ed25e344b28a0e9e277e90b5283.png)
+![Diagram of the two generic calls' return values and the conversions on assignment](/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns.png)
 
 ### Literals Out of Range
 

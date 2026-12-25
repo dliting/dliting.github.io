@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装Sybase ASE 15.15.0.2 for Linux的注意事项 · DLite 的技术博客</title>
+<meta name="description" content="安装Sybase ASE 15.15.0.2 for Linux的注意事项">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-04-08 · 数据库</p>
+      <h1>安装Sybase ASE 15.15.0.2 for Linux的注意事项</h1>
+    </header>
+    <p>今天在CentOS 5上安装了Sybase ASE 15.0.2 Express Edition for Linux。</p>
+<h2>1、Express Edition 的限制</h2>
+<ol>
+<li>最多能使用一个CPU；</li>
+<li>最多能使用内存2GB；</li>
+<li>最多用5GB设备文件磁盘空间。</li>
+</ol>
+<h2>2、安装前准备</h2>
+<ol>
+<li>创建操作系统的sybase用户、设置文件和目录权限；</li>
+<li>检查和修改共享内存设置：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="c1"># /sbin/sysctl kernel.shmmax</span>
+<span class="c1"># /sbin/sysctl -w kernel.shmmax=nnn</span>
+</code></pre></div>
+
+<h2>3、安装命令</h2>
+<p>好像只能用 setup -console 命令行模式安装，没仔细研究其他方式的可行性。</p>
+<div class="codehilite"><pre><span></span><code>setup<span class="w"> </span>-console
+</code></pre></div>
+
+<h2>4、创建服务</h2>
+<p>可以在安装的最后创建，也可以单独执行命令创建服务。我选择后者，使用 asecfg 创建。</p>
+<p>要通过其他用户 su - sybase 使用图形界面，需要执行：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># rhost +</span>
+<span class="c1"># su - sybase</span>
+$<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="nv">DISPLAY</span><span class="o">=</span>:0.0
+</code></pre></div>
+
+<p>但是打开配置界面时还遇到一些错误：</p>
+<div class="codehilite"><pre><span></span><code>Warning: translation table syntax error: Unknown keysym name:  osfCancel
+Warning: ... found while parsing &#39;&lt;Key&gt;osfCancel                :CancelDrag()  &#39;
+Warning: String to TranslationTable conversion encountered errors
+Warning: translation table syntax error: Unknown keysym name:  osfActivate
+</code></pre></div>
+
+<p>上网查了一下，执行下面的命令就好了：</p>
+<div class="codehilite"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">XKEYSYMDB</span><span class="o">=</span>/usr/share/X11/XKeysymDB
+</code></pre></div>
+
+<p>接下来又遇到创建master设备不成功：</p>
+<div class="codehilite"><pre><span></span><code>Building master device...
+
+Task failed
+</code></pre></div>
+
+<p>这和Sybase ASE引用的链接库有关，需要再设一个环境变量：</p>
+<div class="codehilite"><pre><span></span><code><span class="nv">LD_POINTER_GUARD</span><span class="o">=</span><span class="m">0</span>
+</code></pre></div>
+
+<p>终于好了。有几个地方虽然设置了，但不了解具体含义，先记录下来，有时间再仔细看。</p>
+<p>(https://blog.csdn.net/DLite/article/details/4057021)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

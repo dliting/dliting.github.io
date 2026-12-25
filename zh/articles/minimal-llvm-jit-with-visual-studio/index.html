@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用Visual Studio实现一个最小的LLVM JIT程序 · DLite 的技术博客</title>
+<meta name="description" content="用Visual Studio实现一个最小的LLVM JIT程序">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2014-01-11 · C/C++编程</p>
+      <h1>用Visual Studio实现一个最小的LLVM JIT程序</h1>
+    </header>
+    <p>因工作需要，最近两天刚开始看 LLVM。因为 LLVM 官方用了 CMake，对于直接构建 VC++ 工程介绍的比较少，所以我尝试从零开始，用 VC 写了一个最简单的 LLVM JIT 小例子，下面是具体步骤。</p>
+<h2>一、安装配置 LLVM</h2>
+<p>下载并用 VS 编译安装 LLVM，可以参考 <a href="http://llvm.org/docs/GettingStartedVS.html">LLVM 官方 Visual Studio 构建指南</a>。</p>
+<h2>二、创建和配置项目</h2>
+<ol>
+<li>用 VS 新建一个空的 C++ 项目，添加一个 main.cpp 文件，用于写下面的代码。</li>
+</ol>
+<p>包含目录：</p>
+<div class="codehilite"><pre><span></span><code>$LLVM\include
+</code></pre></div>
+
+<p>库目录：</p>
+<div class="codehilite"><pre><span></span><code>$LLVM\lib
+</code></pre></div>
+
+<ol start="3">
+<li>在项目属性中添加 C++ 预处理宏：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>_SCL_SECURE_NO_WARNINGS
+_CRT_SECURE_NO_WARNINGS
+</code></pre></div>
+
+<ol start="4">
+<li>在链接属性中添加以下库：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>LLVMJIT.lib
+LLVMX86CodeGen.lib
+LLVMExecutionEngine.lib
+LLVMAsmPrinter.lib
+LLVMSelectionDAG.lib
+LLVMX86Desc.lib
+LLVMMCParser.lib
+LLVMCodeGen.lib
+LLVMX86AsmPrinter.lib
+LLVMX86Info.lib
+LLVMScalarOpts.lib
+LLVMX86Utils.lib
+LLVMInstCombine.lib
+LLVMTransformUtils.lib
+LLVMipa.lib
+LLVMAnalysis.lib
+LLVMTarget.lib
+LLVMCore.lib
+LLVMMC.lib
+LLVMObject.lib
+LLVMSupport.lib
+</code></pre></div>
+
+<p>JIT 的配置依赖于 CPU 和操作系统，不同的平台需要包含的库文件有所差异。</p>
+<ol start="5">
+<li>在 VS 中禁用警告：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>4244;4800
+</code></pre></div>
+
+<p>下面的程序用 LLVM IR 指令实现两个浮点数加法，用 JIT 实现：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/ExecutionEngine/ExecutionEngine.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/Module.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/Constants.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/Function.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/DerivedTypes.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/Type.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/LLVMContext.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/IR/IRBuilder.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/Analysis/Verifier.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/Support/TargetSelect.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/ExecutionEngine/JIT.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;iostream&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;vector&gt;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">CalcSum</span><span class="p">(</span><span class="kt">double</span><span class="w"> </span><span class="n">nArg1</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">nArg2</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">using</span><span class="w"> </span><span class="k">namespace</span><span class="w"> </span><span class="nn">llvm</span><span class="p">;</span>
+<span class="w">    </span><span class="n">InitializeNativeTarget</span><span class="p">();</span>
+<span class="w">    </span><span class="n">LLVMContext</span><span class="w"> </span><span class="o">&amp;</span><span class="n">context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">getGlobalContext</span><span class="p">();</span>
+<span class="w">    </span><span class="n">Module</span><span class="w"> </span><span class="k">module</span><span class="p">(</span><span class="s">&quot;my module&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Create the JIT.  This takes ownership of the module.</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="w"> </span><span class="n">sError</span><span class="p">;</span>
+<span class="w">    </span><span class="n">ExecutionEngine</span><span class="w"> </span><span class="o">*</span><span class="n">pExecutor</span><span class="w"> </span><span class="o">=</span>
+<span class="w">        </span><span class="n">EngineBuilder</span><span class="p">(</span><span class="o">&amp;</span><span class="k">module</span><span class="p">).</span><span class="n">setErrorStr</span><span class="p">(</span><span class="o">&amp;</span><span class="n">sError</span><span class="p">).</span><span class="n">create</span><span class="p">();</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">pExecutor</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Creating ExecutionEngine error: %s</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">sError</span><span class="p">.</span><span class="n">c_str</span><span class="p">());</span>
+<span class="w">        </span><span class="n">exit</span><span class="p">(</span><span class="n">EINVAL</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">IRBuilder</span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="n">builder</span><span class="p">(</span><span class="n">context</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Create a function type without params.</span>
+<span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">Type</span><span class="o">*&gt;</span><span class="w"> </span><span class="n">args</span><span class="p">;</span>
+<span class="w">    </span><span class="n">FunctionType</span><span class="w"> </span><span class="o">*</span><span class="n">pFuncType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FunctionType</span><span class="o">::</span><span class="n">get</span><span class="p">(</span>
+<span class="w">        </span><span class="n">Type</span><span class="o">::</span><span class="n">getDoubleTy</span><span class="p">(</span><span class="n">context</span><span class="p">),</span><span class="w"> </span><span class="n">args</span><span class="p">,</span><span class="w"> </span><span class="nb">false</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Create a function with external linkage.</span>
+<span class="w">    </span><span class="n">Function</span><span class="w"> </span><span class="o">*</span><span class="n">pFunc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Function</span><span class="o">::</span><span class="n">Create</span><span class="p">(</span>
+<span class="w">        </span><span class="n">pFuncType</span><span class="p">,</span><span class="w"> </span><span class="n">Function</span><span class="o">::</span><span class="n">ExternalLinkage</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Foo&quot;</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="k">module</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Create the entry basic block.</span>
+<span class="w">    </span><span class="n">BasicBlock</span><span class="w"> </span><span class="o">*</span><span class="n">pBlock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BasicBlock</span><span class="o">::</span><span class="n">Create</span><span class="p">(</span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;entry&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">pFunc</span><span class="p">);</span>
+<span class="w">    </span><span class="n">builder</span><span class="p">.</span><span class="n">SetInsertPoint</span><span class="p">(</span><span class="n">pBlock</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Generate the codes: nArg1 + nArg2.</span>
+<span class="w">    </span><span class="n">Value</span><span class="w"> </span><span class="o">*</span><span class="n">pV1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ConstantFP</span><span class="o">::</span><span class="n">get</span><span class="p">(</span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">APFloat</span><span class="p">(</span><span class="n">nArg1</span><span class="p">));</span>
+<span class="w">    </span><span class="n">Value</span><span class="w"> </span><span class="o">*</span><span class="n">pV2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ConstantFP</span><span class="o">::</span><span class="n">get</span><span class="p">(</span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">APFloat</span><span class="p">(</span><span class="n">nArg2</span><span class="p">));</span>
+<span class="w">    </span><span class="n">Value</span><span class="w"> </span><span class="o">*</span><span class="n">pRetVal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">builder</span><span class="p">.</span><span class="n">CreateFAdd</span><span class="p">(</span><span class="n">pV1</span><span class="p">,</span><span class="w"> </span><span class="n">pV2</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;addtmp&quot;</span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">pRetVal</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// Error reading body, remove function.</span>
+<span class="w">        </span><span class="n">pFunc</span><span class="o">-&gt;</span><span class="n">eraseFromParent</span><span class="p">();</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">cerr</span><span class="w"> </span><span class="o">&lt;&lt;</span><span class="w"> </span><span class="s">&quot;Reading function body error.</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">;</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">ENOENT</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="c1">// Finish off the function.</span>
+<span class="w">    </span><span class="n">builder</span><span class="p">.</span><span class="n">CreateRet</span><span class="p">(</span><span class="n">pRetVal</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Validate the generated code, checking for consistency.</span>
+<span class="w">    </span><span class="n">verifyFunction</span><span class="p">(</span><span class="o">*</span><span class="n">pFunc</span><span class="p">);</span>
+
+<span class="w">    </span><span class="n">pFunc</span><span class="o">-&gt;</span><span class="n">dump</span><span class="p">();</span>
+
+<span class="w">    </span><span class="c1">// JIT the function, returning a function pointer.</span>
+<span class="w">    </span><span class="kt">void</span><span class="w"> </span><span class="o">*</span><span class="n">pJITFunc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pExecutor</span><span class="o">-&gt;</span><span class="n">getPointerToFunction</span><span class="p">(</span><span class="n">pFunc</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Cast it to the right type (takes no arguments, returns a double) so we</span>
+<span class="w">    </span><span class="c1">// can call it as a native function.</span>
+<span class="w">    </span><span class="kt">double</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="n">pf</span><span class="p">)()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">double</span><span class="w"> </span><span class="p">(</span><span class="o">*</span><span class="p">)())(</span><span class="kt">intptr_t</span><span class="p">)</span><span class="n">pJITFunc</span><span class="p">;</span>
+<span class="w">    </span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Evaluated: %f + %f = %f</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">nArg1</span><span class="p">,</span><span class="w"> </span><span class="n">nArg2</span><span class="p">,</span><span class="w"> </span><span class="n">pf</span><span class="p">());</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="n">main</span><span class="p">()</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">CalcSum</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span><span class="w"> </span><span class="mi">200</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h2>四、注意事项</h2>
+<ol>
+<li>一定要包含下面的头文件：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;llvm/ExecutionEngine/JIT.h&gt;</span>
+</code></pre></div>
+
+<ol start="2">
+<li>
+<p>官方用 automake 配置一个 LLVM 项目的例子，参见 <a href="http://llvm.org/docs/Projects.html">LLVM 官方项目示例</a>。</p>
+</li>
+<li>
+<p>上面的程序中：</p>
+</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="n">pFunc</span><span class="o">-&gt;</span><span class="n">dump</span><span class="p">();</span>
+</code></pre></div>
+
+<p>表示输出 LLVM IR 指令。输出结果如下：</p>
+<div class="codehilite"><pre><span></span><code>define double @Foo() {
+entry:
+  ret double 3.000000e+02
+}
+Evaluated: 100.000000 + 200.000000 = 300.000000
+</code></pre></div>
+
+<p>最后一行的结果是 JIT 指令运行得到的。注意，缺省情况下，LLVM 对于输出的中间指令已经进行了常量折叠。</p>
+<ol start="4">
+<li>VC 工程的附加编译和链接选项设置，也可以用 llvm-config 命令生成：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>llvm-config<span class="w"> </span>--cppflags<span class="w"> </span>--ldflags<span class="w"> </span>--libs<span class="w"> </span>core<span class="w"> </span>support
+</code></pre></div>
+
+<p>(https://blog.csdn.net/DLite/article/details/18142645)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

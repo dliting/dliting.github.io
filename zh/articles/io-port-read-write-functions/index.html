@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>几个常用IO端口读写函数 · DLite 的技术博客</title>
+<meta name="description" content="几个常用IO端口读写函数">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2008-07-29 · 其他</p>
+      <h1>几个常用IO端口读写函数</h1>
+    </header>
+    <p>DOS中，几个常用端口读写函数：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">inport</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">prot</span><span class="p">);</span><span class="w">       </span><span class="c1">//从指定的输入端口读入一个字,并返回这个字</span>
+<span class="kt">int</span><span class="w"> </span><span class="nf">inportb</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">port</span><span class="p">);</span><span class="w">       </span><span class="c1">//从指定的输入端口读入一个字节,并返回这个字节</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">outport</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">port</span><span class="p">,</span><span class="kt">int</span><span class="w"> </span><span class="n">word</span><span class="p">);</span><span class="w"> </span><span class="c1">//将字word写入指定的输出端口port</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">outportb</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">port</span><span class="p">,</span><span class="kt">char</span><span class="w"> </span><span class="n">byte</span><span class="p">);</span><span class="w"> </span><span class="c1">//将字节byte写入指定的输出端口port</span>
+</code></pre></div>
+
+<p>这些功能可以通过宏定义实现：</p>
+<p>对于IO空间映射在存储空间的结构，输入输出处理：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#define inp(port) (*((volatile byte *)(port)))</span>
+<span class="cp">#define inpw(port) (*((volatile word *)(port)))</span>
+<span class="cp">#define inpdw(port) (*((volatile dword *)(port)))</span>
+<span class="cp">#define outp(port,val) (*((volatile byte *)(port))=((byte)(val)))</span>
+<span class="cp">#define outpw(port, val) (*((volatile word *)(port))=((word)(val)))</span>
+<span class="cp">#define outpdw(port, val) (*((volatile dword *)(port))=((dword)(val)))</span>
+</code></pre></div>
+
+<p>dos下读端口。在dos下就是读内存，读内存就是取某一个地址的内容，比如读n端口就是读取内存n处的内容，</p>
+<div class="codehilite"><pre><span></span><code><span class="p">(</span><span class="o">*</span><span class="p">((</span><span class="k">volatile</span><span class="w"> </span><span class="n">byte</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="p">(</span><span class="n">port</span><span class="p">)))</span>
+</code></pre></div>
+
+<p>其实就是：</p>
+<div class="codehilite"><pre><span></span><code><span class="o">*</span><span class="p">(</span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">port</span>
+</code></pre></div>
+
+<p>在BC3.1自带的dos.h中，定义如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="cp">#ifndef _PORT_DEFS</span>
+<span class="kt">unsigned</span><span class="w">        </span><span class="n">_Cdecl</span><span class="w"> </span><span class="nf">inport</span><span class="w"> </span><span class="p">(</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="n">__portid</span><span class="w"> </span><span class="p">);</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">char</span><span class="w">   </span><span class="n">_Cdecl</span><span class="w"> </span><span class="nf">inportb</span><span class="p">(</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="n">__portid</span><span class="w"> </span><span class="p">);</span>
+<span class="kt">unsigned</span><span class="w">        </span><span class="n">_Cdecl</span><span class="w"> </span><span class="nf">inpw</span><span class="w">   </span><span class="p">(</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="n">__portid</span><span class="w"> </span><span class="p">);</span>
+<span class="kt">int</span><span class="w">             </span><span class="n">_Cdecl</span><span class="w"> </span><span class="nf">inp</span><span class="w">    </span><span class="p">(</span><span class="w"> </span><span class="kt">unsigned</span><span class="w"> </span><span class="n">__portid</span><span class="w"> </span><span class="p">);</span>
+<span class="cp">#endif</span>
+</code></pre></div>
+
+<p>在VC的C运行库中，说明如下：</p>
+<p>Outputs a byte (_outp), a word (_outpw), or a double word (_outpd) at a port：</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">_outp</span><span class="p">(</span>
+<span class="w">   </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">short</span><span class="w"> </span><span class="n">port</span><span class="p">,</span>
+<span class="w">   </span><span class="kt">int</span><span class="w"> </span><span class="n">databyte</span>
+<span class="p">);</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">short</span><span class="w"> </span><span class="nf">_outpw</span><span class="p">(</span>
+<span class="w">   </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">short</span><span class="w"> </span><span class="n">port</span><span class="p">,</span>
+<span class="w">   </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">short</span><span class="w"> </span><span class="n">dataword</span>
+<span class="p">);</span>
+<span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="nf">_outpd</span><span class="p">(</span>
+<span class="w">   </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">short</span><span class="w"> </span><span class="n">port</span><span class="p">,</span>
+<span class="w">   </span><span class="kt">unsigned</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">dataword</span>
+<span class="p">);</span>
+</code></pre></div>
+
+<p>VC中，outputb和inportb对应的函数为_inp和_outp。使用时需要<code>&lt;conio.h&gt;</code>头文件。建议使用_inp和 _outp，而不是使用inp和outp。因为_inp和_outp在Debug和Release都可以使用，而inp和outp只能用于Release 设置。如果在 Debug设置时使用inp和outp，编译时不会错，但会产生链接错误如下：</p>
+<div class="codehilite"><pre><span></span><code>error LINK2001:Unresolved external symbol _inp
+error LINK2001:Unresolved external symbol _outp
+fatal error LNK1120:2 Unresolved externals.
+</code></pre></div>
+
+<p>以上方法只适用于Win9x，在Windows NT/2000下任何硬件I/O操作均需要通过设备启动程序。</p>
+<p>可以借助<a href="http://www.microsoft.com/ddk">DDK</a>编写设备驱动程序。当然你也可以购买现成的软件，如<a href="http://china.zealsoft.com/cn/ntport/">ntport</a>。</p>
+<p>Windows的开发同DOS开发有很大的不同。如果你设计的是控制台程序，那么整个程序运行起来更DOS程序差不多，这时你可以象在 DOS中一样使用标准输出函数。如果你设计的是图形界面的程序，那么所有C和C++的标准输入/输出函数都不再能使用了。可以使用TextOut或 DrawText输出文字。</p>
+<p>(https://blog.csdn.net/DLite/article/details/2732204)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

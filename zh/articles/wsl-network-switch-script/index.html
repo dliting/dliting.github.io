@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WSL 网络环境快速切换脚本 · DLite 的技术博客</title>
+<meta name="description" content="WSL 网络环境快速切换脚本">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-27 · 系统与底层</p>
+      <h1>WSL 网络环境快速切换脚本</h1>
+    </header>
+    <p>日常使用WSL做开发时，经常需要对接Windows本地网络服务，方便下载开源软件、获取开发者资源等。每次手动配置相关环境变量切换比较麻烦，还容易输错。这里分享一个带命令行参数的WSL网络环境控制脚本，可以一键开启/关闭、自定义端口，适配Windows本地的网络服务，简化配置操作。</p>
+<h2>一、核心功能</h2>
+<ul>
+<li>支持<code>start</code>（开启）、<code>stop</code>（关闭）、<code>help</code>（帮助）3类命令，操作简单</li>
+<li>默认端口7897，支持自定义端口（如7890），适配不同本地服务</li>
+<li>彩色提示信息，成功、错误、提示信息区分清楚，方便排查问题</li>
+<li>只在当前终端会话生效，不会修改全局环境，减少误配置风险</li>
+</ul>
+<h2>二、完整脚本（直接复制）</h2>
+<p>脚本命名为 <code>proxyctl.sh</code>（ctl=control，方便记忆），内容如下：</p>
+<div class="codehilite"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># WSL HTTP/HTTPS网络环境一键控制脚本</span>
+<span class="c1"># 用法：./proxyctl.sh [start/stop/help] [可选端口]</span>
+
+<span class="nv">DEFAULT_PORT</span><span class="o">=</span><span class="s2">&quot;7897&quot;</span><span class="w">  </span><span class="c1"># 默认端口，可根据自身本地服务修改</span>
+
+<span class="c1"># 开启网络环境（支持自定义端口）</span>
+enable_proxy<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">local</span><span class="w"> </span><span class="nv">port</span><span class="o">=</span><span class="nv">$1</span>
+<span class="w">    </span><span class="nb">local</span><span class="w"> </span><span class="nv">proxy_addr</span><span class="o">=</span><span class="s2">&quot;http://127.0.0.1:</span><span class="nv">$port</span><span class="s2">&quot;</span>
+<span class="w">    </span><span class="nb">export</span><span class="w"> </span><span class="nv">HTTP_PROXY</span><span class="o">=</span><span class="nv">$proxy_addr</span>
+<span class="w">    </span><span class="nb">export</span><span class="w"> </span><span class="nv">HTTPS_PROXY</span><span class="o">=</span><span class="nv">$proxy_addr</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[32m✅ 网络环境已开启！\033[0m&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[36m🔌 地址：</span><span class="nv">$proxy_addr</span><span class="s2">\033[0m&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># 关闭网络环境</span>
+disable_proxy<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">unset</span><span class="w"> </span>HTTP_PROXY
+<span class="w">    </span><span class="nb">unset</span><span class="w"> </span>HTTPS_PROXY
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[32m✅ 网络环境已关闭！\033[0m&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># 帮助信息</span>
+show_help<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[34m===== WSL网络环境控制脚本用法 =====\033[0m&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;命令格式：./proxyctl.sh [命令] [可选端口]&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;支持命令：&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  start    开启（默认端口</span><span class="nv">$DEFAULT_PORT</span><span class="s2">，如：./proxyctl.sh start 7890）&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  stop     关闭（无参数）&quot;</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;  help     显示帮助信息（无参数）&quot;</span>
+<span class="o">}</span>
+
+<span class="c1"># 主逻辑：处理命令行参数</span>
+<span class="k">case</span><span class="w"> </span><span class="nv">$1</span><span class="w"> </span><span class="k">in</span>
+<span class="w">    </span>start<span class="o">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-n<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="o">[[</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">=</span>~<span class="w"> </span>^<span class="o">[</span><span class="m">0</span>-9<span class="o">]</span>+$<span class="w"> </span><span class="o">]]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">                </span>enable_proxy<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$2</span><span class="s2">&quot;</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="w">                </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[31m❌ 错误：端口必须为纯数字！\033[0m&quot;</span>
+<span class="w">                </span>show_help
+<span class="w">                </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="w">            </span><span class="k">fi</span>
+<span class="w">        </span><span class="k">else</span>
+<span class="w">            </span>enable_proxy<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$DEFAULT_PORT</span><span class="s2">&quot;</span>
+<span class="w">        </span><span class="k">fi</span>
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span>stop<span class="o">)</span>
+<span class="w">        </span>disable_proxy
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span><span class="nb">help</span><span class="o">)</span>
+<span class="w">        </span>show_help
+<span class="w">        </span><span class="p">;;</span>
+<span class="w">    </span>*<span class="o">)</span>
+<span class="w">        </span><span class="nb">echo</span><span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;\033[31m❌ 错误：无效命令！\033[0m&quot;</span>
+<span class="w">        </span>show_help
+<span class="w">        </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+<span class="w">        </span><span class="p">;;</span>
+<span class="k">esac</span>
+</code></pre></div>
+
+<h2>三、使用步骤（3步上手）</h2>
+<h3>1. 创建脚本文件</h3>
+<p>在WSL终端执行命令，创建空白脚本：</p>
+<div class="codehilite"><pre><span></span><code>touch<span class="w"> </span>proxyctl.sh
+</code></pre></div>
+
+<h3>2. 写入脚本内容</h3>
+<p>用<code>vim</code>编辑文件，粘贴上述完整脚本后保存退出：</p>
+<div class="codehilite"><pre><span></span><code>vim<span class="w"> </span>proxyctl.sh<span class="w">  </span><span class="c1"># 粘贴内容后，按Esc→:→wq保存退出</span>
+</code></pre></div>
+
+<h3>3. 赋予执行权限（仅需1次）</h3>
+<div class="codehilite"><pre><span></span><code>chmod<span class="w"> </span>+x<span class="w"> </span>proxyctl.sh
+</code></pre></div>
+
+<h2>四、快速使用示例</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># 1. 使用默认端口（7897）开启</span>
+./proxyctl.sh<span class="w"> </span>start
+
+<span class="c1"># 2. 使用自定义端口（如7890）开启</span>
+./proxyctl.sh<span class="w"> </span>start<span class="w"> </span><span class="m">7890</span>
+
+<span class="c1"># 3. 关闭</span>
+./proxyctl.sh<span class="w"> </span>stop
+
+<span class="c1"># 4. 查看帮助信息</span>
+./proxyctl.sh<span class="w"> </span><span class="nb">help</span>
+</code></pre></div>
+
+<h2>五、关键注意事项</h2>
+<ol>
+<li>正常使用前提：Windows端对应的本地服务已经启动，监听端口和脚本里配置的端口保持一致（默认7897）；</li>
+<li>生效范围：仅当前终端会话有效，新开终端需要重新执行脚本开启；</li>
+<li>永久生效（可选）：想要新开终端自动加载配置，可以把<code>export HTTP_PROXY=http://127.0.0.1:7897</code>和<code>export HTTPS_PROXY=http://127.0.0.1:7897</code>添加到<code>~/.bashrc</code>，再执行<code>source ~/.bashrc</code>生效；</li>
+<li>端口修改：直接修改脚本中<code>DEFAULT_PORT</code>的值，就能更换默认端口，适配自己的本地服务配置。</li>
+</ol>
+<h2>总结</h2>
+<p>这个脚本省去反复手动设置环境变量的操作，通过简单参数快速切换WSL的本地网络配置，适配Windows本地网络服务的开发场景。脚本逻辑简单、方便复用，配置门槛低，适合经常需要调整WSL本地网络环境的开发者，提升开发时的网络配置效率。</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

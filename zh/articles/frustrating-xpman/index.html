@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>令人郁闷的XPMan · DLite 的技术博客</title>
+<meta name="description" content="令人郁闷的XPMan">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-06-08 · 其他</p>
+      <h1>令人郁闷的XPMan</h1>
+    </header>
+    <p>因工作需要，最近用Delphi写了一个1万多行的小程序，主要供内部使用。为了使用XP风格的界面，在其中使用了XPMan。结果在同事试用的过程中，发现了两个Bug，竟然都是和XPMan相关的。</p>
+<p>上网搜了一下，发现VCL＋ XP Manifest还有许多Bug，现列举如下：</p>
+<ol>
+<li>DropDown风格的TCombobox控件，用BackSpace键删除汉字时，光标定位不准确，还会出现乱码。暂时可以通过重载KeyPress函数写响应的处理过程弥补。</li>
+<li>TLabel和TPanel的背景色不正常；通过设置ParentFont=False;ParentControl3D=False;可以解决。</li>
+<li>放在TFrame上的各种TGraphic派生控件会消失。</li>
+<li>ActionMenubar 和 ActionToolbar的渐变绘制不正常。</li>
+<li>字符集问题：在Win2000下，即使设了Charset，非Ansi字符有时也会显示乱码。</li>
+</ol>
+<p>由此可见，一旦使用了XPMan，往往会陷入&rdquo;the XPMan hell in VCL&rdquo;。这些Bug大多是因为VCL框架没有使用Windows控件标准绘制和资源管理方式，最后只能通过在程序里打补丁的方式暂时解决。</p>
+<p>所以还是从程序中去掉与之相关的代码为好。</p>
+<p>(https://blog.csdn.net/DLite/article/details/780914)</p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>
