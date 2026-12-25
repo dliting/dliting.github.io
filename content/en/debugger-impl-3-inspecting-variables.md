@@ -99,7 +99,7 @@ Run `ndisasm -func dbg_shallow.main dbg_shallow.ncu` to see the disassembly. Two
 
 The `0043` and `00b8` on the left are the two instructions' offsets within the function's bytecode, written in hexadecimal. The `80` on the right is a decimal byte offset measured from the start of the current stack frame's local variable area. `assign` writes an object reference into that slot, and the `var_local` on line 17 is about to read the reference out of it.
 
-![Local variable it sits at offset 80 in the stack frame's local variable area, holding a reference to the Item object on the heap.](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png)
+![Local variable it sits at offset 80 in the stack frame's local variable area, holding a reference to the Item object on the heap.](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals-en.png)
 
 The debugger does not need to execute `var_local` to get this reference. The compiler recorded `it`'s name, type, and storage offset; with that metadata the debugger reads the current stack frame and displays the object according to `Item`'s field layout. Even if the next instruction never uses `it` at all, the variable is still inspectable. In a recursive call, every invocation has its own stack frame, so the same offset can stand for a different value.
 
@@ -133,7 +133,7 @@ Normally, the virtual machine waits for every executing thread to reach a safepo
 
 Two GC phases have to be told apart here. **During synchronization, GC does not need to wait for A, which is already paused. When scanning root references, GC still has to examine A's stack.**
 
-![With thread A paused, GC only waits for the still-running B to reach a safepoint. While scanning A's stack, GC starts from local variable it, follows Item's loc field, and finds the Point object.](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_gc.png)
+![With thread A paused, GC only waits for the still-running B to reach a safepoint. While scanning A's stack, GC starts from local variable it, follows Item's loc field, and finds the Point object.](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_gc-en.png)
 
 When A enters the debugger's paused state, the virtual machine removes it from the threads GC has to wait for. If a GC is already waiting, A's exit counts as reaching a safepoint as well. If A happens to be the last thread to arrive, that collection completes first, and only then does A wait for debug commands. When the user asks to resume execution, A must rejoin GC synchronization first. If a collection is in progress, A must wait for it to finish before it can execute.
 

@@ -77,7 +77,7 @@ s = 3
 
 The arguments are still 1 and 2, so the first call has not finished. The local variable `s` already equals 3: the addition has just been computed, and what runs next is `return s;`. This spot is also an execution location on line 2, but it is not the beginning of the function: breakpoint 1 is registered by function name and binds only the function's first statement, so this time only breakpoint 2 hits. In `ndb`, whether a stop reports a given breakpoint depends on whether this location is in that breakpoint's location list, not on number order.
 
-![Function breakpoint 1 bound to offset 0000; line breakpoint 2 bound to offsets 0000 and 0018. The first stop reports both numbers, the second reports only breakpoint 2.](/assets/img/debugger-impl-2-resolving-binding-breakpoints/debugger_breakpoint_bindings.png)
+![Function breakpoint 1 bound to offset 0000; line breakpoint 2 bound to offsets 0000 and 0018. The first stop reports both numbers, the second reports only breakpoint 2.](/assets/img/debugger-impl-2-resolving-binding-breakpoints/debugger_breakpoint_bindings-en.png)
 
 ## 3. From the Line-Number Table to the Breakpoint Table
 

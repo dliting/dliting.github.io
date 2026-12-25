@@ -10,7 +10,7 @@ When a program hits a breakpoint, how does the IDE know which line to highlight,
 
 Below is the NLang IDE (nide) while it debugs `conc_semaphore.n`. The program is stopped on line 17 of `work`. Along the bottom, from left to right, are five execution contexts, the call stack of the selected task, and the variable `this` in the current frame.
 
-![nide debugging conc_semaphore.n with execution context 1 selected: the call stack shows work and the variables window shows this](/assets/img/debugger-impl-6-ide-communication/debugger_ide_screenshot.webp)
+![nide debugging conc_semaphore.n with execution context 1 selected: the call stack shows work and the variables window shows this](/assets/img/debugger-impl-6-ide-communication/debugger_ide_screenshot-en.png)
 
 The three windows look like they update at the same instant, yet their data comes from three different queries. This post first looks at how the IDE and the debugger divide the work and how messages divide into requests, responses, and events; then a small program replays the communication from setting a breakpoint to inspecting variables; finally, it looks at how program output, user input, and debug messages can share the same pipes without interfering with one another.
 
@@ -22,7 +22,7 @@ If an editor had to reimplement a layer of communication logic for every languag
 
 NLang's toolchain is simpler. `ndb` is NLang's command-line debugger; nide starts it as a subprocess in `--machine` mode, sends commands through the child's standard input, and reads messages from its standard output. The debugger, the virtual machine, and the program run by the virtual machine all live inside that one child process. The two ends speak NLang's own text protocol, and the debugger's diagnostics go out on standard error.
 
-![nide sets breakpoints and starts the program through pipes; after the virtual machine pauses, ndb reports the location and then returns stack frames, variables, and contexts on request](/assets/img/debugger-impl-6-ide-communication/debugger_ide_session.png)
+![nide sets breakpoints and starts the program through pipes; after the virtual machine pauses, ndb reports the location and then returns stack frames, variables, and contexts on request](/assets/img/debugger-impl-6-ide-communication/debugger_ide_session-en.png)
 
 The figure shows two messages that travel in the same direction but mean different things. `bp` is the reply to a set-breakpoint request, while `stopped` is a notice the debugger sends on its own initiative when the program pauses. When the latter arrives depends on how far the program has run.
 
@@ -151,7 +151,7 @@ DAP states the byte count of the body in the message header with `Content-Length
 
 NLang marks the end of a message with a newline. On Windows it is actually a carriage return plus a newline, and that carriage return is dropped before decoding. Look again at the adjacent `output` and `stopped` messages from the session. In the original demo the printed word is Chinese, so its characters span several UTF-8 bytes; suppose the first read stops exactly at the second byte of one of them.
 
-![One character's three UTF-8 bytes split across two reads; the receiver buffers the bytes and cuts whole lines into the program's output and the breakpoint notice](/assets/img/debugger-impl-6-ide-communication/debugger_ide_framing.png)
+![One character's three UTF-8 bytes split across two reads; the receiver buffers the bytes and cuts whole lines into the program's output and the breakpoint notice](/assets/img/debugger-impl-6-ide-communication/debugger_ide_framing-en.png)
 
 The character followed in the figure encodes to `E6 96 AD` in UTF-8; decoded separately, the two reads yield `E6 96` and `AD`, and neither can restore it. nide stores the bytes first and decodes only once a whole line has arrived. The simplified receive logic looks like this.
 

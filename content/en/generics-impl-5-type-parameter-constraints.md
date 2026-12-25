@@ -23,7 +23,7 @@ T add<T: number>(T a, T b) {
 
 In the call `add<int>(100, 28)`, `T` is the type parameter, `number` is its constraint, and `int` is the type argument the caller supplies. Each of the three has its own use. One and the same constraint has two uses. For the author of the function, it says which operations the body may use. For the caller, it limits which types may be passed to the function.
 
-![The compiler checks the function body and the call site against the same constraint; when executing the shared instruction, the VM takes the actual type from the call frame](/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_flow.png)
+![The compiler checks the function body and the call site against the same constraint; when executing the shared instruction, the VM takes the actual type from the call frame](/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_flow-en.png)
 
 ## 1. How the Compiler Represents Constraints
 
@@ -130,7 +130,7 @@ operator "+" is not available for the type parameter "T" under its constraint.
 
 Even if `main` is simplified to `int main() { return 0; }`, with nothing calling `add`, the error persists. The reason lies in the two directions of checking from earlier.
 
-![ordered covers number plus char, string, and enums. Both constraints support comparing values of one type parameter; only number supports same-type addition](/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_checks.png)
+![ordered covers number plus char, string, and enums. Both constraints support comparing values of one type parameter; only number supports same-type addition](/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_checks-en.png)
 
 From the caller's side, `ordered` allows more types in. From the function body's side, the compiler can actually infer fewer conditions from it. Take `enum Color { Red, Green }`, where the two enum values default to 0 and 1. Write `Color.Red + Color.Green` directly and NLang emits an integer addition instruction, yielding the `int` value 1. Even though this specific expression can be added, the result type has already changed. The compiler cannot prove that adding any two `T: ordered` values yields a result of type `T`.
 
@@ -228,7 +228,7 @@ int generic = add<byte>(x, y);
 int wide = add<int>(100, 28);
 ```
 
-![Diagram of the two generic calls' return values and the conversions on assignment](/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns.png)
+![Diagram of the two generic calls' return values and the conversions on assignment](/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns-en.png)
 
 ### Literals Out of Range
 

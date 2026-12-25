@@ -29,7 +29,7 @@ There is also the reverse route: instead of finding execution positions from a s
 
 However a breakpoint is made to work, one hit walks the same few steps between the debugger and the VM: register the breakpoint, notify and pause on the hit, query the call stack and variables during the pause, and resume execution when the continue command arrives.
 
-![The control flow of a single breakpoint hit: the message round-trips between the debugger and the VM.](/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_vm_control_data_flow.png)
+![The control flow of a single breakpoint hit: the message round-trips between the debugger and the VM.](/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_vm_control_data_flow-en.png)
 
 The three mechanisms part company on one point: who is charged for the instant the program stops — whoever rewrote the code has to put it back, whoever consults a table pays one extra check on the execution path. Positions must finally be displayed as source lines, and that too rests on debug information shipped with the artifact: C/C++ has DWARF's line-number table, NLang has one line-number table per function (expanded in section 3).
 
@@ -85,7 +85,7 @@ Execution must still answer "is this offset a statement start", so each function
 
 The three stop points from the previous section (the statement-start positions reached by one execution) are exactly these records: `ndb` finds three records for line 10 and binds all three offsets to breakpoint 1. Every time one of these three positions is reached, the VM must decide whether to pause.
 
-![The breakpoint on line 10 bound to three bytecode positions. After initialization the condition is checked; when the condition holds the loop body runs; after the loop variable is updated, control jumps back to the condition check.](/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_model_loop_anchors.png)
+![The breakpoint on line 10 bound to three bytecode positions. After initialization the condition is checked; when the condition holds the loop body runs; after the loop variable is updated, control jumps back to the condition check.](/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_model_loop_anchors-en.png)
 
 The bitmap has exactly one use: the statement-start check. A frame stores no line number, only the offset currently being executed; when a backtrace or a debugger view needs a line number, that offset is looked up in the line-number table to find which record's range it falls in. The statement start is therefore the checkpoint: when execution reaches one, the debug hook (the integration point the VM leaves for the debugger) asks the session whether this position should stop.
 

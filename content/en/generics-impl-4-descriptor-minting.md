@@ -88,7 +88,7 @@ The `desc` field of both instructions actually holds an index into the module's 
 - A **static entry** records a type that is already settled. The entry referenced by the first instruction stores the full type name `boxes.Box<int>`, so the disassembler prints it directly.
 - A **composition record** describes how to build a type. The record referenced by the second instruction names the template `boxes.Box` and says the first type argument must come from the current `Factory` instance's type information. The 2 in `composition#2` is that record's index in the table.
 
-![Two new instructions in the same show method body. The first takes the descriptor for Box<int> directly; the second derives the descriptor for Box<int> or Box<string> from the T in the current call frame.](/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding.png)
+![Two new instructions in the same show method body. The first takes the descriptor for Box<int> directly; the second derives the descriptor for Box<int> or Box<string> from the T in the current call frame.](/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding-en.png)
 
 The easiest thing to confuse here is **where the object's value and the type arguments come from**. The `v` in `Box(v)` supplies the value to store in the object; the `Box<T>` on the left gives the type being constructed. Even though the runtime can see which object `v` points at, it cannot infer `T` from that.
 
@@ -125,7 +125,7 @@ Now both constructions read `T` from the same place and substitute it into `Box`
 
 Suppose modules A and B both reference `boxes.Box` defined in the same library. They compile separately, each numbering its descriptor table from 0. When the linker merges the two tables, it runs into both cases at once.
 
-![The two modules' local descriptor tables merged into one. Entry 0 of A and entry 0 of B stand for different types, while A's entry 1 and B's entry 0 merge into a single Box<string> entry.](/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking.png)
+![The two modules' local descriptor tables merged into one. Entry 0 of A and entry 0 of B stand for different types, while A's entry 1 and B's entry 0 merge into a single Box<string> entry.](/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking-en.png)
 
 Take the two entry 0s first. A's entry 0 means `Box<int>`, B's means `Box<string>`. If the original indices were reused as-is, B's instructions meant to create a `Box<string>` would end up with the descriptor for `Box<int>`.
 

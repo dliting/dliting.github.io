@@ -35,7 +35,7 @@
 </code></pre></div>
 
 <p>In the call <code>add&lt;int&gt;(100, 28)</code>, <code>T</code> is the type parameter, <code>number</code> is its constraint, and <code>int</code> is the type argument the caller supplies. Each of the three has its own use. One and the same constraint has two uses. For the author of the function, it says which operations the body may use. For the caller, it limits which types may be passed to the function.</p>
-<p><img alt="The compiler checks the function body and the call site against the same constraint; when executing the shared instruction, the VM takes the actual type from the call frame" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_flow.png" /></p>
+<p><img alt="The compiler checks the function body and the call site against the same constraint; when executing the shared instruction, the VM takes the actual type from the call frame" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_flow-en.png" /></p>
 <h2>1. How the Compiler Represents Constraints</h2>
 <p>When parsing <code>add</code>&rsquo;s declaration, the compiler must tie every <code>T</code> in the two parameters and in the return type back to the same type parameter. NLang numbers type parameters in declaration order and stores their constraint lists in the same order. Reduced to a table, <code>add</code>&rsquo;s declaration shows how the pieces link up.</p>
 <table>
@@ -143,7 +143,7 @@ sum.add
 </code></pre></div>
 
 <p>Even if <code>main</code> is simplified to <code>int main() { return 0; }</code>, with nothing calling <code>add</code>, the error persists. The reason lies in the two directions of checking from earlier.</p>
-<p><img alt="ordered covers number plus char, string, and enums. Both constraints support comparing values of one type parameter; only number supports same-type addition" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_checks.png" /></p>
+<p><img alt="ordered covers number plus char, string, and enums. Both constraints support comparing values of one type parameter; only number supports same-type addition" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_constraint_checks-en.png" /></p>
 <p>From the caller&rsquo;s side, <code>ordered</code> allows more types in. From the function body&rsquo;s side, the compiler can actually infer fewer conditions from it. Take <code>enum Color { Red, Green }</code>, where the two enum values default to 0 and 1. Write <code>Color.Red + Color.Green</code> directly and NLang emits an integer addition instruction, yielding the <code>int</code> value 1. Even though this specific expression can be added, the result type has already changed. The compiler cannot prove that adding any two <code>T: ordered</code> values yields a result of type <code>T</code>.</p>
 <p>NLang stipulates directly which operations each family constraint allows. Go&rsquo;s generics let programmers write out type sets: <code>T interface{ ~int | ~string }</code> admits types whose underlying type is <code>int</code> or <code>string</code>. Every type in the set supports same-type <code>+</code>, so <code>return a + b</code> can be written. With integers it adds; with strings it concatenates.</p>
 <h3>Same-Type Addition, Same-Type Result?</h3>
@@ -227,7 +227,7 @@ int generic = add&lt;byte&gt;(x, y);
 int wide = add&lt;int&gt;(100, 28);
 </code></pre></div>
 
-<p><img alt="Diagram of the two generic calls' return values and the conversions on assignment" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns.png" /></p>
+<p><img alt="Diagram of the two generic calls' return values and the conversions on assignment" src="/assets/img/generics-impl-5-type-parameter-constraints/generics_generic_call_returns-en.png" /></p>
 <h3>Literals Out of Range</h3>
 <p>If a number outside <code>byte</code>&rsquo;s range is written directly into the function body, the virtual machine catches the problem before the addition runs. Save the program below as <code>bump.n</code>, and run <code>ncc build bump.n</code> and <code>nvm bump.ncu</code>.</p>
 <div class="codehilite"><pre><span></span><code>import io;

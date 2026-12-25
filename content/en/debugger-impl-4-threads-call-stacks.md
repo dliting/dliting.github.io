@@ -90,7 +90,7 @@ The x86-64 stack grows toward lower addresses, so allocating space uses subtract
 
 Suppose the thread paused after the second step: neither `add` nor `ret` has run yet. To display `#1 parse`, the debugger simulates the effect of those two steps on a copy of the registers. All of this happens without resuming the thread.
 
-![From the stack top 0x1000, skip 40 bytes toward higher addresses, read the return address at 0x1028, then step over 8 more bytes to recover the stack pointer from before the call.](/assets/img/debugger-impl-4-threads-call-stacks/debugger_x64_unwind.png)
+![From the stack top 0x1000, skip 40 bytes toward higher addresses, read the return address at 0x1028, then step over 8 more bytes to recover the stack pointer from before the call.](/assets/img/debugger-impl-4-threads-call-stacks/debugger_x64_unwind-en.png)
 
 The debugger first adds `0x28` to `0x1000`, getting `0x1028`. **`0x1028` is where the return address is stored on the stack**; the 8 bytes read from there are the address of the `call decode` instruction in `parse`. Stepping over those 8 bytes yields the stack pointer from before the call in `parse`: `0x1030`.
 
@@ -140,7 +140,7 @@ To show source line numbers, the virtual machine looks up each frame's `opPc` in
 
 While a task runs, its frames live on the carrier's evaluation stack. Take `thread.join`: the task that calls it cannot continue until another task finishes. If that other task has not finished, the virtual machine moves the waiting task's frames back into its execution context so the carrier can run other tasks. When the task resumes, whichever carrier picks it up retrieves those frames.
 
-![A parked task hands its frames back and retrieves them when it resumes. ndb looks up frames through the selected execution context — the current carrier's evaluation stack or the saved copies — and cannot directly read another carrier's active stack.](/assets/img/debugger-impl-4-threads-call-stacks/debugger_vm_stack_lookup.png)
+![A parked task hands its frames back and retrieves them when it resumes. ndb looks up frames through the selected execution context — the current carrier's evaluation stack or the saved copies — and cannot directly read another carrier's active stack.](/assets/img/debugger-impl-4-threads-call-stacks/debugger_vm_stack_lookup-en.png)
 
 Running `t 2` in `ndb` selects context 2 and its frame 0. A following `bt` first queries the frame count, then reads the frames one by one. Which copy of the data is read depends on who holds these frames at that moment.
 
