@@ -169,10 +169,16 @@ def art_url(lang, slug):
     return ("/articles/%s/" if lang == "en" else "/zh/articles/%s/") % slug
 
 
+def zh_series_dir(name):
+    """系列原名直接做目录名，但斜杠必须换掉（'C/C++编程' 否则会建成三层嵌套，
+    系列页的相对资源路径随之错位）。构建期另有碰撞门禁。"""
+    return re.sub(r"[\\/]+", "-", name.strip())
+
+
 def series_url(lang, name):
     if lang == "en":
         return "/series/%s/" % ascii_slug(name)
-    return "/zh/series/%s/" % urllib.parse.quote(name)
+    return "/zh/series/%s/" % urllib.parse.quote(zh_series_dir(name))
 
 
 def localize_links(html, lang, id2page):
@@ -531,7 +537,7 @@ def build_zh_series(arts):
             if t.strip():
                 series.setdefault(t.strip(), []).append(a)
     for name, items in series.items():
-        d = os.path.join(ROOT, "zh", "series", name)
+        d = os.path.join(ROOT, "zh", "series", zh_series_dir(name))
         os.makedirs(d, exist_ok=True)
         ordered = sorted(items, key=lambda a: (a.get("date", ""), a.get("title", "")),
                          reverse=True)
@@ -725,6 +731,13 @@ def main():
         for t in (a.get("series") or "").split(";"):
             if t.strip():
                 zh_series_names[t.strip()] = True
+    dmap = {}
+    for nm in zh_series_names:
+        dn = zh_series_dir(nm)
+        if dn in dmap and dmap[dn] != nm:
+            raise SystemExit("sitegen: ZH series %r and %r collide on dir %r"
+                             % (dmap[dn], nm, dn))
+        dmap[dn] = nm
     build_zh_series(arts)
     for i, c in enumerate(zhs):
         build_zh_article(c, id2page, i, zhs, en_slugs)
