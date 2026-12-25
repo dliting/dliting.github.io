@@ -17,7 +17,7 @@ Updating Claude Code ran into network errors, and `claude update` kept failing. 
 
 Running `claude update` to check for a new version threw the following error straight away:
 
-```text
+```
 Current version: 2.1.233
 Checking for updates to latest version...
 Error: Failed to install native update
@@ -32,11 +32,11 @@ First, confirm the installation method: `Get-Command claude` shows a native stan
 
 Next, basic network checks: the domain `downloads.claude.ai` resolves normally, to `35.190.46.17`, so DNS itself is fine. But connecting directly to port 443 on that address fails, and ping times out as well — the direct route doesn't work, and the connection is refused at the network layer.
 
-It turns out a local traffic-forwarding service runs routinely here, listening on `127.0.0.1:7897`, and the system network settings already point at it. Requesting the update endpoint through this local forwarding channel returns status 200 as expected and fetches the latest version number, `2.1.309`, without trouble.
+It turns out a local traffic-forwarding service runs routinely here, listening on `127.0.0.1:7897`, and the system network settings already point at it. Requesting the update endpoint through this local forwarding channel returns status 200 as expected and fetches the latest version number, 2.1.309, without trouble.
 
 The key conclusion: the root cause is a dead direct route, not a region-based restriction on the server side — version information comes through perfectly well over the local forwarding channel. The `ECONNREFUSED` in the log is a network-layer refusal, not an application-level error such as a 4xx/5xx response from the API.
 
-An easy trap to fall into: Claude Code's native updater does not read Windows system network settings; it only recognizes the `HTTP_PROXY` / `HTTPS_PROXY` environment variables. Even with the forwarding channel fully configured in the system panel, the update command still tries to connect directly.
+> An easy trap to fall into: Claude Code's native updater **does not read Windows system network settings**; it only recognizes the `HTTP_PROXY` / `HTTPS_PROXY` environment variables. Even with the forwarding channel fully configured in the system panel, the update command still tries to connect directly.
 
 ## Solution
 
@@ -50,7 +50,8 @@ $env:HTTP_PROXY  = 'http://127.0.0.1:7897'
 claude update
 ```
 
-This clears the version check, but it has an obvious weakness: the update package is close to 300 MB, the program's built-in downloader is only so-so in stability, a slight network hiccup interrupts it, and it doesn't support resuming, so repeated retries often get stuck at the download stage. If your network fluctuates a lot, relying on the built-in download isn't a good bet — prefer the manual download below.
+This clears the version check, but it has an obvious weakness: the update package is close to 300 MB, the program's built-in downloader is only so-so in stability, a slight network hiccup interrupts it, and it **doesn't support resuming**, so repeated retries often get stuck at the download stage.
+If your network fluctuates a lot, relying on the built-in download isn't a good bet — prefer the manual download below.
 
 ### Step 2: Download the installer with curl, resuming where it left off
 
@@ -74,7 +75,8 @@ My download stopped at 25 MB partway through; after rerunning the command, the r
 
 ### Step 3: Verify the file with SHA256
 
-After the download, verify the file hash to guard against corruption. The official `manifest.json` lists the SHA256 value for each platform's installer. The PowerShell check:
+After the download, verify the file hash to guard against corruption. The official `manifest.json` lists the SHA256 value for each platform's installer.
+The PowerShell check:
 
 ```powershell
 Get-FileHash "$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe" -Algorithm SHA256
@@ -95,12 +97,12 @@ When the output reads `Claude Code successfully installed!`, the installation is
 
 ## Result
 
-This upgrade: `2.1.233 → 2.1.309`, version confirmed. The whole procedure used only temporary environment variables, changed no system-level network configuration, and you can clean up the installer in the download directory afterwards as you see fit.
+This upgrade: 2.1.233 → 2.1.309, version confirmed. The whole procedure used only temporary environment variables, changed no system-level network configuration, and you can clean up the installer in the download directory afterwards as you see fit.
 
 You can have an AI turn the entire flow into a script that detects the local forwarding port automatically, resumes downloads, checks the hash, and then calls the official install logic. Next time the update breaks, just run the script instead of retyping a pile of commands.
 
 ## A few extra tips
 
-- Adjust the forwarding address and port to match the service on your own machine; it isn't necessarily `127.0.0.1:7897`;
-- If your network reaches `downloads.claude.ai` over a direct connection, no forwarding setup is needed at all — just run `claude update`;
-- For large files, prefer a tool that supports resuming; the built-in download capability is thin, and the experience is poor when the network is unstable.
+1. Adjust the forwarding address and port to match the service on your own machine; it isn't necessarily `127.0.0.1:7897`;
+2. If your network reaches downloads.claude.ai over a direct connection, no forwarding setup is needed at all — just run `claude update`;
+3. For large files, prefer a tool that supports resuming; the built-in download capability is thin, and the experience is poor when the network is unstable.

@@ -28,11 +28,13 @@
       on 2026-09-22. <a href="https://blog.csdn.net/DLite/article/details/166355907" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
     <p>In parallel workflows, &ldquo;many branches converging into one&rdquo; is itself a clear business requirement — wait for every branch to finish, then run the next step. That is essential-level logic. But with LangGraph, developers often run into a phenomenon that topology alone cannot predict: when several predecessor nodes all point at the same join node, that node&rsquo;s execution count is neither always equal to the number of incoming edges, nor always the &ldquo;run once after all predecessors complete&rdquo; that one expects. That extra cognitive and debugging burden is accidental complexity.</p>
+<blockquote>
 <p>In software engineering, complexity comes in two kinds:</p>
 <ul>
 <li><strong>Essential complexity</strong>: the intrinsic difficulty of the problem domain — business logic, physical constraints, regulatory requirements, the entanglements of human society — which no tool or framework can ever eliminate.</li>
 <li><strong>Accidental complexity</strong>: the added burden that arises under a particular tech stack, programming paradigm, or toolchain; it is not inherent to the problem and can be continuously reduced with better abstractions and engineering.</li>
 </ul>
+</blockquote>
 <p>This post uses a complete, reproducible example — with the topology described below — to unpack the underlying scheduling mechanism behind the phenomenon, analyze its architectural root, and give concrete best-practice guidance.</p>
 <h2>1. Reproducing the problem: a complete runnable example</h2>
 <p>We define a state with an accumulating reducer and build a graph where three parallel paths eventually converge on node d. Here is the full runnable code, adapted from the official example:</p>
@@ -104,7 +106,8 @@
 </code></pre></div>
 
 <p>The topology the code builds: a fans out into three parallel paths b, c, z, which pass through bb and cc and converge at d.</p>
-<p><strong>The output</strong></p>
+<p><img alt="Example topology: a fans out into three parallel paths b, c, z, which join at d via bb and cc" src="/assets/img/langgraph-parallel-join-execution/topology.png" /></p>
+<h3>The output</h3>
 <div class="codehilite"><pre><span></span><code>Adding &#39;A&#39; to [&#39;Initial String:&#39;]
 Adding &#39;B&#39; to [&#39;Initial String:&#39;, &#39;A&#39;]
 Adding &#39;C&#39; to [&#39;Initial String:&#39;, &#39;A&#39;]
@@ -117,7 +120,7 @@ Adding &#39;D&#39; to [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39
 Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&#39;, &#39;C&#39;, &#39;Z&#39;, &#39;BB&#39;, &#39;CC&#39;, &#39;D&#39;, &#39;D&#39;]}
 </code></pre></div>
 
-<p><strong>What we observe</strong></p>
+<h3>What we observe</h3>
 <p>Node d has 3 incoming edges. By two common engineering intuitions:</p>
 <ul>
 <li>If it is an AND-join (run after all predecessors finish): d should run once, and the final result should contain 1 D;</li>
@@ -125,21 +128,21 @@ Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&
 </ul>
 <p>The actual result: d ran twice, and 2 Ds appear. The execution count equals neither the in-degree nor the workflow-default expectation — it exhibits a runtime-scheduling-dependent nondeterminism.</p>
 <h2>2. Unpacking the execution mechanism: the superstep model</h2>
-<p>The root of the phenomenon is that LangGraph is built on the Pregel bulk-synchronous (&ldquo;superstep&rdquo;) execution model. The whole run proceeds in rounds; each round has three phases — readiness check, parallel execution, state merge — and the readiness check runs only once per round.</p>
+<p>The root of the phenomenon is that LangGraph is built on the Pregel bulk-synchronous (&ldquo;superstep&rdquo;) execution model. The whole run proceeds in rounds; each round has three phases — readiness check, parallel execution, state merge — and <strong>the readiness check runs only once per round</strong>.</p>
 <p>Let&rsquo;s walk the example superstep by superstep:</p>
-<p><strong>Superstep 1: run node a</strong></p>
+<h3>Superstep 1: run node a</h3>
 <ul>
 <li>Ready nodes: only a (triggered by START)</li>
 <li>node_a runs, printing the A log line</li>
 <li>After the state merge: <code>['Initial String:', 'A']</code></li>
 </ul>
-<p><strong>Superstep 2: run b, c, z in parallel</strong></p>
+<h3>Superstep 2: run b, c, z in parallel</h3>
 <ul>
 <li>Ready nodes: b, c, z (each triggered by one of a&rsquo;s outgoing edges)</li>
 <li>The three nodes run in parallel, printing the B, C, Z log lines</li>
 <li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z']</code></li>
 </ul>
-<p><strong>Superstep 3: run bb, cc, and d (d&rsquo;s 1st execution) in parallel</strong></p>
+<h3>Superstep 3: run bb, cc, and d (d&rsquo;s 1st execution) in parallel</h3>
 <ul>
 <li>Ready nodes: bb (b finished), cc (c finished), d (z finished)</li>
 <li>The three nodes run in parallel:</li>
@@ -148,14 +151,14 @@ Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&
 <li>d executes for the 1st time, reading the current state (no BB or CC yet), printing the first D log line</li>
 <li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D']</code></li>
 </ul>
-<p><strong>Superstep 4: run d (d&rsquo;s 2nd execution)</strong></p>
+<h3>Superstep 4: run d (d&rsquo;s 2nd execution)</h3>
 <ul>
 <li>Ready nodes: d (both bb and cc are done — two incoming edges ready at once)</li>
 <li>Multiple edges to the same node that become ready within one superstep trigger only one execution</li>
 <li>d executes for the 2nd time, reading the state that already includes BB, CC, and the first D, and prints the second D log line</li>
 <li>After the state merge: <code>['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D', 'D']</code></li>
 </ul>
-<p><strong>Superstep 5: d → END; the run is over</strong></p>
+<h3>Superstep 5: d → END; the run is over</h3>
 <p>So we see:</p>
 <ul>
 <li>Node z&rsquo;s path is shorter: it finished first and triggered d on its own;</li>

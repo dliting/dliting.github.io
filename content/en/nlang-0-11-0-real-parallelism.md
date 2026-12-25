@@ -481,6 +481,9 @@ Stopped: prog.main (prog.n:14)
 #0  prog.main (prog.n:14)
 ```
 
+![nide paused on a breakpoint in conc_semaphore.n: the context list, call stack, and variable windows after a breakpoint hit freezes every context](/assets/img/nlang-0-11-0-real-parallelism/88ef844aa22048febd159c75ac68c6c7.png)
+
+
 Each `threads` row gives the focus marker, id, scheduling state, and innermost frame position; `runnable@0` means carrier 0 is executing it, and `parked-chan-recv` that it is parked on a channel recv. For a context with an `@carrier` suffix, at a stop its frames sit on the carrier's call stack and cannot be inspected; they have content only after it suspends or terminates.
 
 nide's debug page became a context tree in 0.10.5: one context per row, the state carrying a carrier-number suffix such as `Parked(c2)`, with the current position shown on the row as well; clicking a row switches both the inspection target and the stepping target at once. Stepping a selected parked context lets the other contexts keep running, and once it wakes it stops at the next statement. Every pause automatically moves focus back to the context that triggered it.

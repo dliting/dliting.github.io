@@ -41,6 +41,26 @@ def slug_for(r):
     return zh_slugs.COINED[r["seq"]]
 
 
+PICS = r"E:\cases\nlang\dev\blog\pics"
+
+
+def localize_pics(body, slug, log):
+    """Rewrite relative pics/X refs (nlang sources) to local /assets paths."""
+    def repl(m):
+        name = m.group(2)
+        dest = os.path.join(SITE, "assets", "img", slug, name)
+        if not os.path.exists(dest):
+            src = os.path.join(PICS, name)
+            if not os.path.exists(src):
+                log.append("PICS MISS %s" % name)
+                return m.group(0)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            io.open(dest, "wb").write(io.open(src, "rb").read())
+        return "%s/assets/img/%s/%s%s" % (m.group(1), slug, name, m.group(3))
+
+    return re.sub(r"(!\[[^\]]*\]\()\s*pics/([^\s)]+?)(\))", repl, body)
+
+
 def clean_body(t):
     t = t.replace("\r\n", "\n").replace("\r", "\n")
     # drop leading H1 title line (front matter carries title)
@@ -107,6 +127,7 @@ def main():
             continue
         log = []
         body = clean_body(io.open(src, encoding="utf-8", errors="replace").read())
+        body = localize_pics(body, slug, log)
         body = localize_images(body, slug, log)
         date = r["publish_date"][:10]
         series = (r["csdn_column"] or "").split(";")[0].strip()

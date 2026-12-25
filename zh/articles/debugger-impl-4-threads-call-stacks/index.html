@@ -105,7 +105,7 @@
 </tbody>
 </table>
 <p>假设线程在第二步之后暂停，<code>add</code>和<code>ret</code>都还没有执行。为了显示<code>#1 parse</code>，调试器在寄存器副本上模拟这两步的效果。整个过程不需要让线程恢复运行。</p>
-<p><img alt="从栈顶0x1000向高地址跳过40字节，读取0x1028处的返回地址，再越过8字节还原调用前的栈指针" src="pics/debugger_x64_unwind.png" /></p>
+<p><img alt="从栈顶0x1000向高地址跳过40字节，读取0x1028处的返回地址，再越过8字节还原调用前的栈指针" src="/assets/img/debugger-impl-4-threads-call-stacks/debugger_x64_unwind.png" /></p>
 <p>调试器先给<code>0x1000</code>加上<code>0x28</code>，得到<code>0x1028</code>。<strong><code>0x1028</code>是返回地址在栈中的存放位置</strong>，从这里读出的8字节才是<code>parse</code>中<code>call decode</code>这条指令的地址。再越过这8字节，就得到了<code>parse</code>调用前的栈指针<code>0x1030</code>。</p>
 <p>有了调用者的指令地址和栈指针，调试器就可以继续往外找。这样逐帧恢复调用者执行现场的过程称为<strong>栈展开</strong>（stack unwinding）。</p>
 <h3>展开信息</h3>
@@ -133,7 +133,7 @@
 <p>要显示源码行号，虚拟机再用每帧的<code>opPc</code>查询该函数的行号表（函数字节码偏移与源码行的对照）。即使<code>parse</code>正在等待<code>readBlock</code>返回，也能从<code>parse</code>自己的帧里查到发起调用的那一行。</p>
 <h3>栈帧的移交</h3>
 <p>任务运行时，这组帧保存在载体线程的求值栈中。以<code>thread.join</code>为例，调用它的任务要等另一个任务结束才能继续。如果对方还没结束，虚拟机就把等待方的栈帧移回它的执行上下文，让载体去运行其他任务。等它恢复运行，接手的载体再取回这些帧。</p>
-<p><img alt="任务挂起时交还栈帧，恢复时取回。ndb根据所选上下文查找当前载体或已保存的栈帧，不能直接读取其他载体的活动栈" src="pics/debugger_vm_stack_lookup.png" /></p>
+<p><img alt="任务挂起时交还栈帧，恢复时取回。ndb根据所选上下文查找当前载体或已保存的栈帧，不能直接读取其他载体的活动栈" src="/assets/img/debugger-impl-4-threads-call-stacks/debugger_vm_stack_lookup.png" /></p>
 <p>在<code>ndb</code>中执行<code>t 2</code>，调试器会选中2号上下文和它的第0帧。随后执行<code>bt</code>，调试器先查询帧数，再逐帧读取。读哪一份数据，取决于此刻谁持有这组帧。</p>
 <ul>
 <li>如果任务刚在当前载体上命中断点，就读这条载体的求值栈。</li>

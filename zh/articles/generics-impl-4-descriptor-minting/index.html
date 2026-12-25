@@ -81,7 +81,7 @@ boxes.Box&lt;string&gt;
 <li><strong>静态条目</strong>记录已经确定的类型。第一条指令引用的条目保存了完整类型名<code>boxes.Box&lt;int&gt;</code>，反汇编器直接把它显示出来。</li>
 <li><strong>组合记录</strong>描述怎样构造类型。第二条指令引用的记录指定了模板<code>boxes.Box</code>，还指定第一个类型实参要从当前<code>Factory</code>实例的类型信息中取得。<code>composition#2</code>中的2就是这条记录在表中的下标。</li>
 </ul>
-<p><img alt="同一份show方法体中的两条new指令。第一条直接取得Box&lt;int&gt;的描述符，第二条根据当前调用帧里的T取得Box&lt;int&gt;或Box&lt;string&gt;的描述符。" src="pics/generics_minting_binding.png" /></p>
+<p><img alt="同一份show方法体中的两条new指令。第一条直接取得Box&lt;int&gt;的描述符，第二条根据当前调用帧里的T取得Box&lt;int&gt;或Box&lt;string&gt;的描述符。" src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding.png" /></p>
 <p>这里最容易混淆的是<strong>对象的值和类型实参的来源</strong>。<code>Box(v)</code>里的<code>v</code>提供要存进对象的值，左边的<code>Box&lt;T&gt;</code>给出了构造的目标类型。即使运行时能看到<code>v</code>指向哪个对象，也不能靠它猜出<code>T</code>。</p>
 <p>可以在同一文件里增加两个类，再把下面两条调用语句放到<code>main</code>的<code>return 0;</code>之前。</p>
 <div class="codehilite"><pre><span></span><code>// 类定义放在 main 之前
@@ -105,7 +105,7 @@ f.show(Cat());
 <p>现在两处构造都需要从同一位置读取<code>T</code>，再把它代入<code>Box</code>。编译器只保留一条组合记录，两条指令都引用它。记录的编号也从原来的2变成了1。这个编号只在当前产物的表里有意义，不能用来判断两次编译得到的类型是否相同。</p>
 <h2>四、跨模块的描述符合并</h2>
 <p>假设模块A和B都引用了同一个库里定义的<code>boxes.Box</code>。它们分别编译，各自从0开始给描述符表编号。链接器合并两张表时，会同时遇到两种情况。</p>
-<p><img alt="两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box&lt;string&gt;条目。" src="pics/generics_minting_linking.png" /></p>
+<p><img alt="两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box&lt;string&gt;条目。" src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking.png" /></p>
 <p>先看两个0号条目。A的0号表示<code>Box&lt;int&gt;</code>，B的0号表示<code>Box&lt;string&gt;</code>。如果直接沿用原来的下标，B中本来要创建<code>Box&lt;string&gt;</code>的指令就会拿到<code>Box&lt;int&gt;</code>的描述符。</p>
 <p>再看图中两条绿色的记录。它们的本地下标分别是1和0，记录的却都是<code>boxes.Box&lt;string&gt;</code>。链接器只需保留一份，并把B中引用本地0号条目的指令改为引用合并表的1号条目。这一步称为<strong>重定位</strong>。</p>
 <p>具体怎样判断两条记录能否合并，取决于它们记录了什么。</p>

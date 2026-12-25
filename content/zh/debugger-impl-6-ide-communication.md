@@ -13,7 +13,7 @@ source:
 
 下面是NLang IDE（nide）调试`conc_semaphore.n`时的界面。程序停在`work`的第17行。底部从左到右列出了五个执行上下文、选中任务的调用栈，以及当前栈帧里的变量`this`。
 
-![nide调试conc_semaphore.n时选中上下文1，调用栈显示work，变量窗口显示this](pics/debugger_ide_screenshot.webp)
+![nide调试conc_semaphore.n时选中上下文1，调用栈显示work，变量窗口显示this](/assets/img/debugger-impl-6-ide-communication/debugger_ide_screenshot.webp)
 
 这三个窗口看起来同时更新，数据却来自三组不同的查询。本文先介绍IDE与调试器如何分工、消息怎样分成请求、响应和事件，再用一个小程序重现从设置断点到查看变量的通信过程，最后看看程序输出、用户输入和调试消息共用管道时，怎样避免相互干扰。
 
@@ -25,7 +25,7 @@ IDE知道怎样打开源码文件、标记行号、显示变量树。至于一�
 
 NLang的工具链更简单。`ndb`是NLang的命令行调试器，nide把它以`--machine`模式启动为子进程，通过子进程的标准输入发送命令，从标准输出读取消息。调试器、虚拟机和虚拟机执行的程序都在这个子进程内。两端使用NLang自己的文本协议，调试器的诊断信息另走标准错误流。
 
-![nide通过管道设置断点、启动程序，ndb在虚拟机暂停后报告位置，再按请求返回栈帧、变量和上下文](pics/debugger_ide_session.png)
+![nide通过管道设置断点、启动程序，ndb在虚拟机暂停后报告位置，再按请求返回栈帧、变量和上下文](/assets/img/debugger-impl-6-ide-communication/debugger_ide_session.png)
 
 图中有两种方向相同、含义却不同的消息。`bp`是对设置断点请求的答复，`stopped`则是程序暂停时调试器主动发出的通知。后者什么时候到达，取决于程序运行到了哪里。
 
@@ -154,7 +154,7 @@ DAP在消息头里用`Content-Length`标明正文的字节数。接收端读完�
 
 NLang用换行符标记消息结尾。Windows上实际是回车加换行，那个回车在解码前去掉。再看刚才紧挨着的`output`和`stopped`两条消息，假设第一次读取恰好停在“断”字的第二个字节。
 
-![“断”的三个UTF-8字节跨越两次读取，接收端缓冲字节并按行拆出程序输出和断点通知](pics/debugger_ide_framing.png)
+![“断”的三个UTF-8字节跨越两次读取，接收端缓冲字节并按行拆出程序输出和断点通知](/assets/img/debugger-impl-6-ide-communication/debugger_ide_framing.png)
 
 “断”的UTF-8编码是`E6 96 AD`，若分别解码两次读到的数据，`E6 96`和`AD`都无法还原这个字。nide先把字节存起来，等到一整行收齐再解码。下面是简化的接收逻辑。
 

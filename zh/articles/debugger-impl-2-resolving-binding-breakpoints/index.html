@@ -71,7 +71,7 @@ int main() {
 </code></pre></div>
 
 <p>参数仍然是1和2，说明第一次调用还没结束。局部变量<code>s</code>已经等于3，加法刚刚算完，接下来要执行的是<code>return s;</code>。这一处也是第2行上的执行位置，却不是函数的开头：1号按函数名登记，只绑函数的第一条语句，所以这回只有2号命中。在<code>ndb</code>里，一次暂停报不报某个断点，取决于这个位置在不在该断点的位置列表里，与编号顺序无关。</p>
-<p><img alt="1号函数断点绑定到偏移0000，2号行断点绑到0000和0018。第一次暂停两个编号都报出来，第二次只有2号。" src="pics/debugger_breakpoint_bindings.png" /></p>
+<p><img alt="1号函数断点绑定到偏移0000，2号行断点绑到0000和0018。第一次暂停两个编号都报出来，第二次只有2号。" src="/assets/img/debugger-impl-2-resolving-binding-breakpoints/debugger_breakpoint_bindings.png" /></p>
 <h2>三、从行号表到断点表</h2>
 <p>第2行在产物里对应哪几条指令，第一篇讲过的那张行号表写着；这里只看它在示例里的分布。<code>pair.add</code>编译后是这样（<code>ndisasm -func pair.add pair.ncu</code>，输出里另有模块与类表，这里只截取字节码段并省掉了缩进；左边是字节码偏移，行尾的<code>; line</code>由反汇编按行号表补出）：</p>
 <div class="codehilite"><pre><span></span><code>0000: var_local 0     ; line 2

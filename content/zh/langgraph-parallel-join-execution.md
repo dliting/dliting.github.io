@@ -92,6 +92,9 @@ print("\nFinal result:", result)
 
 上述代码构建的流程图拓扑如下：a 分出 b、c、z 三条并行路径，经 bb、cc 汇聚于 d。
 
+![示例拓扑：a 分出 b、c、z 三条并行路径，经 bb、cc 汇聚于 d](/assets/img/langgraph-parallel-join-execution/topology.png)
+
+
 **运行输出结果**
 
 ```text

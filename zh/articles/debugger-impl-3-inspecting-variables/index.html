@@ -87,7 +87,7 @@ int main() {
 </code></pre></div>
 
 <p>左边的<code>0043</code>和<code>00b8</code>是两条指令在函数字节码中的偏移，用十六进制表示。右边的<code>80</code>是十进制数，表示从当前栈帧的局部变量区起始地址算起的字节偏移。<code>assign</code>把对象引用写入这个槽位，第17行的<code>var_local</code>正要从这里读出引用。</p>
-<p><img alt="局部变量it位于栈帧局部变量区的偏移80处，保存着指向堆中Item对象的引用。" src="pics/debugger_freeze_locals.png" /></p>
+<p><img alt="局部变量it位于栈帧局部变量区的偏移80处，保存着指向堆中Item对象的引用。" src="/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png" /></p>
 <p>调试器不必执行<code>var_local</code>就能取得这个引用。编译器为<code>it</code>记录了名字、类型和存储偏移，调试器据此读取当前栈帧，再按<code>Item</code>的字段布局显示对象。即使下一条指令根本用不到<code>it</code>，照样能查到它。递归调用时，每次调用都有自己的栈帧，同一个偏移也就能对应不同的值。</p>
 <p>在经过优化的原生程序里，同一个变量可能先保存在寄存器中，随后被写回栈上。DWARF调试信息可以用<strong>位置列表</strong>为不同的指令地址范围分别描述取值方法。如果程序停在某个地址，而调试信息不足以还原此处的变量值，GDB就可能显示<code>&lt;optimized out&gt;</code>。即使变量仍在源码的作用域内，调试器也未必能读到它。</p>
 <h3>字段的读取与显示</h3>
@@ -107,7 +107,7 @@ int main() {
 <p>把前面的单线程示例放到一个有两条工作线程的程序里。线程A在第17行命中断点，线程B仍在运行，随后触发了一次需要暂停所有执行线程的垃圾回收（GC）。</p>
 <p>通常，虚拟机要等各执行线程到达安全点，确认它们不会继续修改堆，才能开始回收。如果A停在调试器里等用户输入，GC又在等A执行到下一个安全点，那么只要用户不按“继续”，B也无法从这次回收中返回。</p>
 <p>这里要区分GC的两个阶段。<strong>同步时，GC无需等待已经暂停的A。扫描根引用时，GC仍须检查A的栈。</strong></p>
-<p><img alt="线程A暂停后，GC只需等待仍在运行的B到达安全点。扫描A的栈时，GC从局部变量it出发，经过Item的loc字段找到Point对象。" src="pics/debugger_freeze_gc.png" /></p>
+<p><img alt="线程A暂停后，GC只需等待仍在运行的B到达安全点。扫描A的栈时，GC从局部变量it出发，经过Item的loc字段找到Point对象。" src="/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_gc.png" /></p>
 <p>A进入调试暂停状态时，虚拟机就将它从GC需要等待的线程中移除。如果已有一次GC正在等待，A这次退出也算到达了安全点。若它恰好是最后一个到达的线程，就先完成这次回收，再等待调试命令。当用户要求继续执行时，A要先重新加入GC同步。如果回收正在进行，A必须等它结束才能继续执行。</p>
 <p>与此同时，A的栈帧仍然留在原工作线程上。栈中保存的对象引用是GC追踪存活对象的起点，称为<strong>GC根</strong>。在这个例子里，回收器从局部变量<code>it</code>找到<code>Item</code>，再沿着<code>loc</code>找到<code>Point</code>。即使这两个对象没有其他引用，它们也必须保留下来。调试器只显示一层，回收器却要沿着引用继续追踪。</p>
 <h3>临时引用与GC根</h3>

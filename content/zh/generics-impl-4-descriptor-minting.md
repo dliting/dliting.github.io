@@ -86,7 +86,7 @@ boxes.Box<string>
 - **静态条目**记录已经确定的类型。第一条指令引用的条目保存了完整类型名`boxes.Box<int>`，反汇编器直接把它显示出来。
 - **组合记录**描述怎样构造类型。第二条指令引用的记录指定了模板`boxes.Box`，还指定第一个类型实参要从当前`Factory`实例的类型信息中取得。`composition#2`中的2就是这条记录在表中的下标。
 
-![同一份show方法体中的两条new指令。第一条直接取得Box<int>的描述符，第二条根据当前调用帧里的T取得Box<int>或Box<string>的描述符。](pics/generics_minting_binding.png)
+![同一份show方法体中的两条new指令。第一条直接取得Box<int>的描述符，第二条根据当前调用帧里的T取得Box<int>或Box<string>的描述符。](/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding.png)
 
 这里最容易混淆的是**对象的值和类型实参的来源**。`Box(v)`里的`v`提供要存进对象的值，左边的`Box<T>`给出了构造的目标类型。即使运行时能看到`v`指向哪个对象，也不能靠它猜出`T`。
 
@@ -123,7 +123,7 @@ f.show(Cat());
 
 假设模块A和B都引用了同一个库里定义的`boxes.Box`。它们分别编译，各自从0开始给描述符表编号。链接器合并两张表时，会同时遇到两种情况。
 
-![两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box<string>条目。](pics/generics_minting_linking.png)
+![两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box<string>条目。](/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking.png)
 
 先看两个0号条目。A的0号表示`Box<int>`，B的0号表示`Box<string>`。如果直接沿用原来的下标，B中本来要创建`Box<string>`的指令就会拿到`Box<int>`的描述符。
 

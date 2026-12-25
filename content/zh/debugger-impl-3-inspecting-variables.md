@@ -97,7 +97,7 @@ c = '中' (U+4E2D)
 
 左边的`0043`和`00b8`是两条指令在函数字节码中的偏移，用十六进制表示。右边的`80`是十进制数，表示从当前栈帧的局部变量区起始地址算起的字节偏移。`assign`把对象引用写入这个槽位，第17行的`var_local`正要从这里读出引用。
 
-![局部变量it位于栈帧局部变量区的偏移80处，保存着指向堆中Item对象的引用。](pics/debugger_freeze_locals.png)
+![局部变量it位于栈帧局部变量区的偏移80处，保存着指向堆中Item对象的引用。](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png)
 
 调试器不必执行`var_local`就能取得这个引用。编译器为`it`记录了名字、类型和存储偏移，调试器据此读取当前栈帧，再按`Item`的字段布局显示对象。即使下一条指令根本用不到`it`，照样能查到它。递归调用时，每次调用都有自己的栈帧，同一个偏移也就能对应不同的值。
 
@@ -131,7 +131,7 @@ c = '中' (U+4E2D)
 
 这里要区分GC的两个阶段。**同步时，GC无需等待已经暂停的A。扫描根引用时，GC仍须检查A的栈。**
 
-![线程A暂停后，GC只需等待仍在运行的B到达安全点。扫描A的栈时，GC从局部变量it出发，经过Item的loc字段找到Point对象。](pics/debugger_freeze_gc.png)
+![线程A暂停后，GC只需等待仍在运行的B到达安全点。扫描A的栈时，GC从局部变量it出发，经过Item的loc字段找到Point对象。](/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_gc.png)
 
 A进入调试暂停状态时，虚拟机就将它从GC需要等待的线程中移除。如果已有一次GC正在等待，A这次退出也算到达了安全点。若它恰好是最后一个到达的线程，就先完成这次回收，再等待调试命令。当用户要求继续执行时，A要先重新加入GC同步。如果回收正在进行，A必须等它结束才能继续执行。
 

@@ -13,10 +13,10 @@ translated: 2026-12-23
 
 In parallel workflows, "many branches converging into one" is itself a clear business requirement — wait for every branch to finish, then run the next step. That is essential-level logic. But with LangGraph, developers often run into a phenomenon that topology alone cannot predict: when several predecessor nodes all point at the same join node, that node's execution count is neither always equal to the number of incoming edges, nor always the "run once after all predecessors complete" that one expects. That extra cognitive and debugging burden is accidental complexity.
 
-In software engineering, complexity comes in two kinds:
-
-- **Essential complexity**: the intrinsic difficulty of the problem domain — business logic, physical constraints, regulatory requirements, the entanglements of human society — which no tool or framework can ever eliminate.
-- **Accidental complexity**: the added burden that arises under a particular tech stack, programming paradigm, or toolchain; it is not inherent to the problem and can be continuously reduced with better abstractions and engineering.
+> In software engineering, complexity comes in two kinds:
+>
+> - **Essential complexity**: the intrinsic difficulty of the problem domain — business logic, physical constraints, regulatory requirements, the entanglements of human society — which no tool or framework can ever eliminate.
+> - **Accidental complexity**: the added burden that arises under a particular tech stack, programming paradigm, or toolchain; it is not inherent to the problem and can be continuously reduced with better abstractions and engineering.
 
 This post uses a complete, reproducible example — with the topology described below — to unpack the underlying scheduling mechanism behind the phenomenon, analyze its architectural root, and give concrete best-practice guidance.
 
@@ -94,7 +94,9 @@ print("\nFinal result:", result)
 
 The topology the code builds: a fans out into three parallel paths b, c, z, which pass through bb and cc and converge at d.
 
-**The output**
+![Example topology: a fans out into three parallel paths b, c, z, which join at d via bb and cc](/assets/img/langgraph-parallel-join-execution/topology.png)
+
+### The output
 
 ```text
 Adding 'A' to ['Initial String:']
@@ -109,7 +111,7 @@ Adding 'D' to ['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D']
 Final result: {'nlist': ['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D', 'D']}
 ```
 
-**What we observe**
+### What we observe
 
 Node d has 3 incoming edges. By two common engineering intuitions:
 
@@ -120,23 +122,23 @@ The actual result: d ran twice, and 2 Ds appear. The execution count equals neit
 
 ## 2. Unpacking the execution mechanism: the superstep model
 
-The root of the phenomenon is that LangGraph is built on the Pregel bulk-synchronous ("superstep") execution model. The whole run proceeds in rounds; each round has three phases — readiness check, parallel execution, state merge — and the readiness check runs only once per round.
+The root of the phenomenon is that LangGraph is built on the Pregel bulk-synchronous ("superstep") execution model. The whole run proceeds in rounds; each round has three phases — readiness check, parallel execution, state merge — and **the readiness check runs only once per round**.
 
 Let's walk the example superstep by superstep:
 
-**Superstep 1: run node a**
+### Superstep 1: run node a
 
 - Ready nodes: only a (triggered by START)
 - node_a runs, printing the A log line
 - After the state merge: `['Initial String:', 'A']`
 
-**Superstep 2: run b, c, z in parallel**
+### Superstep 2: run b, c, z in parallel
 
 - Ready nodes: b, c, z (each triggered by one of a's outgoing edges)
 - The three nodes run in parallel, printing the B, C, Z log lines
 - After the state merge: `['Initial String:', 'A', 'B', 'C', 'Z']`
 
-**Superstep 3: run bb, cc, and d (d's 1st execution) in parallel**
+### Superstep 3: run bb, cc, and d (d's 1st execution) in parallel
 
 - Ready nodes: bb (b finished), cc (c finished), d (z finished)
 - The three nodes run in parallel:
@@ -145,14 +147,14 @@ Let's walk the example superstep by superstep:
   - d executes for the 1st time, reading the current state (no BB or CC yet), printing the first D log line
 - After the state merge: `['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D']`
 
-**Superstep 4: run d (d's 2nd execution)**
+### Superstep 4: run d (d's 2nd execution)
 
 - Ready nodes: d (both bb and cc are done — two incoming edges ready at once)
 - Multiple edges to the same node that become ready within one superstep trigger only one execution
 - d executes for the 2nd time, reading the state that already includes BB, CC, and the first D, and prints the second D log line
 - After the state merge: `['Initial String:', 'A', 'B', 'C', 'Z', 'BB', 'CC', 'D', 'D']`
 
-**Superstep 5: d → END; the run is over**
+### Superstep 5: d → END; the run is over
 
 So we see:
 

@@ -40,9 +40,11 @@ TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/cla
 <h2>Troubleshooting</h2>
 <p>First, confirm the installation method: <code>Get-Command claude</code> shows a native standalone binary at <code>C:\Users\dliting\.local\bin\claude.exe</code>, not installed through a package manager such as npm, which rules out anything going wrong at the package-management layer.</p>
 <p>Next, basic network checks: the domain <code>downloads.claude.ai</code> resolves normally, to <code>35.190.46.17</code>, so DNS itself is fine. But connecting directly to port 443 on that address fails, and ping times out as well — the direct route doesn&rsquo;t work, and the connection is refused at the network layer.</p>
-<p>It turns out a local traffic-forwarding service runs routinely here, listening on <code>127.0.0.1:7897</code>, and the system network settings already point at it. Requesting the update endpoint through this local forwarding channel returns status 200 as expected and fetches the latest version number, <code>2.1.309</code>, without trouble.</p>
+<p>It turns out a local traffic-forwarding service runs routinely here, listening on <code>127.0.0.1:7897</code>, and the system network settings already point at it. Requesting the update endpoint through this local forwarding channel returns status 200 as expected and fetches the latest version number, 2.1.309, without trouble.</p>
 <p>The key conclusion: the root cause is a dead direct route, not a region-based restriction on the server side — version information comes through perfectly well over the local forwarding channel. The <code>ECONNREFUSED</code> in the log is a network-layer refusal, not an application-level error such as a 4xx/5xx response from the API.</p>
-<p>An easy trap to fall into: Claude Code&rsquo;s native updater does not read Windows system network settings; it only recognizes the <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> environment variables. Even with the forwarding channel fully configured in the system panel, the update command still tries to connect directly.</p>
+<blockquote>
+<p>An easy trap to fall into: Claude Code&rsquo;s native updater <strong>does not read Windows system network settings</strong>; it only recognizes the <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> environment variables. Even with the forwarding channel fully configured in the system panel, the update command still tries to connect directly.</p>
+</blockquote>
 <h2>Solution</h2>
 <h3>Step 1: Inject the forwarding environment variables temporarily and try the automatic update</h3>
 <p>In PowerShell, set the forwarding environment variables for the current session, then run the update:</p>
@@ -51,7 +53,8 @@ TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/cla
 <span class="n">claude</span> <span class="n">update</span>
 </code></pre></div>
 
-<p>This clears the version check, but it has an obvious weakness: the update package is close to 300 MB, the program&rsquo;s built-in downloader is only so-so in stability, a slight network hiccup interrupts it, and it doesn&rsquo;t support resuming, so repeated retries often get stuck at the download stage. If your network fluctuates a lot, relying on the built-in download isn&rsquo;t a good bet — prefer the manual download below.</p>
+<p>This clears the version check, but it has an obvious weakness: the update package is close to 300 MB, the program&rsquo;s built-in downloader is only so-so in stability, a slight network hiccup interrupts it, and it <strong>doesn&rsquo;t support resuming</strong>, so repeated retries often get stuck at the download stage.
+If your network fluctuates a lot, relying on the built-in download isn&rsquo;t a good bet — prefer the manual download below.</p>
 <h3>Step 2: Download the installer with curl, resuming where it left off</h3>
 <p>The official release URL format is fixed, and the backend supports HTTP Range resumption, so downloading with curl is far more reliable.</p>
 <p>Fetch the latest version number first:</p>
@@ -66,7 +69,8 @@ TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/cla
 
 <p>My download stopped at 25 MB partway through; after rerunning the command, the remaining two-hundred-odd megabytes filled in quickly.</p>
 <h3>Step 3: Verify the file with SHA256</h3>
-<p>After the download, verify the file hash to guard against corruption. The official <code>manifest.json</code> lists the SHA256 value for each platform&rsquo;s installer. The PowerShell check:</p>
+<p>After the download, verify the file hash to guard against corruption. The official <code>manifest.json</code> lists the SHA256 value for each platform&rsquo;s installer.
+The PowerShell check:</p>
 <div class="codehilite"><pre><span></span><code><span class="nb">Get-FileHash</span> <span class="s2">&quot;$env:USERPROFILE\.claude\downloads\claude-2.1.309-win32-x64.exe&quot;</span> <span class="n">-Algorithm</span> <span class="n">SHA256</span>
 </code></pre></div>
 
@@ -79,14 +83,14 @@ TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/cla
 
 <p>When the output reads <code>Claude Code successfully installed!</code>, the installation is done; just run <code>claude --version</code> to confirm.</p>
 <h2>Result</h2>
-<p>This upgrade: <code>2.1.233 → 2.1.309</code>, version confirmed. The whole procedure used only temporary environment variables, changed no system-level network configuration, and you can clean up the installer in the download directory afterwards as you see fit.</p>
+<p>This upgrade: 2.1.233 → 2.1.309, version confirmed. The whole procedure used only temporary environment variables, changed no system-level network configuration, and you can clean up the installer in the download directory afterwards as you see fit.</p>
 <p>You can have an AI turn the entire flow into a script that detects the local forwarding port automatically, resumes downloads, checks the hash, and then calls the official install logic. Next time the update breaks, just run the script instead of retyping a pile of commands.</p>
 <h2>A few extra tips</h2>
-<ul>
+<ol>
 <li>Adjust the forwarding address and port to match the service on your own machine; it isn&rsquo;t necessarily <code>127.0.0.1:7897</code>;</li>
-<li>If your network reaches <code>downloads.claude.ai</code> over a direct connection, no forwarding setup is needed at all — just run <code>claude update</code>;</li>
+<li>If your network reaches downloads.claude.ai over a direct connection, no forwarding setup is needed at all — just run <code>claude update</code>;</li>
 <li>For large files, prefer a tool that supports resuming; the built-in download capability is thin, and the experience is poor when the network is unstable.</li>
-</ul>
+</ol>
     <p class="post-end">&#8212; the end &#8212;</p>
   </article>
 </main>

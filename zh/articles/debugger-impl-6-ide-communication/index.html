@@ -24,13 +24,13 @@
     </header>
     <p>程序命中断点时，IDE怎么知道该高亮哪一行，又从哪里拿到调用栈和局部变量？调试器会把整个程序的状态一次发过来吗？</p>
 <p>下面是NLang IDE（nide）调试<code>conc_semaphore.n</code>时的界面。程序停在<code>work</code>的第17行。底部从左到右列出了五个执行上下文、选中任务的调用栈，以及当前栈帧里的变量<code>this</code>。</p>
-<p><img alt="nide调试conc_semaphore.n时选中上下文1，调用栈显示work，变量窗口显示this" src="pics/debugger_ide_screenshot.webp" /></p>
+<p><img alt="nide调试conc_semaphore.n时选中上下文1，调用栈显示work，变量窗口显示this" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_screenshot.webp" /></p>
 <p>这三个窗口看起来同时更新，数据却来自三组不同的查询。本文先介绍IDE与调试器如何分工、消息怎样分成请求、响应和事件，再用一个小程序重现从设置断点到查看变量的通信过程，最后看看程序输出、用户输入和调试消息共用管道时，怎样避免相互干扰。</p>
 <h2>一、IDE与调试后端</h2>
 <p>IDE知道怎样打开源码文件、标记行号、显示变量树。至于一行源码对应哪条机器指令或字节码、局部变量存在哪里，则要由熟悉目标程序的调试后端来解答。</p>
 <p>如果每接入一种语言，编辑器都要重新实现一套通信逻辑，维护起来就很麻烦。VS Code等编辑器采用调试适配器协议（Debug Adapter Protocol，简称DAP），把编辑器与调试后端之间的接口统一起来。编辑器用DAP请求调用栈，调试适配器负责调用具体调试器或运行时的接口，再把结果整理成编辑器认识的栈帧列表。</p>
 <p>NLang的工具链更简单。<code>ndb</code>是NLang的命令行调试器，nide把它以<code>--machine</code>模式启动为子进程，通过子进程的标准输入发送命令，从标准输出读取消息。调试器、虚拟机和虚拟机执行的程序都在这个子进程内。两端使用NLang自己的文本协议，调试器的诊断信息另走标准错误流。</p>
-<p><img alt="nide通过管道设置断点、启动程序，ndb在虚拟机暂停后报告位置，再按请求返回栈帧、变量和上下文" src="pics/debugger_ide_session.png" /></p>
+<p><img alt="nide通过管道设置断点、启动程序，ndb在虚拟机暂停后报告位置，再按请求返回栈帧、变量和上下文" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_session.png" /></p>
 <p>图中有两种方向相同、含义却不同的消息。<code>bp</code>是对设置断点请求的答复，<code>stopped</code>则是程序暂停时调试器主动发出的通知。后者什么时候到达，取决于程序运行到了哪里。</p>
 <h2>二、请求、响应与事件</h2>
 <p>假设nide发出“继续”命令，程序先打印一行日志，几秒后才命中断点。nide收到的第一条消息就是程序输出。光看上一条命令，无法判断接下来会收到什么。</p>
@@ -170,7 +170,7 @@ int main() {
 <p>前面的会话记录按行排得很整齐，管道交给IDE的却是一串连续的字节。调试器一次写入的消息，IDE可能分几次才读完。一次读取也可能带回多条消息。</p>
 <p>DAP在消息头里用<code>Content-Length</code>标明正文的字节数。接收端读完头部后，收齐指定字节数，再把正文按UTF-8解码并解析为JSON。如果正文里直接写了“断点”两个汉字，长度要计入6个字节。</p>
 <p>NLang用换行符标记消息结尾。Windows上实际是回车加换行，那个回车在解码前去掉。再看刚才紧挨着的<code>output</code>和<code>stopped</code>两条消息，假设第一次读取恰好停在“断”字的第二个字节。</p>
-<p><img alt="“断”的三个UTF-8字节跨越两次读取，接收端缓冲字节并按行拆出程序输出和断点通知" src="pics/debugger_ide_framing.png" /></p>
+<p><img alt="“断”的三个UTF-8字节跨越两次读取，接收端缓冲字节并按行拆出程序输出和断点通知" src="/assets/img/debugger-impl-6-ide-communication/debugger_ide_framing.png" /></p>
 <p>“断”的UTF-8编码是<code>E6 96 AD</code>，若分别解码两次读到的数据，<code>E6 96</code>和<code>AD</code>都无法还原这个字。nide先把字节存起来，等到一整行收齐再解码。下面是简化的接收逻辑。</p>
 <div class="codehilite"><pre><span></span><code>缓冲区.追加(本次读到的字节)
 当缓冲区中存在 LF 时：
