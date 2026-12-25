@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>调试器实现（三）：断点处的变量检查 · DLite 的技术博客</title>
-<meta name="description" content="调试器实现（三）：断点处的变量检查">
+<meta name="description" content="在GDB里执行 print cache.value ，缓存是空的。接着执行 print cache.get() ，再看 cache.value ，里面却有了数据。还没按过“继续”，缓存是谁填的？ 如果 get() 在缓存未命中时会从数据库加载数据并写回缓存，那么第二条命令就足以改变现场。两条命令都以">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/debugger-impl-3-inspecting-variables/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="调试器实现（三）：断点处的变量检查 · DLite 的技术博客">
+<meta property="og:description" content="在GDB里执行 print cache.value ，缓存是空的。接着执行 print cache.get() ，再看 cache.value ，里面却有了数据。还没按过“继续”，缓存是谁填的？ 如果 get() 在缓存未命中时会从数据库加载数据并写回缓存，那么第二条命令就足以改变现场。两条命令都以">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/debugger-impl-3-inspecting-variables/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/debugger-impl-3-inspecting-variables/debugger_freeze_locals.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +23,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-20 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-12-20 ·
+        约 7 分钟 <a class="langpill on" href="/articles/debugger-impl-3-inspecting-variables/">English</a></p>
       <h1>调试器实现（三）：断点处的变量检查</h1>
     </header>
     <p>在GDB里执行<code>print cache.value</code>，缓存是空的。接着执行<code>print cache.get()</code>，再看<code>cache.value</code>，里面却有了数据。还没按过“继续”，缓存是谁填的？</p>
@@ -129,14 +141,16 @@ int main() {
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
 <p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/debugger-impl-2-resolving-binding-breakpoints/"><i>↓ · Earlier · 上一篇</i>调试器实现（二）：断点的解析与绑定</a><a class="next" href="/zh/articles/generics-impl-5-type-parameter-constraints/"><i>Newer · 下一篇 ↑</i>泛型实现启示（五）：类型参数约束</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

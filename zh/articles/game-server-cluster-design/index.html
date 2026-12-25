@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>游戏服务器集群设计思路 · DLite 的技术博客</title>
-<meta name="description" content="游戏服务器集群设计思路">
+<meta name="description" content="对于我们的游戏服务器端来说，除了要满足一般的 MMO 服务器端功能要求外，还要达到两个附加需求： 高可用性 ：避免任何服务的单点故障，各种关键服务都提供一定的冗余和故障自动切换机制。 动态负载均衡 ：游戏世界和游戏场景服务能够根据服务器网络中机器的负载情况，选择合适的宿主机器创建和动态迁移；提供场景">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/game-server-cluster-design/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="游戏服务器集群设计思路 · DLite 的技术博客">
+<meta property="og:description" content="对于我们的游戏服务器端来说，除了要满足一般的 MMO 服务器端功能要求外，还要达到两个附加需求： 高可用性 ：避免任何服务的单点故障，各种关键服务都提供一定的冗余和故障自动切换机制。 动态负载均衡 ：游戏世界和游戏场景服务能够根据服务器网络中机器的负载情况，选择合适的宿主机器创建和动态迁移；提供场景">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/game-server-cluster-design/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-07 · 分布式系统</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F/">分布式系统</a> · 2010-09-07 ·
+        约 5 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>游戏服务器集群设计思路</h1>
     </header>
     <p>对于我们的游戏服务器端来说，除了要满足一般的 MMO 服务器端功能要求外，还要达到两个附加需求：</p>
@@ -62,14 +72,16 @@
 <p>通过以上叙述，我们简要介绍了支持负载均衡和高可用性的 MMO 服务器集群的构件和设计思路。因时间关系，还有一些构件和机制没有在这里讨论，如系统管理服务器设计、不同游戏域之间的通信等。随着项目的进展、设计思路的进一步成熟，这些话题会在后续的文章中讨论。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5869391)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/gcc-451-build-centos55-fix/"><i>↓ · Earlier · 上一篇</i>解决CentOS 5.5下编译gcc 4.5.1问题</a><a class="next" href="/zh/articles/game-object-system-design-1/"><i>Newer · 下一篇 ↑</i>游戏对象系统的设计（一）</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

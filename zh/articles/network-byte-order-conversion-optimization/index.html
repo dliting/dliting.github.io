@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>关于网络编程中字节序转换优化的思考 · DLite 的技术博客</title>
-<meta name="description" content="关于网络编程中字节序转换优化的思考">
+<meta name="description" content="众所周知，不同系统平台间的内存访问字节序不同，有所谓 big-endian 和 little-endian 两种。因此，为实现通用的通信程序，通常的做法是统一采用 big-endian 字节序作为网络标准字节序，到主机端根据情况进行转换，即使用 ntoh* 和 hton* 这两类宏或函数。 然而，就">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/network-byte-order-conversion-optimization/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="关于网络编程中字节序转换优化的思考 · DLite 的技术博客">
+<meta property="og:description" content="众所周知，不同系统平台间的内存访问字节序不同，有所谓 big-endian 和 little-endian 两种。因此，为实现通用的通信程序，通常的做法是统一采用 big-endian 字节序作为网络标准字节序，到主机端根据情况进行转换，即使用 ntoh* 和 hton* 这两类宏或函数。 然而，就">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/network-byte-order-conversion-optimization/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-02-16 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2011-02-16 ·
+        约 2 分钟 <a class="langpill on" href="/articles/network-byte-order-conversion-optimization/">English</a></p>
       <h1>关于网络编程中字节序转换优化的思考</h1>
     </header>
     <p>众所周知，不同系统平台间的内存访问字节序不同，有所谓 big-endian 和 little-endian 两种。因此，为实现通用的通信程序，通常的做法是统一采用 big-endian 字节序作为网络标准字节序，到主机端根据情况进行转换，即使用 <code>ntoh*</code> 和 <code>hton*</code> 这两类宏或函数。</p>
@@ -30,14 +40,16 @@
 <p>优化往往会带来一些限制和复杂性，上述字节序转换的优化也如此，这要求各通信端都采用新的字节序标识协议。对于这一点，我们别忘了要考虑不同语言的实现。</p>
 <p>(https://blog.csdn.net/DLite/article/details/6187351)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/ace-message-block-caveats/"><i>↓ · Earlier · 上一篇</i>ACE_Message_Block的使用注意事项</a><a class="next" href="/zh/articles/namespace-operator-dynamic-linking/"><i>Newer · 下一篇 ↑</i>C++命名空间中操作符函数的动态链接问题</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

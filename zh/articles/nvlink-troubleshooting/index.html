@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NVLink故障排除 · DLite 的技术博客</title>
-<meta name="description" content="NVLink故障排除">
+<meta name="description" content="8 卡 A100 机器断电重启后，CUDA 无法使用，经过排查，发现 NVLink 故障： $ nvidia-smi nvlink --status GPU 0 : NVIDIA A100-SXM4-80GB ( UUID: GPU-a8559368-36cb-3d0e-3e1c-c85deb806">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nvlink-troubleshooting/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NVLink故障排除 · DLite 的技术博客">
+<meta property="og:description" content="8 卡 A100 机器断电重启后，CUDA 无法使用，经过排查，发现 NVLink 故障： $ nvidia-smi nvlink --status GPU 0 : NVIDIA A100-SXM4-80GB ( UUID: GPU-a8559368-36cb-3d0e-3e1c-c85deb806">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nvlink-troubleshooting/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-05-20 · 系统与底层</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%BA%95%E5%B1%82/">系统与底层</a> · 2024-05-20 ·
+        约 1 分钟 <a class="langpill on" href="/articles/nvlink-troubleshooting/">English</a></p>
       <h1>NVLink故障排除</h1>
     </header>
     <p>8 卡 A100 机器断电重启后，CUDA 无法使用，经过排查，发现 NVLink 故障：</p>
@@ -74,14 +84,16 @@ $<span class="w"> </span><span class="nb">export</span><span class="w"> </span><
 <p>综合以上信息，应该是断电导致 RAM 文件损坏，导致部分 NVLink 报错。具体而言，因为 <code>update-initramfs</code> 命令会重新生成初始 RAM 文件系统（initramfs），其中包含了系统启动时需要加载的驱动程序和模块。</p>
 <p>(https://blog.csdn.net/DLite/article/details/139062954)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/mixing-return-and-yield-in-python/"><i>↓ · Earlier · 上一篇</i>不要在一个python函数中混用return和yield返回值</a><a class="next" href="/zh/articles/downloading-huggingface-models-in-china/"><i>Newer · 下一篇 ↑</i>国内下载huggingface模型的几种方式</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

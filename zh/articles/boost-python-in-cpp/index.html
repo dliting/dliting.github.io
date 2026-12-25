@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C++中用Boost::Python调用Python模块 · DLite 的技术博客</title>
-<meta name="description" content="C++中用Boost::Python调用Python模块">
+<meta name="description" content="这个过程有挺多坑，记录一下。我这里的环境： Windows 11 Qt 6.2 Boost 1.8.4 CMake 3.25.2 Visual Studio 2019（主要用于 C++ 编译） 1、下载并将 Boost 编译为静态库 b2.exe toolset = msvc-14.2 instal">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/boost-python-in-cpp/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="C++中用Boost::Python调用Python模块 · DLite 的技术博客">
+<meta property="og:description" content="这个过程有挺多坑，记录一下。我这里的环境： Windows 11 Qt 6.2 Boost 1.8.4 CMake 3.25.2 Visual Studio 2019（主要用于 C++ 编译） 1、下载并将 Boost 编译为静态库 b2.exe toolset = msvc-14.2 instal">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/boost-python-in-cpp/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-02-05 · Python编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/Python%E7%BC%96%E7%A8%8B/">Python编程</a> · 2024-02-05 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>C++中用Boost::Python调用Python模块</h1>
     </header>
     <p>这个过程有挺多坑，记录一下。我这里的环境：</p>
@@ -143,14 +153,16 @@ Get the result from python: Hello, I come from Pyhon world.
 
 <p>(https://blog.csdn.net/DLite/article/details/136045599)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/remove-hidden-devices-script/"><i>↓ · Earlier · 上一篇</i>用脚本批量删除设备管理器中的隐藏设备</a><a class="next" href="/zh/articles/size-t-traps/"><i>Newer · 下一篇 ↑</i>注意size_t的陷阱</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

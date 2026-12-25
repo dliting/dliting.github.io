@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WSL中使用Mermaid离线生成LangGraph流程图 · DLite 的技术博客</title>
-<meta name="description" content="WSL中使用Mermaid离线生成LangGraph流程图">
+<meta name="description" content="在 WSL（Ubuntu/Debian）环境下，Mermaid 离线生成 PNG 常卡在 Chrome Headless 下载、依赖缺失、版本兼容等问题上。本文提供极简配置流程，10 分钟搞定环境，支持一键自动化生成。 一、核心痛点 Chrome Headless 下载报错 ECONNRESET； ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/wsl-mermaid-langgraph-offline/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="WSL中使用Mermaid离线生成LangGraph流程图 · DLite 的技术博客">
+<meta property="og:description" content="在 WSL（Ubuntu/Debian）环境下，Mermaid 离线生成 PNG 常卡在 Chrome Headless 下载、依赖缺失、版本兼容等问题上。本文提供极简配置流程，10 分钟搞定环境，支持一键自动化生成。 一、核心痛点 Chrome Headless 下载报错 ECONNRESET； ">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/wsl-mermaid-langgraph-offline/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-01-02 · Python编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/Python%E7%BC%96%E7%A8%8B/">Python编程</a> · 2026-01-02 ·
+        约 2 分钟 <a class="langpill on" href="/articles/wsl-mermaid-langgraph-offline/">English</a></p>
       <h1>WSL中使用Mermaid离线生成LangGraph流程图</h1>
     </header>
     <p>在 WSL（Ubuntu/Debian）环境下，Mermaid 离线生成 PNG 常卡在 Chrome Headless 下载、依赖缺失、版本兼容等问题上。本文提供极简配置流程，10 分钟搞定环境，支持一键自动化生成。</p>
@@ -168,14 +178,16 @@ A[开始] --&gt; B[执行] --&gt; C[结束]
 <p>核心流程：代理下载 Chrome → 补依赖 → 配置 mmdc → 自动化生成。配置完成后，可离线生成任意 Mermaid 图表，LangGraph 流程图无需重复配置。</p>
 <p>(https://blog.csdn.net/DLite/article/details/156518502)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/python-static-typing-torn-syntax/"><i>↓ · Earlier · 上一篇</i>Python静态类型设计：语法割裂的槽点</a><a class="next" href="/zh/articles/interleaved-thinking-state-and-evolution/"><i>Newer · 下一篇 ↑</i>Interleaved Thinking的现状与发展</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

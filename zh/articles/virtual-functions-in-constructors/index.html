@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>不要在构造函数中调用虚函数 · DLite 的技术博客</title>
-<meta name="description" content="不要在构造函数中调用虚函数">
+<meta name="description" content="对于有继承关系的类体系，Java 中规定了成员初始化（非静态成员）和构造函数执行的顺序： 初始化父类非静态成员； 执行父类构造方法； 初始化子类非静态成员； 执行子类构造方法。 因此，我们似乎可以简单地总结出一个规律：对于同一个对象来说，其非静态成员在构造函数前初始化。 可下面代码的运行结果，并不符">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/virtual-functions-in-constructors/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="不要在构造函数中调用虚函数 · DLite 的技术博客">
+<meta property="og:description" content="对于有继承关系的类体系，Java 中规定了成员初始化（非静态成员）和构造函数执行的顺序： 初始化父类非静态成员； 执行父类构造方法； 初始化子类非静态成员； 执行子类构造方法。 因此，我们似乎可以简单地总结出一个规律：对于同一个对象来说，其非静态成员在构造函数前初始化。 可下面代码的运行结果，并不符">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/virtual-functions-in-constructors/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-11-03 · Java编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/Java%E7%BC%96%E7%A8%8B/">Java编程</a> · 2009-11-03 ·
+        约 1 分钟 <a class="langpill on" href="/articles/virtual-functions-in-constructors/">English</a></p>
       <h1>不要在构造函数中调用虚函数</h1>
     </header>
     <p>对于有继承关系的类体系，Java 中规定了成员初始化（非静态成员）和构造函数执行的顺序：</p>
@@ -79,14 +89,16 @@
 <p>http://www.crazyjava.org/Article/java/102.html</p>
 <p>(https://blog.csdn.net/DLite/article/details/4762187)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/cache-management-basics/"><i>↓ · Earlier · 上一篇</i>缓存管理的基本问题</a><a class="next" href="/zh/articles/into-game-development/"><i>Newer · 下一篇 ↑</i>进入游戏开发领域</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

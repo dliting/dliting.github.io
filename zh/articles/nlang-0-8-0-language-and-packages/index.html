@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang0.8.0发布：语言完善与包扩展机制 · DLite 的技术博客</title>
-<meta name="description" content="NLang0.8.0发布：语言完善与包扩展机制">
+<meta name="description" content="近期 NLang 从 v0.5.0 到 v0.8.0 完成了多轮关键迭代，没有花哨的功能堆砌，全部聚焦语言完善与扩展机制，包括类型安全、运行性能、工程化、交互体验四大核心方向。从字符串、数组的底层类型重构，到完整 UTF-8 全链路适配，再到全新包管理体系与交互式程序能力升级，一步步补齐了静态类型脚">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-8-0-language-and-packages/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang0.8.0发布：语言完善与包扩展机制 · DLite 的技术博客">
+<meta property="og:description" content="近期 NLang 从 v0.5.0 到 v0.8.0 完成了多轮关键迭代，没有花哨的功能堆砌，全部聚焦语言完善与扩展机制，包括类型安全、运行性能、工程化、交互体验四大核心方向。从字符串、数组的底层类型重构，到完整 UTF-8 全链路适配，再到全新包管理体系与交互式程序能力升级，一步步补齐了静态类型脚">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-8-0-language-and-packages/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-08 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2026-10-08 ·
+        约 9 分钟 <a class="langpill on" href="/articles/nlang-0-8-0-language-and-packages/">English</a></p>
       <h1>NLang0.8.0发布：语言完善与包扩展机制</h1>
     </header>
     <p>近期 NLang 从 v0.5.0 到 v0.8.0 完成了多轮关键迭代，没有花哨的功能堆砌，全部聚焦语言完善与扩展机制，包括类型安全、运行性能、工程化、交互体验四大核心方向。从字符串、数组的底层类型重构，到完整 UTF-8 全链路适配，再到全新包管理体系与交互式程序能力升级，一步步补齐了静态类型脚本语言的核心短板。</p>
@@ -102,14 +112,16 @@
 <p>从 v0.5.0 到 v0.8.0，NLang 的迭代逻辑十分清晰：夯实底层类型体系、规范工程化机制、补齐交互能力、优化开发者体验。如今的 NLang 不再是简单的脚本工具，而在逐渐成为一套具备完整类型安全、标准化包管理、流畅交互调试能力的类型安全的脚本解决方案演进。</p>
 <p>(https://blog.csdn.net/DLite/article/details/167270908)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/langgraph-parallel-join-execution/"><i>↓ · Earlier · 上一篇</i>LangGraph设计缺陷：并行汇聚节点执行次数问题</a><a class="next" href="/zh/articles/nlang-0-9-0-embeddable-language/"><i>Newer · 下一篇 ↑</i>NLang 0.9.0发布：成为可嵌入语言</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

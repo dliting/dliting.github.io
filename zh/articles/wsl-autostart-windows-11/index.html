@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Windows 11 WSL开机自启动配置教程 · DLite 的技术博客</title>
-<meta name="description" content="Windows 11 WSL开机自启动配置教程">
+<meta name="description" content="在使用 Windows 11 的 WSL 时，很多人需要让 WSL 在电脑开机后自动启动，且无需登录 Windows 用户。本文结合实际，整理出一套 100% 可用的配置方案，从脚本编写、执行到验证。 一、需求说明 系统环境 ：Windows 11 WSL 发行版 ：Ubuntu-24.04（默认发">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/wsl-autostart-windows-11/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Windows 11 WSL开机自启动配置教程 · DLite 的技术博客">
+<meta property="og:description" content="在使用 Windows 11 的 WSL 时，很多人需要让 WSL 在电脑开机后自动启动，且无需登录 Windows 用户。本文结合实际，整理出一套 100% 可用的配置方案，从脚本编写、执行到验证。 一、需求说明 系统环境 ：Windows 11 WSL 发行版 ：Ubuntu-24.04（默认发">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/wsl-autostart-windows-11/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-03-16 · 系统与底层</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%BA%95%E5%B1%82/">系统与底层</a> · 2026-03-16 ·
+        约 3 分钟 <a class="langpill on" href="/articles/wsl-autostart-windows-11/">English</a></p>
       <h1>Windows 11 WSL开机自启动配置教程</h1>
     </header>
     <p>在使用 Windows 11 的 WSL 时，很多人需要让 WSL 在电脑开机后自动启动，且无需登录 Windows 用户。本文结合实际，整理出一套 100% 可用的配置方案，从脚本编写、执行到验证。</p>
@@ -135,14 +145,16 @@
 </ul>
 <p>(https://blog.csdn.net/DLite/article/details/159116366)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/interleaved-thinking-state-and-evolution/"><i>↓ · Earlier · 上一篇</i>Interleaved Thinking的现状与发展</a><a class="next" href="/zh/articles/docker-pitfalls-vmware-wsl2/"><i>Newer · 下一篇 ↑</i>VMware与WSL2中Docker部署避坑</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

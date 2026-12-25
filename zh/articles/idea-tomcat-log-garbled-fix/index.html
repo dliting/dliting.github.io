@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IDEA中Tomcat日志乱码问题解决 · DLite 的技术博客</title>
-<meta name="description" content="IDEA中Tomcat日志乱码问题解决">
+<meta name="description" content="以前一直使用 Eclipse，现在试用 IDEA，遇到一些坑，通过网上的答案基本都解决了，但有些答案不好，比如这个问题。 1、原因分析 Tomcat 运行 Java Web 程序，在 IDEA 控制台中输出显示，我们一般都用 UTF-8 编码。 从 Java 源码到 IDEA 控制台，大致分为几个阶">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/idea-tomcat-log-garbled-fix/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="IDEA中Tomcat日志乱码问题解决 · DLite 的技术博客">
+<meta property="og:description" content="以前一直使用 Eclipse，现在试用 IDEA，遇到一些坑，通过网上的答案基本都解决了，但有些答案不好，比如这个问题。 1、原因分析 Tomcat 运行 Java Web 程序，在 IDEA 控制台中输出显示，我们一般都用 UTF-8 编码。 从 Java 源码到 IDEA 控制台，大致分为几个阶">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/idea-tomcat-log-garbled-fix/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2021-08-03 · Java编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/Java%E7%BC%96%E7%A8%8B/">Java编程</a> · 2021-08-03 ·
+        约 2 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>IDEA中Tomcat日志乱码问题解决</h1>
     </header>
     <p>以前一直使用 Eclipse，现在试用 IDEA，遇到一些坑，通过网上的答案基本都解决了，但有些答案不好，比如这个问题。</p>
@@ -54,14 +64,16 @@
 <p>就我遇到的问题来说，把 IDEA 中 <code>Settings &gt; Editor &gt; General &gt; Console</code> 的编码设为 UTF-8 即可。</p>
 <p>(https://blog.csdn.net/DLite/article/details/119343996)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/centos8-broadcom-wifi/"><i>↓ · Earlier · 上一篇</i>CentOS8 Broadcom无线网卡配置</a><a class="next" href="/zh/articles/docker-remove-containers-by-image/"><i>Newer · 下一篇 ↑</i>Windows下Docker删除指定镜像的容器</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

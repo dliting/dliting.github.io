@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>调试器实现（五）：并发调试中的暂停与单步 · DLite 的技术博客</title>
-<meta name="description" content="调试器实现（五）：并发调试中的暂停与单步">
+<meta name="description" content="一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？ 在GDB的默认设置下，断点命中后，同一进程的所有线程都会暂停。发出单步命令后，其他线程也可以恢复运行。在选中的线程走完一步之前，另一个线程可能已经执行完了整个函数。 本文从GDB和Java的暂停策略讲起，再看">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/debugger-concurrency-impl-5/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="调试器实现（五）：并发调试中的暂停与单步 · DLite 的技术博客">
+<meta property="og:description" content="一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？ 在GDB的默认设置下，断点命中后，同一进程的所有线程都会暂停。发出单步命令后，其他线程也可以恢复运行。在选中的线程走完一步之前，另一个线程可能已经执行完了整个函数。 本文从GDB和Java的暂停策略讲起，再看">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/debugger-concurrency-impl-5/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/debugger-concurrency-impl-5/b41a895a29cf.png#pic_center">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/debugger-concurrency-impl-5/b41a895a29cf.png#pic_center">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +23,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-23 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-12-23 ·
+        约 14 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>调试器实现（五）：并发调试中的暂停与单步</h1>
     </header>
     <p>一个线程命中断点，其他线程也会停下来吗？选中一个线程执行单步时，其他线程也会跟着走一步吗？</p>
@@ -472,14 +484,16 @@ int main() {
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
 <p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/incremental-image-build-and-distribution/"><i>↓ · Earlier · 上一篇</i>镜像增量构建与增量分发的两种方法</a><a class="next" href="/zh/articles/debugger-impl-6-ide-communication/"><i>Newer · 下一篇 ↑</i>调试器实现（六）：IDE与调试器的通信</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

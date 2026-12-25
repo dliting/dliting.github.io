@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>标准SQL注释 · DLite 的技术博客</title>
-<meta name="description" content="标准SQL注释">
+<meta name="description" content="原来一直以为 C 语言风格的注释 /* … */ 是标准 SQL 注释，今天查 SQL92 规范，才发现标准的注释是 -- 。当然，SQL92 这种注释只能注释一行，有其局限性。 顺便查了一下 SQL 标准的各种版本，如下： 1986 — SQL-86 / SQL-87 First formaliz">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/standard-sql-comments/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="标准SQL注释 · DLite 的技术博客">
+<meta property="og:description" content="原来一直以为 C 语言风格的注释 /* … */ 是标准 SQL 注释，今天查 SQL92 规范，才发现标准的注释是 -- 。当然，SQL92 这种注释只能注释一行，有其局限性。 顺便查了一下 SQL 标准的各种版本，如下： 1986 — SQL-86 / SQL-87 First formaliz">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/standard-sql-comments/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-07-22 · 数据库</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a> · 2009-07-22 ·
+        约 2 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>标准SQL注释</h1>
     </header>
     <p>原来一直以为 C 语言风格的注释 <code>/* … */</code> 是标准 SQL 注释，今天查 SQL92 规范，才发现标准的注释是 <code>--</code>。当然，SQL92 这种注释只能注释一行，有其局限性。</p>
@@ -40,14 +50,16 @@
 <p>Legalizes ORDER BY outside cursor definitions. Adds INSTEAD OF triggers. Adds the TRUNCATE statement.（允许在游标定义之外使用 ORDER BY；新增 INSTEAD OF 触发器；新增 TRUNCATE 语句。）</p>
 <p>(https://blog.csdn.net/DLite/article/details/4370266)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/java-thread-interruption/"><i>↓ · Earlier · 上一篇</i>Java线程中断的本质和编程原则</a><a class="next" href="/zh/articles/cache-management-basics/"><i>Newer · 下一篇 ↑</i>缓存管理的基本问题</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

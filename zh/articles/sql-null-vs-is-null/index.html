@@ -3,8 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>"=NULL"和"Is NULL" · DLite 的技术博客</title>
-<meta name="description" content=""=NULL"和"Is NULL"">
+<title>&quot;=NULL&quot;和&quot;Is NULL&quot; · DLite 的技术博客</title>
+<meta name="description" content="(https://blog.csdn.net/DLite/article/details/603464) 今天在MSN Blog中，偶然看到同事抱怨用OLEDB连接数据库执行SQL，用”=NULL”不能返回想要的结果集，但用”Is NULL”却可以。因此，他认为这是数据库的一个Bug。 其实，在数据">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/sql-null-vs-is-null/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="&quot;=NULL&quot;和&quot;Is NULL&quot; · DLite 的技术博客">
+<meta property="og:description" content="(https://blog.csdn.net/DLite/article/details/603464) 今天在MSN Blog中，偶然看到同事抱怨用OLEDB连接数据库执行SQL，用”=NULL”不能返回想要的结果集，但用”Is NULL”却可以。因此，他认为这是数据库的一个Bug。 其实，在数据">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/sql-null-vs-is-null/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-02-20 · 数据库</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a> · 2006-02-20 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>&quot;=NULL&quot;和&quot;Is NULL&quot;</h1>
     </header>
     <p>(https://blog.csdn.net/DLite/article/details/603464)</p>
@@ -27,14 +37,16 @@
 <p>其实，在数据库中，NULL值表示Unknow。所以，SQL92标准规定NULL不能用=、&gt;、&lt;比较，而需要用IS (NOT) NULL。某些数据库允许不按照SQL92标准进行NULL比较，但此时返回的值是不确定的。如果你事先给字段赋了NULL值，则“=NULL”可以返回TRUE；反之，数据库通常会对这种比较进行忽略。为了保证结果的唯一性，推荐所有地方都使用IS (NOT) NULL。</p>
 <p>可以参见<a href="http://msdn.microsoft.com/library/default.asp?url=/library/en-us/tsqlref/ts_set-set_9rec.asp">MSDN</a>的相关文章。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><span class="prev"></span><a class="next" href="/zh/articles/sybase-backup-server-command-line/"><i>Newer · 下一篇 ↑</i>从命令行启动Sybase Backup Server的问题</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

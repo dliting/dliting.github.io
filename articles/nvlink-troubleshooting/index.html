@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Troubleshooting an NVLink Failure · DLite's Blog</title>
-<meta name="description" content="Troubleshooting an NVLink Failure">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="After an 8-GPU A100 machine lost power and rebooted, CUDA stopped working. Investigation traced it to an NVLink failure: $ nvidia-smi nvlink --status ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/nvlink-troubleshooting/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Troubleshooting an NVLink Failure · DLite's Blog">
+<meta property="og:description" content="After an 8-GPU A100 machine lost power and rebooted, CUDA stopped working. Investigation traced it to an NVLink failure: $ nvidia-smi nvlink --status ">
+<meta property="og:url" content="https://dliting.github.io/articles/nvlink-troubleshooting/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2024-05-20 · Systems</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/systems/">Systems</a> · 2024-05-20 ·
+        1 min read <a class="langpill on" href="/zh/articles/nvlink-troubleshooting/">中文版</a></p>
       <h1>Troubleshooting an NVLink Failure</h1>
     </header>
     
@@ -78,14 +88,16 @@ $<span class="w"> </span><span class="nb">export</span><span class="w"> </span><
 <p>After the reboot, NVLink was back to normal — it had not been disabled at all.</p>
 <p>Putting the evidence together: the power loss had corrupted the RAM filesystem, which made some NVLink links report errors. Specifically, <code>update-initramfs</code> regenerates the initial RAM filesystem (initramfs), which contains the drivers and modules loaded at boot.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/mixing-return-and-yield-in-python/"><i>↓ · Earlier · 上一篇</i>Don't Mix return and yield in the Same Python Function</a><a class="next" href="/articles/downloading-huggingface-models-in-china/"><i>Newer · 下一篇 ↑</i>Several Ways to Download Hugging Face Models in Mainland China</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

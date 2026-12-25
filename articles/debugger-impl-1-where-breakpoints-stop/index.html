@@ -4,22 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Implementing a Debugger (Part 1): Where Breakpoints Stop · DLite's Blog</title>
-<meta name="description" content="Implementing a Debugger (Part 1): Where Breakpoints Stop">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="A breakpoint stops the program at a chosen position so a person can inspect the call stack and local variables and confirm how far execution has gotte">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/debugger-impl-1-where-breakpoints-stop/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Implementing a Debugger (Part 1): Where Breakpoints Stop · DLite's Blog">
+<meta property="og:description" content="A breakpoint stops the program at a chosen position so a person can inspect the call stack and local variables and confirm how far execution has gotte">
+<meta property="og:url" content="https://dliting.github.io/articles/debugger-impl-1-where-breakpoints-stop/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_vm_control_data_flow-en.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/debugger-impl-1-where-breakpoints-stop/debugger_vm_control_data_flow-en.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2026-12-09 · NLang</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/nlang/">NLang</a> · 2026-12-09 ·
+        15 min read <a class="langpill on" href="/zh/articles/debugger-impl-1-where-breakpoints-stop/">中文版</a></p>
       <h1>Implementing a Debugger (Part 1): Where Breakpoints Stop</h1>
     </header>
     
@@ -196,14 +208,16 @@ int main() {
 </li>
 </ul>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/nlang-0-13-0-containers-stdlib/"><i>↓ · Earlier · 上一篇</i>NLang 0.13.0: Value Comparison, Containers, and a Fuller Standard Library</a><a class="next" href="/articles/debugger-impl-2-resolving-binding-breakpoints/"><i>Newer · 下一篇 ↑</i>Implementing a Debugger (Part 2): Resolving and Binding Breakpoints</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

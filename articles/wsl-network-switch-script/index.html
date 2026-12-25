@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A One-Command WSL Network Environment Switcher · DLite's Blog</title>
-<meta name="description" content="A One-Command WSL Network Environment Switcher">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="When you develop in WSL day to day, you often need to reach the network services running on the Windows host — to download open-source software, fetch">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/wsl-network-switch-script/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="A One-Command WSL Network Environment Switcher · DLite's Blog">
+<meta property="og:description" content="When you develop in WSL day to day, you often need to reach the network services running on the Windows host — to download open-source software, fetch">
+<meta property="og:url" content="https://dliting.github.io/articles/wsl-network-switch-script/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2026-10-27 · Systems</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/systems/">Systems</a> · 2026-10-27 ·
+        2 min read <a class="langpill on" href="/zh/articles/wsl-network-switch-script/">中文版</a></p>
       <h1>A One-Command WSL Network Environment Switcher</h1>
     </header>
     
@@ -138,14 +148,16 @@ show_help<span class="o">()</span><span class="w"> </span><span class="o">{</spa
 <h2>Summary</h2>
 <p>This script spares you the repeated hand-editing of environment variables: a simple argument switches WSL&rsquo;s local network configuration to fit development work that relies on network services on the Windows host. The logic is simple and easy to reuse, the barrier to entry is low, and developers who frequently adjust WSL&rsquo;s network environment will find network configuration during development much quicker.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/will-ai-session-agents-replace-all-software/"><i>↓ · Earlier · 上一篇</i>Will AI Session Agents Replace All Software?</a><a class="next" href="/articles/nlang-0-10-0-concurrency-infrastructure/"><i>Newer · 下一篇 ↑</i>NLang 0.10.0: Concurrency Infrastructure</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

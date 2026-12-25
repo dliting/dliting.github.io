@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLVM IR和C/C++函数相互调用时的注意事项 · DLite 的技术博客</title>
-<meta name="description" content="LLVM IR和C/C++函数相互调用时的注意事项">
+<meta name="description" content="以下叙述主要针对 LLVM 3.6。 一、从 C/C++ 调用 LLVM IR 函数 主要有两种办法。 1、通过 llvm::ExecutionEngine::runFunction() 调用。 存在的问题：可以直接调用 llvm::Function ，但目前 LLVM 项目没有实现参数传递，只提供">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/llvm-ir-and-cc-interop/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="LLVM IR和C/C++函数相互调用时的注意事项 · DLite 的技术博客">
+<meta property="og:description" content="以下叙述主要针对 LLVM 3.6。 一、从 C/C++ 调用 LLVM IR 函数 主要有两种办法。 1、通过 llvm::ExecutionEngine::runFunction() 调用。 存在的问题：可以直接调用 llvm::Function ，但目前 LLVM 项目没有实现参数传递，只提供">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/llvm-ir-and-cc-interop/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2015-03-07 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2015-03-07 ·
+        约 2 分钟 <a class="langpill on" href="/articles/llvm-ir-and-cc-interop/">English</a></p>
       <h1>LLVM IR和C/C++函数相互调用时的注意事项</h1>
     </header>
     <p>以下叙述主要针对 LLVM 3.6。</p>
@@ -44,14 +54,16 @@
 <p>原理同 addGlobalMapping 类似，这一方法我没有验证，有空可以试验一下。</p>
 <p>(https://blog.csdn.net/DLite/article/details/44118865)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/compiling-static-constants/"><i>↓ · Earlier · 上一篇</i>关于静态常量的编译</a><a class="next" href="/zh/articles/systemd-svn-autostart/"><i>Newer · 下一篇 ↑</i>使用systemd配置SVN服务器自动启动</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

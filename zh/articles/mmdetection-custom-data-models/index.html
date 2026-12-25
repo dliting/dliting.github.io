@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>不修改MMDetection源码使用自定义数据和模型 · DLite 的技术博客</title>
-<meta name="description" content="不修改MMDetection源码使用自定义数据和模型">
+<meta name="description" content="刚开始用 MMDetection 框架，希望使用自己的模型和训练数据集，因此粗略看了官方教程和网上的一些资料。然而，这些资料大多数都需要修改 MMDetection 安装目录下的文件，这显然不是一种很好的做法。下面以目标检测为例，我通过自己摸索，总结了一种非侵入式的模型和 MMDetection 数">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/mmdetection-custom-data-models/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="不修改MMDetection源码使用自定义数据和模型 · DLite 的技术博客">
+<meta property="og:description" content="刚开始用 MMDetection 框架，希望使用自己的模型和训练数据集，因此粗略看了官方教程和网上的一些资料。然而，这些资料大多数都需要修改 MMDetection 安装目录下的文件，这显然不是一种很好的做法。下面以目标检测为例，我通过自己摸索，总结了一种非侵入式的模型和 MMDetection 数">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/mmdetection-custom-data-models/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2023-06-19 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2023-06-19 ·
+        约 2 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>不修改MMDetection源码使用自定义数据和模型</h1>
     </header>
     <p>刚开始用 MMDetection 框架，希望使用自己的模型和训练数据集，因此粗略看了官方教程和网上的一些资料。然而，这些资料大多数都需要修改 MMDetection 安装目录下的文件，这显然不是一种很好的做法。下面以目标检测为例，我通过自己摸索，总结了一种非侵入式的模型和 MMDetection 数据配置方法。</p>
@@ -235,14 +245,16 @@ python<span class="w"> </span>mm/mmdetection/tools/train.py<span class="w"> </sp
 
 <p>(https://blog.csdn.net/DLite/article/details/131292855)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/docker-remove-containers-by-image/"><i>↓ · Earlier · 上一篇</i>Windows下Docker删除指定镜像的容器</a><a class="next" href="/zh/articles/remove-hidden-devices-script/"><i>Newer · 下一篇 ↑</i>用脚本批量删除设备管理器中的隐藏设备</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

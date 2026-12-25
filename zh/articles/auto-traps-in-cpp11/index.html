@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C++11中的auto陷阱 · DLite 的技术博客</title>
-<meta name="description" content="C++11中的auto陷阱">
+<meta name="description" content="C++11 中引入的 auto 关键字自动推导类型特性，可能是最方便也最容易理解的特性了。然而，即使是这个简单特性，也有陷阱，需要我们使用时注意。 1、引用类型被推导为非引用类型 例如： void foo ( void * arg ) { if ( arg ) { auto big = * stat">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/auto-traps-in-cpp11/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="C++11中的auto陷阱 · DLite 的技术博客">
+<meta property="og:description" content="C++11 中引入的 auto 关键字自动推导类型特性，可能是最方便也最容易理解的特性了。然而，即使是这个简单特性，也有陷阱，需要我们使用时注意。 1、引用类型被推导为非引用类型 例如： void foo ( void * arg ) { if ( arg ) { auto big = * stat">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/auto-traps-in-cpp11/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2012-06-13 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2012-06-13 ·
+        约 1 分钟 <a class="langpill on" href="/articles/auto-traps-in-cpp11/">English</a></p>
       <h1>C++11中的auto陷阱</h1>
     </header>
     <p>C++11 中引入的 auto 关键字自动推导类型特性，可能是最方便也最容易理解的特性了。然而，即使是这个简单特性，也有陷阱，需要我们使用时注意。</p>
@@ -52,14 +62,16 @@
 
 <p>(https://blog.csdn.net/DLite/article/details/7658293)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/ace-proactor-pseudo-task-fix/"><i>↓ · Earlier · 上一篇</i>解决ACE_Proactor中psudo_task不能正常结束的问题</a><a class="next" href="/zh/articles/shared-ptr-dynamic-typed-pointers/"><i>Newer · 下一篇 ↑</i>让std::shared_ptr变成动态类型指针</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

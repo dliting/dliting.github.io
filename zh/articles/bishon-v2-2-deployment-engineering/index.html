@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>轻量化知识库Bishon V2.2 发布：部署工程化升级 · DLite 的技术博客</title>
-<meta name="description" content="轻量化知识库Bishon V2.2 发布：部署工程化升级">
+<meta name="description" content="项目地址： github.com/dliting/Bishon 上个月发布的 Bishon V2.0，用单进程架构替代了传统 RAG 方案的多容器微服务栈，验证了”一条命令跑起完整知识库”的轻量化路线。但”能运行”和”可部署、好运维”之间，始终存在工程化的鸿沟。 今天发布的 Bishon V2.2，">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/bishon-v2-2-deployment-engineering/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="轻量化知识库Bishon V2.2 发布：部署工程化升级 · DLite 的技术博客">
+<meta property="og:description" content="项目地址： github.com/dliting/Bishon 上个月发布的 Bishon V2.0，用单进程架构替代了传统 RAG 方案的多容器微服务栈，验证了”一条命令跑起完整知识库”的轻量化路线。但”能运行”和”可部署、好运维”之间，始终存在工程化的鸿沟。 今天发布的 Bishon V2.2，">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/bishon-v2-2-deployment-engineering/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-08-08 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2026-08-08 ·
+        约 3 分钟 <a class="langpill on" href="/articles/bishon-v2-2-deployment-engineering/">English</a></p>
       <h1>轻量化知识库Bishon V2.2 发布：部署工程化升级</h1>
     </header>
     <p>项目地址：<a href="https://github.com/dliting/Bishon">github.com/dliting/Bishon</a></p>
@@ -49,14 +59,16 @@
 <p>从 V2.0 升级到 V2.2 只需三步：一次性重打 Docker 镜像、使用新发布包执行安装、按需切换主机网络模式。原有知识库数据与配置文件会完整保留，无需重新入库。</p>
 <p>(https://blog.csdn.net/DLite/article/details/163594417)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/faiss-libcublaslt-cuda12/"><i>↓ · Earlier · 上一篇</i>FAISS GPU 在 CUDA 12.5+ 环境下 libcublasLt 符号解析失败的排查与解决</a><a class="next" href="/zh/articles/open-sourcing-nlang/"><i>Newer · 下一篇 ↑</i>开源一个静态类型语言——NLang</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

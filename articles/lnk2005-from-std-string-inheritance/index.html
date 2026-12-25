@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>An LNK2005 Error Caused by Inheriting from std::string · DLite's Blog</title>
-<meta name="description" content="An LNK2005 Error Caused by Inheriting from std::string">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="Recently, while building a project with VS2012, I found that the link stage when building a DLL or EXE reported an LNK2005 error: error LNK2005: &quot;publ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/lnk2005-from-std-string-inheritance/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="An LNK2005 Error Caused by Inheriting from std::string · DLite's Blog">
+<meta property="og:description" content="Recently, while building a project with VS2012, I found that the link stage when building a DLL or EXE reported an LNK2005 error: error LNK2005: &quot;publ">
+<meta property="og:url" content="https://dliting.github.io/articles/lnk2005-from-std-string-inheritance/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2013-12-12 · C/C++ Programming</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/c-c-programming/">C/C++ Programming</a> · 2013-12-12 ·
+        1 min read <a class="langpill on" href="/zh/articles/lnk2005-from-std-string-inheritance/">中文版</a></p>
       <h1>An LNK2005 Error Caused by Inheriting from std::string</h1>
     </header>
     
@@ -37,14 +47,16 @@
 <p>The Microsoft engineer&rsquo;s advice for this problem was to replace inheritance with composition — without explaining the underlying cause of the link error.</p>
 <p>Following that advice, I reimplemented the class by composing <code>basic_string</code> instead, and the problem indeed went away.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/cluster-master-election-algorithm/"><i>↓ · Earlier · 上一篇</i>A Master-Node Election Algorithm for Clusters</a><a class="next" href="/articles/minimal-llvm-jit-with-visual-studio/"><i>Newer · 下一篇 ↑</i>Building a Minimal LLVM JIT Program with Visual Studio</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用Visual Studio实现一个最小的LLVM JIT程序 · DLite 的技术博客</title>
-<meta name="description" content="用Visual Studio实现一个最小的LLVM JIT程序">
+<meta name="description" content="因工作需要，最近两天刚开始看 LLVM。因为 LLVM 官方用了 CMake，对于直接构建 VC++ 工程介绍的比较少，所以我尝试从零开始，用 VC 写了一个最简单的 LLVM JIT 小例子，下面是具体步骤。 一、安装配置 LLVM 下载并用 VS 编译安装 LLVM，可以参考 LLVM 官方 V">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/minimal-llvm-jit-with-visual-studio/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="用Visual Studio实现一个最小的LLVM JIT程序 · DLite 的技术博客">
+<meta property="og:description" content="因工作需要，最近两天刚开始看 LLVM。因为 LLVM 官方用了 CMake，对于直接构建 VC++ 工程介绍的比较少，所以我尝试从零开始，用 VC 写了一个最简单的 LLVM JIT 小例子，下面是具体步骤。 一、安装配置 LLVM 下载并用 VS 编译安装 LLVM，可以参考 LLVM 官方 V">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/minimal-llvm-jit-with-visual-studio/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2014-01-11 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2014-01-11 ·
+        约 2 分钟 <a class="langpill on" href="/articles/minimal-llvm-jit-with-visual-studio/">English</a></p>
       <h1>用Visual Studio实现一个最小的LLVM JIT程序</h1>
     </header>
     <p>因工作需要，最近两天刚开始看 LLVM。因为 LLVM 官方用了 CMake，对于直接构建 VC++ 工程介绍的比较少，所以我尝试从零开始，用 VC 写了一个最简单的 LLVM JIT 小例子，下面是具体步骤。</p>
@@ -194,14 +204,16 @@ Evaluated: 100.000000 + 200.000000 = 300.000000
 
 <p>(https://blog.csdn.net/DLite/article/details/18142645)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/open-source-design-thinking-book/"><i>↓ · Earlier · 上一篇</i>一本介绍开源软件设计思路的好书</a><a class="next" href="/zh/articles/compiling-static-constants/"><i>Newer · 下一篇 ↑</i>关于静态常量的编译</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

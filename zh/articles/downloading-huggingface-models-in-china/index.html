@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>国内下载huggingface模型的几种方式 · DLite 的技术博客</title>
-<meta name="description" content="国内下载huggingface模型的几种方式">
+<meta name="description" content="要将 huggingface.co 的域名自动映射（重定向）到 hf-mirror.com，可以采取以下几种方法（以 Ubuntu 为例）。 方法一：设置环境变量 通过设置环境变量 HF_ENDPOINT 来指定下载时使用的镜像站。这种方法不需要修改系统的 DNS 设置，只需在用户目录下的 .bas">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/downloading-huggingface-models-in-china/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="国内下载huggingface模型的几种方式 · DLite 的技术博客">
+<meta property="og:description" content="要将 huggingface.co 的域名自动映射（重定向）到 hf-mirror.com，可以采取以下几种方法（以 Ubuntu 为例）。 方法一：设置环境变量 通过设置环境变量 HF_ENDPOINT 来指定下载时使用的镜像站。这种方法不需要修改系统的 DNS 设置，只需在用户目录下的 .bas">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/downloading-huggingface-models-in-china/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2024-05-28 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2024-05-28 ·
+        约 2 分钟 <a class="langpill on" href="/articles/downloading-huggingface-models-in-china/">English</a></p>
       <h1>国内下载huggingface模型的几种方式</h1>
     </header>
     <p>要将 huggingface.co 的域名自动映射（重定向）到 hf-mirror.com，可以采取以下几种方法（以 Ubuntu 为例）。</p>
@@ -58,14 +68,16 @@ chmod<span class="w"> </span>a+x<span class="w"> </span>hfd.sh
 <p>以上方法中，设置环境变量通常是最简单且有效的方式，因为它不需要修改系统级别的配置，而且可以针对特定的命令或脚本进行设置。</p>
 <p>(https://blog.csdn.net/DLite/article/details/139253969)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nvlink-troubleshooting/"><i>↓ · Earlier · 上一篇</i>NVLink故障排除</a><a class="next" href="/zh/articles/disable-dhcp-on-ics/"><i>Newer · 下一篇 ↑</i>Windows网络共享禁用DHCP服务</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

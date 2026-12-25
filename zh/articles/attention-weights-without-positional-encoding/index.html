@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>为什么不加位置编码注意力权重不会变化 · DLite 的技术博客</title>
-<meta name="description" content="为什么不加位置编码注意力权重不会变化">
+<meta name="description" content="在理解 Transformer 模型时，一个关键问题是：为什么不加位置编码时，注意力权重不会变化？我们可以通过一个生动的”找朋友”类比来理解。 假设在一个班级里，小明和小红这两个名字分别对应了不同座位的同学。老师提出两个要求：其一，同学们只看名字标签，这就好比在 Transformer 中不加位置编">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/attention-weights-without-positional-encoding/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="为什么不加位置编码注意力权重不会变化 · DLite 的技术博客">
+<meta property="og:description" content="在理解 Transformer 模型时，一个关键问题是：为什么不加位置编码时，注意力权重不会变化？我们可以通过一个生动的”找朋友”类比来理解。 假设在一个班级里，小明和小红这两个名字分别对应了不同座位的同学。老师提出两个要求：其一，同学们只看名字标签，这就好比在 Transformer 中不加位置编">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/attention-weights-without-positional-encoding/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2025-02-19 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2025-02-19 ·
+        约 3 分钟 <a class="langpill on" href="/articles/attention-weights-without-positional-encoding/">English</a></p>
       <h1>为什么不加位置编码注意力权重不会变化</h1>
     </header>
     <p>在理解 Transformer 模型时，一个关键问题是：为什么不加位置编码时，注意力权重不会变化？我们可以通过一个生动的&rdquo;找朋友&rdquo;类比来理解。</p>
@@ -51,14 +61,16 @@
 <p>只有当加入位置编码后，<code>X</code> 会变成 <code>X + P</code>（其中 <code>P</code> 是位置向量），此时相同词语在不同位置的 Q 向量和 K 向量会不同，点积得分才会发生变化。</p>
 <p>(https://blog.csdn.net/DLite/article/details/145728349)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/ollama-offline-install-china/"><i>↓ · Earlier · 上一篇</i>国内Ubuntu离线安装和配置Ollama服务</a><a class="next" href="/zh/articles/qt-683-vs2022-build-env/"><i>Newer · 下一篇 ↑</i>Qt 6.8.3+VS2022构建环境配置</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

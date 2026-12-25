@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>游戏对象系统的设计（一） · DLite 的技术博客</title>
-<meta name="description" content="游戏对象系统的设计（一）">
+<meta name="description" content="为实现完全的数据驱动逻辑，我们的设计中，游戏中的对象都被抽象为实体，实体包括属性和方法。这样设计的另外一个好处是，在集群中，我们可以以统一的方式处理对象状态的变化，也就是实体属性的变化。这篇文章主要描述实体和属性的基本特性，后续文章还会记录其他相关设计。 类型和实例 类似于 OOP 中类和对象的关系">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/game-object-system-design-1/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="游戏对象系统的设计（一） · DLite 的技术博客">
+<meta property="og:description" content="为实现完全的数据驱动逻辑，我们的设计中，游戏中的对象都被抽象为实体，实体包括属性和方法。这样设计的另外一个好处是，在集群中，我们可以以统一的方式处理对象状态的变化，也就是实体属性的变化。这篇文章主要描述实体和属性的基本特性，后续文章还会记录其他相关设计。 类型和实例 类似于 OOP 中类和对象的关系">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/game-object-system-design-1/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-09 · 其他</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%85%B6%E4%BB%96/">其他</a> · 2010-09-09 ·
+        约 3 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>游戏对象系统的设计（一）</h1>
     </header>
     <p>为实现完全的数据驱动逻辑，我们的设计中，游戏中的对象都被抽象为实体，实体包括属性和方法。这样设计的另外一个好处是，在集群中，我们可以以统一的方式处理对象状态的变化，也就是实体属性的变化。这篇文章主要描述实体和属性的基本特性，后续文章还会记录其他相关设计。</p>
@@ -59,14 +69,16 @@
 <p>但用一种引用抽象对象间的关系，也会带来问题。考虑使用引用机制的游戏处理好友关系的情况：假设玩家 A 是玩家 B 的好友，也就是玩家 B 引用了玩家 A，如果后来玩家 A 注销了帐号，但没有显式通知 B，那么玩家 B 还持有对玩家 A 的引用，单纯依赖引用的垃圾回收机制就不能奏效。此时必须引入被引用对象的有效性判断机制，如果被引用对象无效，则自动删除对其引用。由此，我们可以引入强引用和弱引用两种关系，类似于 Unix 系统的硬链接和软链接。没有被强引用的实体，才可以被垃圾回收。玩家间的引用关系是弱引用关系，玩家角色和背包间的关系是强引用关系。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5873673)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/game-server-cluster-design/"><i>↓ · Earlier · 上一篇</i>游戏服务器集群设计思路</a><a class="next" href="/zh/articles/ace-hostname-bug-linux/"><i>Newer · 下一篇 ↑</i>linux下用ACE获取主机名一个Bug</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

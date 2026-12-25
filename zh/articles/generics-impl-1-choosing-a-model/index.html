@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>泛型实现启示（一）：模型的选择 · DLite 的技术博客</title>
-<meta name="description" content="泛型实现启示（一）：模型的选择">
+<meta name="description" content="在Java语言中， List&lt;Integer&gt; 和 List&lt;String&gt; 跑的是同一个 add 、同一个 get 。一份泛型代码服务所有实例化（ List&lt;Integer&gt; 、 List&lt;String&gt; 这样的具体类型），这正是泛型的卖点；至于这份共享在机器上怎么实现，六种主流语言给出了四组答案">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/generics-impl-1-choosing-a-model/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="泛型实现启示（一）：模型的选择 · DLite 的技术博客">
+<meta property="og:description" content="在Java语言中， List&lt;Integer&gt; 和 List&lt;String&gt; 跑的是同一个 add 、同一个 get 。一份泛型代码服务所有实例化（ List&lt;Integer&gt; 、 List&lt;String&gt; 这样的具体类型），这正是泛型的卖点；至于这份共享在机器上怎么实现，六种主流语言给出了四组答案">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/generics-impl-1-choosing-a-model/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-07 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-07 ·
+        约 20 分钟 <a class="langpill on" href="/articles/generics-impl-1-choosing-a-model/">English</a></p>
       <h1>泛型实现启示（一）：模型的选择</h1>
     </header>
     <p>在Java语言中，<code>List&lt;Integer&gt;</code>和<code>List&lt;String&gt;</code>跑的是同一个<code>add</code>、同一个<code>get</code>。一份泛型代码服务所有实例化（<code>List&lt;Integer&gt;</code>、<code>List&lt;String&gt;</code>这样的具体类型），这正是泛型的卖点；至于这份共享在机器上怎么实现，六种主流语言给出了四组答案：C++和Rust为每个实例化各编一份机器代码，C#的<code>List&lt;int&gt;</code>和<code>List&lt;string&gt;</code>是两个类型，Go和Swift保留了共享代码，每个调用点再以额外的隐藏参数传递类型信息，Java则是开头提到的那种：代码只有一份，类型参数被擦掉。</p>
@@ -236,14 +246,16 @@ grid[1][0]: 3
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
 版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/concurrency-impl-8-embedded-language/"><i>↓ · Earlier · 上一篇</i>并发语言实现（八）：并发与嵌入语言</a><a class="next" href="/zh/articles/generics-impl-2-instantiation-sharing/"><i>Newer · 下一篇 ↑</i>泛型实现启示（二）：实例化共享</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

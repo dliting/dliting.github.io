@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Code更新失败解决方案 · DLite 的技术博客</title>
-<meta name="description" content="Claude Code更新失败解决方案">
+<meta name="description" content="更新 Claude Code 时遇到了网络相关报错， claude update 一直不成功。搞清楚它的更新逻辑之后，把排查过程和一套更稳的升级步骤记录下来，方便后续碰到同类问题查阅。 现象 执行 claude update 检查新版本，直接抛出如下错误： Current version: 2.1.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/claude-code-update-failure-fix/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Claude Code更新失败解决方案 · DLite 的技术博客">
+<meta property="og:description" content="更新 Claude Code 时遇到了网络相关报错， claude update 一直不成功。搞清楚它的更新逻辑之后，把排查过程和一套更稳的升级步骤记录下来，方便后续碰到同类问题查阅。 现象 执行 claude update 检查新版本，直接抛出如下错误： Current version: 2.1.">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/claude-code-update-failure-fix/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-24 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2026-10-24 ·
+        约 3 分钟 <a class="langpill on" href="/articles/claude-code-update-failure-fix/">English</a></p>
       <h1>Claude Code更新失败解决方案</h1>
     </header>
     <p>更新 Claude Code 时遇到了网络相关报错，<code>claude update</code> 一直不成功。搞清楚它的更新逻辑之后，把排查过程和一套更稳的升级步骤记录下来，方便后续碰到同类问题查阅。</p>
@@ -84,14 +94,16 @@ TelemetrySafeError: Failed to fetch version from https://downloads.claude.ai/cla
 </ul>
 <p>(https://blog.csdn.net/DLite/article/details/168936699)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/will-ai-session-agents-replace-all-software/"><i>↓ · Earlier · 上一篇</i>AI会话代理要取代所有软件？</a><a class="next" href="/zh/articles/pi-harness-non-system-drive/"><i>Newer · 下一篇 ↑</i>Windows 非系统盘安装Pi Harness</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

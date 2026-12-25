@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>镜像增量构建与增量分发的两种方法 · DLite 的技术博客</title>
-<meta name="description" content="镜像增量构建与增量分发的两种方法">
+<meta name="description" content="服务通常以容器镜像的形式发布：Dockerfile描述构建步骤，构建器按步骤生成镜像，推送进仓库，各节点再拉取。镜像由若干只读层叠加而成，每条步骤通常产生一层。一次发布要传多少数据，取决于改动落在哪一层。 本文讲两种省掉重复的办法。构建侧用Buildx，它是Docker的命令行插件，调用BuildK">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/incremental-image-build-and-distribution/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="镜像增量构建与增量分发的两种方法 · DLite 的技术博客">
+<meta property="og:description" content="服务通常以容器镜像的形式发布：Dockerfile描述构建步骤，构建器按步骤生成镜像，推送进仓库，各节点再拉取。镜像由若干只读层叠加而成，每条步骤通常产生一层。一次发布要传多少数据，取决于改动落在哪一层。 本文讲两种省掉重复的办法。构建侧用Buildx，它是Docker的命令行插件，调用BuildK">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/incremental-image-build-and-distribution/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/incremental-image-build-and-distribution/193453f3d7f54be3987a3b9f003d1416.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/incremental-image-build-and-distribution/193453f3d7f54be3987a3b9f003d1416.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +23,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-22 · 容器技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%AE%B9%E5%99%A8%E6%8A%80%E6%9C%AF/">容器技术</a> · 2026-12-22 ·
+        约 16 分钟 <a class="langpill on" href="/articles/incremental-image-build-and-distribution/">English</a></p>
       <h1>镜像增量构建与增量分发的两种方法</h1>
     </header>
     <p>服务通常以容器镜像的形式发布：Dockerfile描述构建步骤，构建器按步骤生成镜像，推送进仓库，各节点再拉取。镜像由若干只读层叠加而成，每条步骤通常产生一层。一次发布要传多少数据，取决于改动落在哪一层。</p>
@@ -432,14 +444,16 @@ publish<span class="w"> </span>apart<span class="w"> </span>v3<span class="w"> <
 <li>运行环境：<a href="https://docs.docker.com/engine/storage/containerd/">Docker的containerd镜像存储</a>、<a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes镜像拉取策略</a></li>
 </ul>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/debugger-impl-4-threads-call-stacks/"><i>↓ · Earlier · 上一篇</i>调试器实现（四）：并发调试中的线程与调用栈</a><a class="next" href="/zh/articles/debugger-concurrency-impl-5/"><i>Newer · 下一篇 ↑</i>调试器实现（五）：并发调试中的暂停与单步</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

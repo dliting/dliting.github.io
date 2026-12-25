@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>并发语言实现（五）：定时器与调度器 · DLite 的技术博客</title>
-<meta name="description" content="并发语言实现（五）：定时器与调度器">
+<meta name="description" content="虚拟线程体系下， thread.sleep 并不是简单让OS线程休眠。它会把虚拟线程停泊，让出载体（负责执行虚拟线程的OS线程），给其他任务继续执行。 setTimeout 、Go time.After ，做的也是同一套停泊-唤醒。 这里有两个真正的实现难题。系统里同时存在大量定时器时，如何组织数据">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/concurrency-impl-5-timers-and-scheduler/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="并发语言实现（五）：定时器与调度器 · DLite 的技术博客">
+<meta property="og:description" content="虚拟线程体系下， thread.sleep 并不是简单让OS线程休眠。它会把虚拟线程停泊，让出载体（负责执行虚拟线程的OS线程），给其他任务继续执行。 setTimeout 、Go time.After ，做的也是同一套停泊-唤醒。 这里有两个真正的实现难题。系统里同时存在大量定时器时，如何组织数据">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/concurrency-impl-5-timers-and-scheduler/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-02 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-02 ·
+        约 10 分钟 <a class="langpill on" href="/articles/concurrency-impl-5-timers-and-scheduler/">English</a></p>
       <h1>并发语言实现（五）：定时器与调度器</h1>
     </header>
     <p>虚拟线程体系下，<code>thread.sleep</code> 并不是简单让OS线程休眠。它会把虚拟线程停泊，让出载体（负责执行虚拟线程的OS线程），给其他任务继续执行。<code>setTimeout</code>、Go <code>time.After</code>，做的也是同一套停泊-唤醒。</p>
@@ -75,14 +85,16 @@
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
 <p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/concurrency-impl-4-futures-promises/"><i>↓ · Earlier · 上一篇</i>并发语言实现（四）：Future/Promise与多路等待</a><a class="next" href="/zh/articles/concurrency-impl-6-gc-and-multicore/"><i>Newer · 下一篇 ↑</i>并发语言实现（六）：GC与多核</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

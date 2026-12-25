@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Precompiled Headers: Efficiency or Cohesion? · DLite's Blog</title>
-<meta name="description" content="Precompiled Headers: Efficiency or Cohesion?">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="When working on projects with Visual C++, a common way to speed up the compilation of C/C++ headers is to gather the frequently used headers into a si">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/precompiled-headers-efficiency-vs-cohesion/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Precompiled Headers: Efficiency or Cohesion? · DLite's Blog">
+<meta property="og:description" content="When working on projects with Visual C++, a common way to speed up the compilation of C/C++ headers is to gather the frequently used headers into a si">
+<meta property="og:url" content="https://dliting.github.io/articles/precompiled-headers-efficiency-vs-cohesion/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2010-11-18 · C/C++ Programming</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/c-c-programming/">C/C++ Programming</a> · 2010-11-18 ·
+        2 min read <a class="langpill on" href="/zh/articles/precompiled-headers-efficiency-vs-cohesion/">中文版</a></p>
       <h1>Precompiled Headers: Efficiency or Cohesion?</h1>
     </header>
     
@@ -40,14 +50,16 @@
 <li>Headers included across modules should not carry a <code>pch</code> suffix; their names should reflect the meaning of the module itself — modeled on the design and naming of <code>windows.h</code>.</li>
 </ol>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/virtual-functions-in-constructors/"><i>↓ · Earlier · 上一篇</i>Never Call Virtual Functions in a Constructor</a><a class="next" href="/articles/network-byte-order-conversion-optimization/"><i>Newer · 下一篇 ↑</i>Optimizing Byte-Order Conversion in Network Programming</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

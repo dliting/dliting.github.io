@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>预编译头文件：效率还是内聚性？ · DLite 的技术博客</title>
-<meta name="description" content="预编译头文件：效率还是内聚性？">
+<meta name="description" content="在用 VC 做项目的过程中，为提高 C/C++ 头文件的编译速度，常用的做法是把一些常用的头文件放到一个头文件里，然后将这个头文件作为预编译头文件，程序的其他部分如果直接引用预编译头文件，就可以加快编译速度了。 然而，如果预编译头文件使用不当，至少有两个缺点： 程序间的耦合性增加，不需要的头文件也被">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/precompiled-headers-efficiency-vs-cohesion/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="预编译头文件：效率还是内聚性？ · DLite 的技术博客">
+<meta property="og:description" content="在用 VC 做项目的过程中，为提高 C/C++ 头文件的编译速度，常用的做法是把一些常用的头文件放到一个头文件里，然后将这个头文件作为预编译头文件，程序的其他部分如果直接引用预编译头文件，就可以加快编译速度了。 然而，如果预编译头文件使用不当，至少有两个缺点： 程序间的耦合性增加，不需要的头文件也被">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/precompiled-headers-efficiency-vs-cohesion/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-11-18 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2010-11-18 ·
+        约 2 分钟 <a class="langpill on" href="/articles/precompiled-headers-efficiency-vs-cohesion/">English</a></p>
       <h1>预编译头文件：效率还是内聚性？</h1>
     </header>
     <p>在用 VC 做项目的过程中，为提高 C/C++ 头文件的编译速度，常用的做法是把一些常用的头文件放到一个头文件里，然后将这个头文件作为预编译头文件，程序的其他部分如果直接引用预编译头文件，就可以加快编译速度了。</p>
@@ -36,14 +46,16 @@
 </ol>
 <p>(https://blog.csdn.net/DLite/article/details/6018523)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/posix-1b-clock-types/"><i>↓ · Earlier · 上一篇</i>POSIX.1b定义的几种时钟类型</a><a class="next" href="/zh/articles/mercurial-setup-1-centos/"><i>Newer · 下一篇 ↑</i>Mercurial安装配置（1）—CentOS</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

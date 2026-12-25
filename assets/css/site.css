@@ -94,9 +94,47 @@ a:hover { text-decoration: underline; }
 .site-foot .wrap { padding: 1.4rem 1.25rem; font-size: .88rem; }
 .site-foot a { color: #d6d3d1; margin: 0 .2rem; }
 
+/* 语言切换胶囊（文章页头部） */
+.langpill { display: inline-block; border-radius: 999px; padding: .05rem .6rem;
+            font-size: .78rem; margin-left: .5rem; vertical-align: 1px; }
+a.langpill.on { background: var(--accent); color: #fff; }
+a.langpill.on:hover { text-decoration: none; background: #92400e; }
+.langpill.off { border: 1px dashed var(--line); color: var(--muted); }
+
+/* 上一篇 / 下一篇 */
+.post-nav { display: flex; gap: 1rem; margin-top: 2.2rem; flex-wrap: wrap; }
+.post-nav a { flex: 1 1 14rem; border: 1px solid var(--line); background: var(--card);
+              border-radius: 8px; padding: .8rem 1rem; color: var(--ink);
+              font-size: .92rem; display: block; }
+.post-nav a:hover { border-color: var(--accent); text-decoration: none; }
+.post-nav a i { display: block; font-style: normal; font-size: .76rem;
+                color: var(--muted); margin-bottom: .25rem; }
+.post-nav a.next { text-align: right; }
+.post-nav span.prev, .post-nav span.next { flex: 1 1 14rem; }
+
+/* 系列页返回行 / 404 */
+.back { margin: 0 0 1.2rem; font-size: .9rem; }
+.center-404 { text-align: center; padding-top: 4rem; }
+.center-404 .tag { color: var(--muted); }
+
 @media (max-width: 640px) {
   body { font-size: 16px; }
   .hero { padding-top: 2.2rem; }
   .row .tags { margin-left: 0; width: 100%; font-size: .72rem; }
   .head-in { justify-content: center; }
+}
+
+/* 深色模式（纯 CSS 变量覆盖，无 JS 无闪烁；代码块本就是深色卡） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e7e5e4; --muted: #a8a29e; --line: #33302c; --bg: #12100e;
+    --card: #1c1917; --accent: #f59e0b; --accent-2: #2dd4bf; --dark: #0c0a09;
+  }
+  .row .src { color: #12100e; }
+  .post code { background: #2b2724; color: #fbbf24; }
+  .post th { background: #26221f; }
+  .post blockquote { background: #1a1715; }
+  .post-nav a { color: #e7e5e4; }
+  a.langpill.on { color: #12100e; }
+  a.langpill.on:hover { background: #fbbf24; color: #12100e; }
 }

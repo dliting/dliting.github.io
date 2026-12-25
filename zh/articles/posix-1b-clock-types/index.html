@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>POSIX.1b定义的几种时钟类型 · DLite 的技术博客</title>
-<meta name="description" content="POSIX.1b定义的几种时钟类型">
+<meta name="description" content="定义在 include/linux/time.h 中： CLOCK_REALTIME Systemwide realtime clock. CLOCK_MONOTONIC Represents monotonic time. Cannot be set. CLOCK_PROCESS_CPUTIME_">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/posix-1b-clock-types/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="POSIX.1b定义的几种时钟类型 · DLite 的技术博客">
+<meta property="og:description" content="定义在 include/linux/time.h 中： CLOCK_REALTIME Systemwide realtime clock. CLOCK_MONOTONIC Represents monotonic time. Cannot be set. CLOCK_PROCESS_CPUTIME_">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/posix-1b-clock-types/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-10-22 · 系统与底层</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%BA%95%E5%B1%82/">系统与底层</a> · 2010-10-22 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>POSIX.1b定义的几种时钟类型</h1>
     </header>
     <p>定义在 <code>include/linux/time.h</code> 中：</p>
@@ -54,14 +64,16 @@ CLOCK_MONOTONIC_HR
 <p>如无特殊注明，这些时钟可以通过 <code>clock_gettime</code>、<code>clock_settime</code> 获得和设置。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5959783)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/ace-hostname-bug-linux/"><i>↓ · Earlier · 上一篇</i>linux下用ACE获取主机名一个Bug</a><a class="next" href="/zh/articles/precompiled-headers-efficiency-vs-cohesion/"><i>Newer · 下一篇 ↑</i>预编译头文件：效率还是内聚性？</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

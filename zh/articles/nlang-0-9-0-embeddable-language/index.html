@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.9.0发布：成为可嵌入语言 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.9.0发布：成为可嵌入语言">
+<meta name="description" content="NLang 0.9.0 发布了。连同此前的 0.8.1 到 0.8.5，这一轮迭代的主要内容：让 NLang 从「自己跑得很好的脚本语言」，变成「能住进 C++ 程序里的脚本语言」。0.9.0 删掉了 new 关键字、收紧了命名规则；0.8.2 提供了进程内嵌入 API；0.8.5 补全了异常边界；">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-9-0-embeddable-language/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.9.0发布：成为可嵌入语言 · DLite 的技术博客">
+<meta property="og:description" content="NLang 0.9.0 发布了。连同此前的 0.8.1 到 0.8.5，这一轮迭代的主要内容：让 NLang 从「自己跑得很好的脚本语言」，变成「能住进 C++ 程序里的脚本语言」。0.9.0 删掉了 new 关键字、收紧了命名规则；0.8.2 提供了进程内嵌入 API；0.8.5 补全了异常边界；">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-9-0-embeddable-language/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-13 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-10-13 ·
+        约 4 分钟 <a class="langpill on" href="/articles/nlang-0-9-0-embeddable-language/">English</a></p>
       <h1>NLang 0.9.0发布：成为可嵌入语言</h1>
     </header>
     <p>NLang 0.9.0 发布了。连同此前的 0.8.1 到 0.8.5，这一轮迭代的主要内容：让 NLang 从「自己跑得很好的脚本语言」，变成「能住进 C++ 程序里的脚本语言」。0.9.0 删掉了 new 关键字、收紧了命名规则；0.8.2 提供了进程内嵌入 API；0.8.5 补全了异常边界；其余版本专心补语法、磨开发体验。下面按主题过一遍。</p>
@@ -60,14 +70,16 @@
 <p>从 0.8.1 到 0.9.0，NLang 的迭代始终围着同一条主线转：创建语法更轻、命名规则更严、异常边界更完整、宿主接口就位。语言的定位没有变化——面向嵌入与自动化场景的静态类型脚本语言；变化在于，支撑这一定位的地基，在这几个版本里一块一块铺齐了。</p>
 <p>(https://blog.csdn.net/DLite/article/details/167811737)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nlang-0-8-0-language-and-packages/"><i>↓ · Earlier · 上一篇</i>NLang0.8.0发布：语言完善与包扩展机制</a><a class="next" href="/zh/articles/will-ai-session-agents-replace-all-software/"><i>Newer · 下一篇 ↑</i>AI会话代理要取代所有软件？</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

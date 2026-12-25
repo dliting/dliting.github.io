@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LangGraph设计缺陷：并行汇聚节点执行次数问题 · DLite 的技术博客</title>
-<meta name="description" content="LangGraph设计缺陷：并行汇聚节点执行次数问题">
+<meta name="description" content="并行工作流的”多分支汇聚”本身是一个清晰的业务需求——等待所有分支完成后再执行后续步骤，这是本质层面的逻辑。但在使用 LangGraph 时，开发者常会遇到一个难以仅凭拓扑结构判断的现象：多个前驱节点指向同一个汇聚节点时，该节点的执行次数既不恒等于入边数量，也不总是遵循”所有前驱完成后执行一次”的预">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/langgraph-parallel-join-execution/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="LangGraph设计缺陷：并行汇聚节点执行次数问题 · DLite 的技术博客">
+<meta property="og:description" content="并行工作流的”多分支汇聚”本身是一个清晰的业务需求——等待所有分支完成后再执行后续步骤，这是本质层面的逻辑。但在使用 LangGraph 时，开发者常会遇到一个难以仅凭拓扑结构判断的现象：多个前驱节点指向同一个汇聚节点时，该节点的执行次数既不恒等于入边数量，也不总是遵循”所有前驱完成后执行一次”的预">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/langgraph-parallel-join-execution/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/langgraph-parallel-join-execution/topology.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/langgraph-parallel-join-execution/topology.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +23,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-09-22 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2026-09-22 ·
+        约 6 分钟 <a class="langpill on" href="/articles/langgraph-parallel-join-execution/">English</a></p>
       <h1>LangGraph设计缺陷：并行汇聚节点执行次数问题</h1>
     </header>
     <p>并行工作流的&rdquo;多分支汇聚&rdquo;本身是一个清晰的业务需求——等待所有分支完成后再执行后续步骤，这是本质层面的逻辑。但在使用 LangGraph 时，开发者常会遇到一个难以仅凭拓扑结构判断的现象：多个前驱节点指向同一个汇聚节点时，该节点的执行次数既不恒等于入边数量，也不总是遵循&rdquo;所有前驱完成后执行一次&rdquo;的预期。这一额外的认知和调试负担，就属于偶发复杂性。</p>
@@ -233,14 +245,16 @@ Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&
 <p>在工程实践中，建议优先使用列表形式的边显式声明与汇聚语义，保证执行行为的确定性和可维护性。同时也期待框架后续能优化默认语义，或在文档中强化该差异的提示，降低开发者的踩坑概率。</p>
 <p>(https://blog.csdn.net/DLite/article/details/166355907)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nlang-0-5-0-debugger-support/"><i>↓ · Earlier · 上一篇</i>NLang V0.5.0发布：调试器支持</a><a class="next" href="/zh/articles/nlang-0-8-0-language-and-packages/"><i>Newer · 下一篇 ↑</i>NLang0.8.0发布：语言完善与包扩展机制</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

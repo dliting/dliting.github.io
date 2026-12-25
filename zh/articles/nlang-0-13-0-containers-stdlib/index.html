@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.13.0发布：按值比较、容器与标准库完善 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.13.0发布：按值比较、容器与标准库完善">
+<meta name="description" content="0.13.0主要包括五处语言和库的完善：结构体与容器改按值比较； const 把不可变写进类型，异常带上原因；类获得静态成员，只初始化一次；数组收成一个类型，改形状不再搬元素；标准库按职责分包，网络库独立成模块。 前四处属语言语义，最后一处改了标准库的组织方式，会动到现有代码， import bui">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-13-0-containers-stdlib/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.13.0发布：按值比较、容器与标准库完善 · DLite 的技术博客">
+<meta property="og:description" content="0.13.0主要包括五处语言和库的完善：结构体与容器改按值比较； const 把不可变写进类型，异常带上原因；类获得静态成员，只初始化一次；数组收成一个类型，改形状不再搬元素；标准库按职责分包，网络库独立成模块。 前四处属语言语义，最后一处改了标准库的组织方式，会动到现有代码， import bui">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-13-0-containers-stdlib/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-08 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-12-08 ·
+        约 8 分钟 <a class="langpill on" href="/articles/nlang-0-13-0-containers-stdlib/">English</a></p>
       <h1>NLang 0.13.0发布：按值比较、容器与标准库完善</h1>
     </header>
     <p>0.13.0主要包括五处语言和库的完善：结构体与容器改按值比较；<code>const</code>把不可变写进类型，异常带上原因；类获得静态成员，只初始化一次；数组收成一个类型，改形状不再搬元素；标准库按职责分包，网络库独立成模块。</p>
@@ -255,14 +265,16 @@ int main() {
 </ul>
 <p>以上描述对应NLang 0.13.0，文中示例均用发布版二进制跑过，后续版本可能调整；更早的版本见releases页面。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nlang-0-12-0-basic-tensors/"><i>↓ · Earlier · 上一篇</i>NLang 0.12.0发布：基础张量支持</a><a class="next" href="/zh/articles/debugger-impl-1-where-breakpoints-stop/"><i>Newer · 下一篇 ↑</i>调试器实现（一）：断点停在哪里</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

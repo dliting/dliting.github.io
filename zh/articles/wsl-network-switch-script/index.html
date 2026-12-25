@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WSL 网络环境快速切换脚本 · DLite 的技术博客</title>
-<meta name="description" content="WSL 网络环境快速切换脚本">
+<meta name="description" content="日常使用WSL做开发时，经常需要对接Windows本地网络服务，方便下载开源软件、获取开发者资源等。每次手动配置相关环境变量切换比较麻烦，还容易输错。这里分享一个带命令行参数的WSL网络环境控制脚本，可以一键开启/关闭、自定义端口，适配Windows本地的网络服务，简化配置操作。 一、核心功能 支持">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/wsl-network-switch-script/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="WSL 网络环境快速切换脚本 · DLite 的技术博客">
+<meta property="og:description" content="日常使用WSL做开发时，经常需要对接Windows本地网络服务，方便下载开源软件、获取开发者资源等。每次手动配置相关环境变量切换比较麻烦，还容易输错。这里分享一个带命令行参数的WSL网络环境控制脚本，可以一键开启/关闭、自定义端口，适配Windows本地的网络服务，简化配置操作。 一、核心功能 支持">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/wsl-network-switch-script/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-27 · 系统与底层</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%BA%95%E5%B1%82/">系统与底层</a> · 2026-10-27 ·
+        约 2 分钟 <a class="langpill on" href="/articles/wsl-network-switch-script/">English</a></p>
       <h1>WSL 网络环境快速切换脚本</h1>
     </header>
     <p>日常使用WSL做开发时，经常需要对接Windows本地网络服务，方便下载开源软件、获取开发者资源等。每次手动配置相关环境变量切换比较麻烦，还容易输错。这里分享一个带命令行参数的WSL网络环境控制脚本，可以一键开启/关闭、自定义端口，适配Windows本地的网络服务，简化配置操作。</p>
@@ -133,14 +143,16 @@ show_help<span class="o">()</span><span class="w"> </span><span class="o">{</spa
 <h2>总结</h2>
 <p>这个脚本省去反复手动设置环境变量的操作，通过简单参数快速切换WSL的本地网络配置，适配Windows本地网络服务的开发场景。脚本逻辑简单、方便复用，配置门槛低，适合经常需要调整WSL本地网络环境的开发者，提升开发时的网络配置效率。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nlang-0-10-0-concurrency-infrastructure/"><i>↓ · Earlier · 上一篇</i>NLang 0.10.0发布：并发基础设施</a><a class="next" href="/zh/articles/concurrency-impl-1-choosing-a-model/"><i>Newer · 下一篇 ↑</i>并发语言实现（一）：并发模型的选择</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

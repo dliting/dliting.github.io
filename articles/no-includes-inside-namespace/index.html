@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Don't Include Files Inside a Namespace Definition · DLite's Blog</title>
-<meta name="description" content="Don't Include Files Inside a Namespace Definition">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="Today, while writing a C++ program, I hit a bug caused by including a file inside a namespace; it took quite a while to track down, so I am recording ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/no-includes-inside-namespace/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Don't Include Files Inside a Namespace Definition · DLite's Blog">
+<meta property="og:description" content="Today, while writing a C++ program, I hit a bug caused by including a file inside a namespace; it took quite a while to track down, so I am recording ">
+<meta property="og:url" content="https://dliting.github.io/articles/no-includes-inside-namespace/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2011-06-17 · C/C++ Programming</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/c-c-programming/">C/C++ Programming</a> · 2011-06-17 ·
+        1 min read <a class="langpill on" href="/zh/articles/no-includes-inside-namespace/">中文版</a></p>
       <h1>Don't Include Files Inside a Namespace Definition</h1>
     </header>
     
@@ -52,14 +62,16 @@
 <p>One workaround is to drop the namespace prefix from the definitions in a.inl, but that makes the definition ambiguous, since it then relies on an implicit namespace.</p>
 <p>So the best rule is: within the scope of a namespace definition, do not include other files. If an include is needed, put it outside the namespace.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/network-byte-order-conversion-optimization/"><i>↓ · Earlier · 上一篇</i>Optimizing Byte-Order Conversion in Network Programming</a><a class="next" href="/articles/auto-traps-in-cpp11/"><i>Newer · 下一篇 ↑</i>Traps of auto in C++11</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Watch Out for size_t Traps · DLite's Blog</title>
-<meta name="description" content="Watch Out for size_t Traps">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="In C++, size_t is typically defined as unsigned long and is often recommended for representing container sizes and positions. But note that in many ca">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/size-t-traps/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Watch Out for size_t Traps · DLite's Blog">
+<meta property="og:description" content="In C++, size_t is typically defined as unsigned long and is often recommended for representing container sizes and positions. But note that in many ca">
+<meta property="og:url" content="https://dliting.github.io/articles/size-t-traps/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2024-02-06 · C/C++ Programming</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/c-c-programming/">C/C++ Programming</a> · 2024-02-06 ·
+        1 min read <a class="langpill on" href="/zh/articles/size-t-traps/">中文版</a></p>
       <h1>Watch Out for size_t Traps</h1>
     </header>
     
@@ -75,14 +85,16 @@
 <p>Likewise, in the program above, when left = 0, <code>left - 1</code> is negative and again falls outside the range of size_t.</p>
 <p>Both programs work correctly once size_t is changed to int. So we should not use size_t unthinkingly for sizes and positions; in particular, pay attention to whether a boundary condition can go negative.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/llvm-ir-and-cc-interop/"><i>↓ · Earlier · 上一篇</i>Notes on Calling Between LLVM IR and C/C++ Functions</a><a class="next" href="/articles/mixing-return-and-yield-in-python/"><i>Newer · 下一篇 ↑</i>Don't Mix return and yield in the Same Python Function</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

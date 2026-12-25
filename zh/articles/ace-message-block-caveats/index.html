@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ACE_Message_Block的使用注意事项 · DLite 的技术博客</title>
-<meta name="description" content="ACE_Message_Block的使用注意事项">
+<meta name="description" content="ACE_Message_Block 是 ACE 中消息传输的基本数据结构，声明在 ace/Message_Block.h 中。 ACE_Message_Block 看似只提供了操作单个数据缓冲区的接口，其实其实现比较复杂，使用时也必须了解其限制。 1、数据结构 首先，多个 ACE_Message_B">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/ace-message-block-caveats/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="ACE_Message_Block的使用注意事项 · DLite 的技术博客">
+<meta property="og:description" content="ACE_Message_Block 是 ACE 中消息传输的基本数据结构，声明在 ace/Message_Block.h 中。 ACE_Message_Block 看似只提供了操作单个数据缓冲区的接口，其实其实现比较复杂，使用时也必须了解其限制。 1、数据结构 首先，多个 ACE_Message_B">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/ace-message-block-caveats/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2011-02-12 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2011-02-12 ·
+        约 3 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>ACE_Message_Block的使用注意事项</h1>
     </header>
     <p><code>ACE_Message_Block</code> 是 ACE 中消息传输的基本数据结构，声明在 <code>ace/Message_Block.h</code> 中。<code>ACE_Message_Block</code> 看似只提供了操作单个数据缓冲区的接口，其实其实现比较复杂，使用时也必须了解其限制。</p>
@@ -75,14 +85,16 @@
 <p>总之，<code>ACE_CDR_*</code> 实现得不太好，是个充满陷阱的机制。</p>
 <p>(https://blog.csdn.net/DLite/article/details/6180283)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/cxx0x-compiler-support/"><i>↓ · Earlier · 上一篇</i>不同编译器对C++0x特性的支持程度</a><a class="next" href="/zh/articles/network-byte-order-conversion-optimization/"><i>Newer · 下一篇 ↑</i>关于网络编程中字节序转换优化的思考</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

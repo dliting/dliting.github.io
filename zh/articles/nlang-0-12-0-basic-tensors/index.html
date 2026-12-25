@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.12.0发布：基础张量支持 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.12.0发布：基础张量支持">
+<meta name="description" content="这一版主要完善的是数组与数值计算：多维数组从“一块连续存储加一个长度”变成能声明形状、能查维数、能在编译期查错的类型；提供了张量库，常用运算成套提供，加减乘除、求和、点积、矩阵乘、转置、改变形状（reshape）各有接口，不必再自己写循环。 底层执行改由native函数（预先用C++编译好、能整批处">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-12-0-basic-tensors/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.12.0发布：基础张量支持 · DLite 的技术博客">
+<meta property="og:description" content="这一版主要完善的是数组与数值计算：多维数组从“一块连续存储加一个长度”变成能声明形状、能查维数、能在编译期查错的类型；提供了张量库，常用运算成套提供，加减乘除、求和、点积、矩阵乘、转置、改变形状（reshape）各有接口，不必再自己写循环。 底层执行改由native函数（预先用C++编译好、能整批处">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-12-0-basic-tensors/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-18 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-18 ·
+        约 7 分钟 <a class="langpill on" href="/articles/nlang-0-12-0-basic-tensors/">English</a></p>
       <h1>NLang 0.12.0发布：基础张量支持</h1>
     </header>
     <p>这一版主要完善的是数组与数值计算：多维数组从“一块连续存储加一个长度”变成能声明形状、能查维数、能在编译期查错的类型；提供了张量库，常用运算成套提供，加减乘除、求和、点积、矩阵乘、转置、改变形状（reshape）各有接口，不必再自己写循环。</p>
@@ -149,14 +159,16 @@ io.print(&quot;length = ${m.length()}&quot;); // 4
 <p>这一版补的是“能用”：数组有了完整的类型，常用运算有了接口，形状问题在编译期就能发现。速度是这些改动顺带的结果，不是目的。</p>
 <p>后续版本会继续扩展多维数组与张量这层能力：把<code>string</code>与类形式的数组改成预置包里的源码声明，并补全用户泛型。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/generics-impl-4-descriptor-minting/"><i>↓ · Earlier · 上一篇</i>泛型实现启示（四）：编译期条目生成</a><a class="next" href="/zh/articles/nlang-0-13-0-containers-stdlib/"><i>Newer · 下一篇 ↑</i>NLang 0.13.0发布：按值比较、容器与标准库完善</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

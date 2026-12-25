@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>几个常用IO端口读写函数 · DLite 的技术博客</title>
-<meta name="description" content="几个常用IO端口读写函数">
+<meta name="description" content="DOS中，几个常用端口读写函数： int inport ( int prot ); //从指定的输入端口读入一个字,并返回这个字 int inportb ( int port ); //从指定的输入端口读入一个字节,并返回这个字节 void outport ( int port , int word">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/io-port-read-write-functions/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="几个常用IO端口读写函数 · DLite 的技术博客">
+<meta property="og:description" content="DOS中，几个常用端口读写函数： int inport ( int prot ); //从指定的输入端口读入一个字,并返回这个字 int inportb ( int port ); //从指定的输入端口读入一个字节,并返回这个字节 void outport ( int port , int word">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/io-port-read-write-functions/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2008-07-29 · 其他</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%85%B6%E4%BB%96/">其他</a> · 2008-07-29 ·
+        约 2 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>几个常用IO端口读写函数</h1>
     </header>
     <p>DOS中，几个常用端口读写函数：</p>
@@ -83,14 +93,16 @@ fatal error LNK1120:2 Unresolved externals.
 <p>Windows的开发同DOS开发有很大的不同。如果你设计的是控制台程序，那么整个程序运行起来更DOS程序差不多，这时你可以象在 DOS中一样使用标准输出函数。如果你设计的是图形界面的程序，那么所有C和C++的标准输入/输出函数都不再能使用了。可以使用TextOut或 DrawText输出文字。</p>
 <p>(https://blog.csdn.net/DLite/article/details/2732204)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/sybase-rs-open-transactions/"><i>↓ · Earlier · 上一篇</i>查看Sybase RS队列开放事务的方法</a><a class="next" href="/zh/articles/remove-windows-desktop-search/"><i>Newer · 下一篇 ↑</i>手工删除Windows桌面搜索的方法</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

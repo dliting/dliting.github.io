@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>并发语言实现（二）：锁与原子操作 · DLite 的技术博客</title>
-<meta name="description" content="并发语言实现（二）：锁与原子操作">
+<meta name="description" content="“加锁很慢”是很多开发者的刻板印象，实际性能差距，来自竞争与非竞争这两条截然不同的执行路径。以2026普通PC的典型指标来看：无竞争场景下只需要执行硬件原子指令修改锁状态，全程不会进入内核，开销大约几十个CPU周期。一旦发生锁竞争，流程就会切换为排队、内核睡眠、等待唤醒的慢路径。二者性能相差约两个数">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/concurrency-impl-2-locks-and-atomics/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="并发语言实现（二）：锁与原子操作 · DLite 的技术博客">
+<meta property="og:description" content="“加锁很慢”是很多开发者的刻板印象，实际性能差距，来自竞争与非竞争这两条截然不同的执行路径。以2026普通PC的典型指标来看：无竞争场景下只需要执行硬件原子指令修改锁状态，全程不会进入内核，开销大约几十个CPU周期。一旦发生锁竞争，流程就会切换为排队、内核睡眠、等待唤醒的慢路径。二者性能相差约两个数">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/concurrency-impl-2-locks-and-atomics/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-30 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-10-30 ·
+        约 16 分钟 <a class="langpill on" href="/articles/concurrency-impl-2-locks-and-atomics/">English</a></p>
       <h1>并发语言实现（二）：锁与原子操作</h1>
     </header>
     <p>“加锁很慢”是很多开发者的刻板印象，实际性能差距，来自竞争与非竞争这两条截然不同的执行路径。以2026普通PC的典型指标来看：无竞争场景下只需要执行硬件原子指令修改锁状态，全程不会进入内核，开销大约几十个CPU周期。一旦发生锁竞争，流程就会切换为排队、内核睡眠、等待唤醒的慢路径。二者性能相差约两个数量级，快路径是几十纳秒，慢路径可达几微秒。</p>
@@ -169,14 +179,16 @@ unlock(mutex):                          /用户程序
 仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
 版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/concurrency-impl-1-choosing-a-model/"><i>↓ · Earlier · 上一篇</i>并发语言实现（一）：并发模型的选择</a><a class="next" href="/zh/articles/concurrency-impl-3-channels/"><i>Newer · 下一篇 ↑</i>并发语言实现（三）：通道</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

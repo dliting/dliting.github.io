@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>一种集群Master节点选举算法 · DLite 的技术博客</title>
-<meta name="description" content="一种集群Master节点选举算法">
+<meta name="description" content="现在主流的分布式集群一致性问题大多都吸收了 PAXOS 算法的思想。然而，如果完全按照 Leslie Lamport 的论文，实现复杂度比较高。因此，大多数实现都采用 PAXOS 的某种变形。Lamport 的重要贡献，是把分布式一致性的问题形式化并给出了证明，给出了理论指导。 为简化实现，常见的分">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/cluster-master-election-algorithm/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="一种集群Master节点选举算法 · DLite 的技术博客">
+<meta property="og:description" content="现在主流的分布式集群一致性问题大多都吸收了 PAXOS 算法的思想。然而，如果完全按照 Leslie Lamport 的论文，实现复杂度比较高。因此，大多数实现都采用 PAXOS 的某种变形。Lamport 的重要贡献，是把分布式一致性的问题形式化并给出了证明，给出了理论指导。 为简化实现，常见的分">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/cluster-master-election-algorithm/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2012-10-12 · 分布式系统</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F/">分布式系统</a> · 2012-10-12 ·
+        约 2 分钟 <a class="langpill on" href="/articles/cluster-master-election-algorithm/">English</a></p>
       <h1>一种集群Master节点选举算法</h1>
     </header>
     <p>现在主流的分布式集群一致性问题大多都吸收了 PAXOS 算法的思想。然而，如果完全按照 Leslie Lamport 的论文，实现复杂度比较高。因此，大多数实现都采用 PAXOS 的某种变形。Lamport 的重要贡献，是把分布式一致性的问题形式化并给出了证明，给出了理论指导。</p>
@@ -47,14 +57,16 @@
 <p>其中，引入超时 t，可以避免多个服务器同时启动时导致 Master 选举抖动。第 II 步和第 IV 步可以用于处理节点崩溃的情况。</p>
 <p>(https://blog.csdn.net/DLite/article/details/8064073)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/firefox-latest-centos6/"><i>↓ · Earlier · 上一篇</i>在CENTOS 6 中安装最新版的firefox</a><a class="next" href="/zh/articles/adsl-port-80-blocked/"><i>Newer · 下一篇 ↑</i>网通ADSL用户80端口被封</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

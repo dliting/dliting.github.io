@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>由std::string继承引起的LNK 2005错误 · DLite 的技术博客</title>
-<meta name="description" content="由std::string继承引起的LNK 2005错误">
+<meta name="description" content="最近在用 VS2012 构建项目时，发现在编译 DLL 或 EXE 的链接阶段，会提示 LNK2005 错误： error LNK2005: &quot;public: __thiscall std::basic_string&lt;char,struct std::char_traits&lt;char&gt;,class ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/lnk2005-from-std-string-inheritance/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="由std::string继承引起的LNK 2005错误 · DLite 的技术博客">
+<meta property="og:description" content="最近在用 VS2012 构建项目时，发现在编译 DLL 或 EXE 的链接阶段，会提示 LNK2005 错误： error LNK2005: &quot;public: __thiscall std::basic_string&lt;char,struct std::char_traits&lt;char&gt;,class ">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/lnk2005-from-std-string-inheritance/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2013-12-12 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2013-12-12 ·
+        约 1 分钟 <a class="langpill on" href="/articles/lnk2005-from-std-string-inheritance/">English</a></p>
       <h1>由std::string继承引起的LNK 2005错误</h1>
     </header>
     <p>最近在用 VS2012 构建项目时，发现在编译 DLL 或 EXE 的链接阶段，会提示 LNK2005 错误：</p>
@@ -33,14 +43,16 @@
 <p>按照上面的建议，将那个类改为组合 <code>basic_string</code> 实现，果然问题消失了。</p>
 <p>(https://blog.csdn.net/DLite/article/details/17285269)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/adsl-port-80-blocked/"><i>↓ · Earlier · 上一篇</i>网通ADSL用户80端口被封</a><a class="next" href="/zh/articles/open-source-design-thinking-book/"><i>Newer · 下一篇 ↑</i>一本介绍开源软件设计思路的好书</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

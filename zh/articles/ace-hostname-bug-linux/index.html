@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>linux下用ACE获取主机名一个Bug · DLite 的技术博客</title>
-<meta name="description" content="linux下用ACE获取主机名一个Bug">
+<meta name="description" content="在 Linux 2.6 下使用 ACE 根据地址解析主机名的时候，发现一个 BUG。 解析用的 ACE 函数是 ACE_INET_Addr::get_host_name ，查看源码发现，这个函数最终调用了 glibc2 中的 gethostbyaddr_r 函数。在 OS_NS_netdb.inl ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/ace-hostname-bug-linux/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="linux下用ACE获取主机名一个Bug · DLite 的技术博客">
+<meta property="og:description" content="在 Linux 2.6 下使用 ACE 根据地址解析主机名的时候，发现一个 BUG。 解析用的 ACE 函数是 ACE_INET_Addr::get_host_name ，查看源码发现，这个函数最终调用了 glibc2 中的 gethostbyaddr_r 函数。在 OS_NS_netdb.inl ">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/ace-hostname-bug-linux/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-12 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2010-09-12 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>linux下用ACE获取主机名一个Bug</h1>
     </header>
     <p>在 Linux 2.6 下使用 ACE 根据地址解析主机名的时候，发现一个 BUG。</p>
@@ -39,14 +49,16 @@
 <p>注：<code>h_errnop</code> 是为了函数可重入而引入、用来代替 <code>errno</code> 的。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5879843)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/game-object-system-design-1/"><i>↓ · Earlier · 上一篇</i>游戏对象系统的设计（一）</a><a class="next" href="/zh/articles/posix-1b-clock-types/"><i>Newer · 下一篇 ↑</i>POSIX.1b定义的几种时钟类型</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

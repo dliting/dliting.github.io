@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sybase ASE段不能自动扩展空间的问题 · DLite 的技术博客</title>
-<meta name="description" content="Sybase ASE段不能自动扩展空间的问题">
+<meta name="description" content="在Sybase ASE12.5中，如果Segment建在多个设备上，而且Segment相关的数据库又经过多次空间扩展，则Segment不能自动扩展到后加的空间。这是Sybase ASE的一个缺陷，需要一些技巧绕开。 比如： MyDB on Dev1 = 100 MyDB on Dev2 = 20 +">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/sybase-ase-segment-autogrow/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Sybase ASE段不能自动扩展空间的问题 · DLite 的技术博客">
+<meta property="og:description" content="在Sybase ASE12.5中，如果Segment建在多个设备上，而且Segment相关的数据库又经过多次空间扩展，则Segment不能自动扩展到后加的空间。这是Sybase ASE的一个缺陷，需要一些技巧绕开。 比如： MyDB on Dev1 = 100 MyDB on Dev2 = 20 +">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/sybase-ase-segment-autogrow/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-04-05 · 数据库</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a> · 2006-04-05 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>Sybase ASE段不能自动扩展空间的问题</h1>
     </header>
     <p>在Sybase ASE12.5中，如果Segment建在多个设备上，而且Segment相关的数据库又经过多次空间扩展，则Segment不能自动扩展到后加的空间。这是Sybase ASE的一个缺陷，需要一些技巧绕开。</p>
@@ -43,14 +53,16 @@
 
 <p>(https://blog.csdn.net/DLite/article/details/651747)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/tadoquery-null-value-handling/"><i>↓ · Earlier · 上一篇</i>处理TADOQuery查询返回的Null值</a><a class="next" href="/zh/articles/app-initialization-error-0x00000005/"><i>Newer · 下一篇 ↑</i>解决“应用程序正常初始化(0x00000005)失败”错误</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

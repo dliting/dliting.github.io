@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>关于静态常量的编译 · DLite 的技术博客</title>
-<meta name="description" content="关于静态常量的编译">
+<meta name="description" content="最近在设计一种语法类似 C# 的脚本语言，我们称之为 N 语言，简称 nlang。关于编译和初始化静态常量有一些注意事项，记录在本文中。为描述方便，下面将静态常量简称为常量。 先考虑 nlang 中支持的几种静态常量定义： static const float BASE_FACT = 3.14159">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/compiling-static-constants/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="关于静态常量的编译 · DLite 的技术博客">
+<meta property="og:description" content="最近在设计一种语法类似 C# 的脚本语言，我们称之为 N 语言，简称 nlang。关于编译和初始化静态常量有一些注意事项，记录在本文中。为描述方便，下面将静态常量简称为常量。 先考虑 nlang 中支持的几种静态常量定义： static const float BASE_FACT = 3.14159">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/compiling-static-constants/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2014-03-04 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2014-03-04 ·
+        约 3 分钟 <a class="langpill on" href="/articles/compiling-static-constants/">English</a></p>
       <h1>关于静态常量的编译</h1>
     </header>
     <p>最近在设计一种语法类似 C# 的脚本语言，我们称之为 N 语言，简称 nlang。关于编译和初始化静态常量有一些注意事项，记录在本文中。为描述方便，下面将静态常量简称为常量。</p>
@@ -83,14 +93,16 @@
 <p>[2] 模块加载时定值，发生在动态链接之后、用户初始化模块函数之前。在此处理之前，所有未定值静态量都会被初始化为其缺省值。</p>
 <p>(https://blog.csdn.net/DLite/article/details/20451219)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/minimal-llvm-jit-with-visual-studio/"><i>↓ · Earlier · 上一篇</i>用Visual Studio实现一个最小的LLVM JIT程序</a><a class="next" href="/zh/articles/llvm-ir-and-cc-interop/"><i>Newer · 下一篇 ↑</i>LLVM IR和C/C++函数相互调用时的注意事项</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

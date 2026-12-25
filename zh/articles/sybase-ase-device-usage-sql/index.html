@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用SQL查看ASE数据库设备的使用情况 · DLite 的技术博客</title>
-<meta name="description" content="用SQL查看ASE数据库设备的使用情况">
+<meta name="description" content="Sybase ASE本身不提供直接查看设备使用情况的系统存储过程。我写了一个SQL，可以实现查看各设备的总空间、已用空间和剩余空间，如下： / 查看数据库设备的使用情况 / use master go select d.name, total=(d.high - d.low + 1)/512, us">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/sybase-ase-device-usage-sql/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="用SQL查看ASE数据库设备的使用情况 · DLite 的技术博客">
+<meta property="og:description" content="Sybase ASE本身不提供直接查看设备使用情况的系统存储过程。我写了一个SQL，可以实现查看各设备的总空间、已用空间和剩余空间，如下： / 查看数据库设备的使用情况 / use master go select d.name, total=(d.high - d.low + 1)/512, us">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/sybase-ase-device-usage-sql/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2006-02-27 · 数据库</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a> · 2006-02-27 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>用SQL查看ASE数据库设备的使用情况</h1>
     </header>
     <p>Sybase ASE本身不提供直接查看设备使用情况的系统存储过程。我写了一个SQL，可以实现查看各设备的总空间、已用空间和剩余空间，如下：</p>
@@ -37,14 +47,16 @@ order by d.name
 go</p>
 <p>(https://blog.csdn.net/DLite/article/details/611508)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/sybase-backup-server-command-line/"><i>↓ · Earlier · 上一篇</i>从命令行启动Sybase Backup Server的问题</a><a class="next" href="/zh/articles/mysql-chinese-programs/"><i>Newer · 下一篇 ↑</i>用MySQL写中文程序</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

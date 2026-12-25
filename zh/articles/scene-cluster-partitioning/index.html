@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>场景集群的划分思路 · DLite 的技术博客</title>
-<meta name="description" content="场景集群的划分思路">
+<meta name="description" content="我们设计的 MMO 游戏中，计划对跨服务器的大型场景支持。也就是说，当一个游戏场景所需的计算需求超过单个服务器承载能力时，我们要支持服务器集群，并发进行处理。此处的计算需求，是指广义上的计算需求，包括 CPU、存储空间和 IO 等各方面计算需求。 这样的问题，本质上是分布式并行计算的问题。从并行计算">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/scene-cluster-partitioning/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="场景集群的划分思路 · DLite 的技术博客">
+<meta property="og:description" content="我们设计的 MMO 游戏中，计划对跨服务器的大型场景支持。也就是说，当一个游戏场景所需的计算需求超过单个服务器承载能力时，我们要支持服务器集群，并发进行处理。此处的计算需求，是指广义上的计算需求，包括 CPU、存储空间和 IO 等各方面计算需求。 这样的问题，本质上是分布式并行计算的问题。从并行计算">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/scene-cluster-partitioning/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-08-05 · 分布式系统</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E5%88%86%E5%B8%83%E5%BC%8F%E7%B3%BB%E7%BB%9F/">分布式系统</a> · 2010-08-05 ·
+        约 8 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>场景集群的划分思路</h1>
     </header>
     <p>我们设计的 MMO 游戏中，计划对跨服务器的大型场景支持。也就是说，当一个游戏场景所需的计算需求超过单个服务器承载能力时，我们要支持服务器集群，并发进行处理。此处的计算需求，是指广义上的计算需求，包括 CPU、存储空间和 IO 等各方面计算需求。</p>
@@ -63,14 +73,16 @@ A       C
 <p>本文从并行计算划分的角度出发，分析了游戏逻辑服务器集群设计的主要问题及解决思路。在后续的文章中，还会讨论其他相关问题，如分布式对象共享、数据传输、负载均衡和故障切换等。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5790974)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/into-game-development/"><i>↓ · Earlier · 上一篇</i>进入游戏开发领域</a><a class="next" href="/zh/articles/vim-newline-in-windows/"><i>Newer · 下一篇 ↑</i>在Windows下使用vim输入换行符</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

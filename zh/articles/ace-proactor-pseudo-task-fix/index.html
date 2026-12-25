@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>解决ACE_Proactor中psudo_task不能正常结束的问题 · DLite 的技术博客</title>
-<meta name="description" content="解决ACE_Proactor中psudo_task不能正常结束的问题">
+<meta name="description" content="ACE_Proactor 的 psudo_task 是一个单独的后台线程，目的是模拟某些系统不支持的异步操作，比如 Win2000 中的 Connect() 调用。 然而，由于 ACE 的程序不完善，在调用 ACE_Proactor::end_proactor_event_loop() 后，无法结束">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/ace-proactor-pseudo-task-fix/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="解决ACE_Proactor中psudo_task不能正常结束的问题 · DLite 的技术博客">
+<meta property="og:description" content="ACE_Proactor 的 psudo_task 是一个单独的后台线程，目的是模拟某些系统不支持的异步操作，比如 Win2000 中的 Connect() 调用。 然而，由于 ACE 的程序不完善，在调用 ACE_Proactor::end_proactor_event_loop() 后，无法结束">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/ace-proactor-pseudo-task-fix/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2012-06-03 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2012-06-03 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>解决ACE_Proactor中psudo_task不能正常结束的问题</h1>
     </header>
     <p><code>ACE_Proactor</code> 的 psudo_task 是一个单独的后台线程，目的是模拟某些系统不支持的异步操作，比如 Win2000 中的 <code>Connect()</code> 调用。</p>
@@ -27,14 +37,16 @@
 <p>更多关于这个问题的讨论可以参见：http://tech.groups.yahoo.com/group/ace-users/message/34524</p>
 <p>(https://blog.csdn.net/DLite/article/details/7627482)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/no-includes-inside-namespace/"><i>↓ · Earlier · 上一篇</i>不要在namespace定义内包含文件</a><a class="next" href="/zh/articles/auto-traps-in-cpp11/"><i>Newer · 下一篇 ↑</i>C++11中的auto陷阱</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

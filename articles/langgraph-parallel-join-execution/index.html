@@ -4,22 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run? · DLite's Blog</title>
-<meta name="description" content="A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run?">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="In parallel workflows, “many branches converging into one” is itself a clear business requirement — wait for every branch to finish, then run the next">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/langgraph-parallel-join-execution/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run? · DLite's Blog">
+<meta property="og:description" content="In parallel workflows, “many branches converging into one” is itself a clear business requirement — wait for every branch to finish, then run the next">
+<meta property="og:url" content="https://dliting.github.io/articles/langgraph-parallel-join-execution/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/langgraph-parallel-join-execution/topology.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/langgraph-parallel-join-execution/topology.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2026-09-22 · Artificial Intelligence</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/artificial-intelligence/">Artificial Intelligence</a> · 2026-09-22 ·
+        7 min read <a class="langpill on" href="/zh/articles/langgraph-parallel-join-execution/">中文版</a></p>
       <h1>A LangGraph Pitfall: How Many Times Does a Parallel Join Node Run?</h1>
     </header>
     
@@ -239,14 +251,16 @@ Final result: {&#39;nlist&#39;: [&#39;Initial String:&#39;, &#39;A&#39;, &#39;B&
 <p>LangGraph&rsquo;s Pregel-based architecture provides powerful parallel execution for graph-shaped flows, but it also exposes graph-computation semantics to the workflow world, bringing unintended cognitive costs. The unpredictable execution count of parallel join nodes is the textbook symptom of that semantic mismatch.</p>
 <p>In practice, prefer the list-form edge to declare AND-join semantics explicitly, keeping execution deterministic and maintainable. And it is fair to hope the framework later improves its default semantics — or at least documents this difference more prominently — so fewer developers step on the rake.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/nlang-0-5-0-debugger-support/"><i>↓ · Earlier · 上一篇</i>NLang v0.5.0: Debugger Support</a><a class="next" href="/articles/nlang-0-8-0-language-and-packages/"><i>Newer · 下一篇 ↑</i>NLang 0.8.0: Language Polish and the Package System</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

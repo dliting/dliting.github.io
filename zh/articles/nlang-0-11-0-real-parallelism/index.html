@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.11.0 发布：从假并行到真并行 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.11.0 发布：从假并行到真并行">
+<meta name="description" content="2026 年 10 月 28 日，0.11.0 发布。0.10.0 那篇的结尾留了一句：并发已经能用，但还用不上多核。这次补的就是那个缺口。 从 0.10.3 到 0.11.0 一共二十一个版本，主线只有一条：把 0.10.0 时期”虚假的并行”换成真的。全局解释器锁被拆成五把域锁， Semapho">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-11-0-real-parallelism/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.11.0 发布：从假并行到真并行 · DLite 的技术博客">
+<meta property="og:description" content="2026 年 10 月 28 日，0.11.0 发布。0.10.0 那篇的结尾留了一句：并发已经能用，但还用不上多核。这次补的就是那个缺口。 从 0.10.3 到 0.11.0 一共二十一个版本，主线只有一条：把 0.10.0 时期”虚假的并行”换成真的。全局解释器锁被拆成五把域锁， Semapho">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-11-0-real-parallelism/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/nlang-0-11-0-real-parallelism/88ef844aa22048febd159c75ac68c6c7.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/nlang-0-11-0-real-parallelism/88ef844aa22048febd159c75ac68c6c7.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +23,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-04 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-04 ·
+        约 17 分钟 <a class="langpill on" href="/articles/nlang-0-11-0-real-parallelism/">English</a></p>
       <h1>NLang 0.11.0 发布：从假并行到真并行</h1>
     </header>
     <p>2026 年 10 月 28 日，0.11.0 发布。0.10.0 那篇的结尾留了一句：并发已经能用，但还用不上多核。这次补的就是那个缺口。</p>
@@ -500,14 +512,16 @@ int main() {
 <p>回到 0.10.0 的那个判断：并发是真实的，并行是虚假的。0.11.0 把&rdquo;虚假&rdquo;往前推了一段——纯计算随载体数扩展，对象密集的操作仍在等更细的锁。同期还有另一条线：语言不再静默猜测意图，过去静默丢失数据的地方，现在编译期就拒绝。</p>
 <p>如果你写过那种到处加锁、跑一百次偶发卡死一次、又查不出在哪的并发代码，这一版想做的就是收掉那种不确定性：要么在编译期被拦住，要么在运行时有确定的行为可查。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/concurrency-impl-6-gc-and-multicore/"><i>↓ · Earlier · 上一篇</i>并发语言实现（六）：GC与多核</a><a class="next" href="/zh/articles/concurrency-impl-7-native-calls/"><i>Newer · 下一篇 ↑</i>并发语言实现（七）：并发与本地调用</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

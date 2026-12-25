@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+ · DLite's Blog</title>
-<meta name="description" content="Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+">
-<link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/pygments.css">
+<meta name="description" content="For large-scale vector retrieval, FAISS is widely deployed for its efficient GPU acceleration. But as the CUDA toolchain iterates, the symbol-linkage ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/faiss-libcublaslt-cuda12/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+ · DLite's Blog">
+<meta property="og:description" content="For large-scale vector retrieval, FAISS is widely deployed for its efficient GPU acceleration. But as the CUDA toolchain iterates, the symbol-linkage ">
+<meta property="og:url" content="https://dliting.github.io/articles/faiss-libcublaslt-cuda12/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
 <body>
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/">DLite's Blog</a>
-    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/articles/">Articles</a> · 2026-08-03 · Artificial Intelligence</p>
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/artificial-intelligence/">Artificial Intelligence</a> · 2026-08-03 ·
+        4 min read <a class="langpill on" href="/zh/articles/faiss-libcublaslt-cuda12/">中文版</a></p>
       <h1>Resolving the libcublasLt Symbol Error with FAISS GPU on CUDA 12.5+</h1>
     </header>
     
@@ -108,14 +118,16 @@ python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;f
 <p>The problem in essence is a dynamic-link ordering issue: Python&rsquo;s ctypes loading mechanism meets pip-distributed CUDA libraries living outside the default search paths. By explicitly preloading the dependency library and enabling global symbol visibility, we can make FAISS GPU work on CUDA 12.5+ at very low cost.</p>
 <p>Shared-library symbol-resolution issues of this kind are not rare in GPU-accelerated components; the core debugging thread always runs through &ldquo;dependency chain → load order → symbol visibility → library search paths&rdquo;. I hope the investigation and fix documented here help developers hitting similar CUDA library-loading problems.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/open-sourcing-bishon-v2/"><i>↓ · Earlier · 上一篇</i>Open-Sourcing a Lightweight Local Knowledge Base: Bishon V2</a><a class="next" href="/articles/bishon-v2-2-deployment-engineering/"><i>Newer · 下一篇 ↑</i>Bishon V2.2: Deployment Engineering for a Lightweight Local Knowledge Base</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

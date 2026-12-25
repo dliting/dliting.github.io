@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Windows 非系统盘安装Pi Harness · DLite 的技术博客</title>
-<meta name="description" content="Windows 非系统盘安装Pi Harness">
+<meta name="description" content="Pi 是 pi.dev 推出的 AI Coding Agent Harness，默认会把 CLI、缓存、Harness 包、会话数据全部放在 C 盘用户目录。本文实现：把整套程序和数据迁移到 D 盘（或其他数据盘），避免占用系统盘，机器上已经预先装好 Node.js + npm。 一、原理说明 Pi">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/pi-harness-non-system-drive/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Windows 非系统盘安装Pi Harness · DLite 的技术博客">
+<meta property="og:description" content="Pi 是 pi.dev 推出的 AI Coding Agent Harness，默认会把 CLI、缓存、Harness 包、会话数据全部放在 C 盘用户目录。本文实现：把整套程序和数据迁移到 D 盘（或其他数据盘），避免占用系统盘，机器上已经预先装好 Node.js + npm。 一、原理说明 Pi">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/pi-harness-non-system-drive/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-24 · 人工智能</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/">人工智能</a> · 2026-10-24 ·
+        约 3 分钟 <a class="langpill on" href="/articles/pi-harness-non-system-drive/">English</a></p>
       <h1>Windows 非系统盘安装Pi Harness</h1>
     </header>
     <p>Pi 是 pi.dev 推出的 AI Coding Agent Harness，默认会把 CLI、缓存、Harness 包、会话数据全部放在 C 盘用户目录。本文实现：把整套程序和数据迁移到 D 盘（或其他数据盘），避免占用系统盘，机器上已经预先装好 Node.js + npm。</p>
@@ -195,14 +205,16 @@
 
 <p>(https://blog.csdn.net/DLite/article/details/168976659)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/claude-code-update-failure-fix/"><i>↓ · Earlier · 上一篇</i>Claude Code更新失败解决方案</a><a class="next" href="/zh/articles/nlang-0-10-0-concurrency-infrastructure/"><i>Newer · 下一篇 ↑</i>NLang 0.10.0发布：并发基础设施</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

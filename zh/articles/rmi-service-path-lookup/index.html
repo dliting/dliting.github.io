@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>解决RMI服务路径查找问题 · DLite 的技术博客</title>
-<meta name="description" content="解决RMI服务路径查找问题">
+<meta name="description" content="在尝试写RMI程序时，如果没有指定RMI的Codebase，程序执行注册的 bind 或 rebind 方法时，会报 ClassNotFoundException 错。 假设要运行程序为”example.hello.Server”，解决方法如下： java -classpath classDir -">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/rmi-service-path-lookup/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="解决RMI服务路径查找问题 · DLite 的技术博客">
+<meta property="og:description" content="在尝试写RMI程序时，如果没有指定RMI的Codebase，程序执行注册的 bind 或 rebind 方法时，会报 ClassNotFoundException 错。 假设要运行程序为”example.hello.Server”，解决方法如下： java -classpath classDir -">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/rmi-service-path-lookup/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2009-03-02 · Java编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/Java%E7%BC%96%E7%A8%8B/">Java编程</a> · 2009-03-02 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>解决RMI服务路径查找问题</h1>
     </header>
     <p>在尝试写RMI程序时，如果没有指定RMI的Codebase，程序执行注册的 bind 或 rebind 方法时，会报 ClassNotFoundException 错。</p>
@@ -35,14 +45,16 @@
 <p>参考：<a href="http://java.sun.com/j2se/1.5.0/docs/guide/rmi/codebase.html">Dynamic code downloading using Java RMI</a></p>
 <p>(https://blog.csdn.net/DLite/article/details/3949612)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/disable-disk-io-buffering/"><i>↓ · Earlier · 上一篇</i>在UNIX和Windows中关闭磁盘I/O缓冲</a><a class="next" href="/zh/articles/meridian-location-aware-p2p/"><i>Newer · 下一篇 ↑</i>一种位置感知P2P网络：Meridian</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

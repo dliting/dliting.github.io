@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>泛型实现启示（二）：实例化共享 · DLite 的技术博客</title>
-<meta name="description" content="泛型实现启示（二）：实例化共享">
+<meta name="description" content="同样一对尖括号，落到机器上可以完全是两件事。Java的 List&lt;String&gt; 和 List&lt;Integer&gt; 跑的是同一段字节码；C++的 std::vector&lt;int&gt; 和 std::vector&lt;std::string&gt; 编译出来是两份机器码。 泛型怎么落到机器上，常见三条路： 每个实例化">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/generics-impl-2-instantiation-sharing/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="泛型实现启示（二）：实例化共享 · DLite 的技术博客">
+<meta property="og:description" content="同样一对尖括号，落到机器上可以完全是两件事。Java的 List&lt;String&gt; 和 List&lt;Integer&gt; 跑的是同一段字节码；C++的 std::vector&lt;int&gt; 和 std::vector&lt;std::string&gt; 编译出来是两份机器码。 泛型怎么落到机器上，常见三条路： 每个实例化">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/generics-impl-2-instantiation-sharing/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-12 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-12 ·
+        约 25 分钟 <a class="langpill on" href="/articles/generics-impl-2-instantiation-sharing/">English</a></p>
       <h1>泛型实现启示（二）：实例化共享</h1>
     </header>
     <p>同样一对尖括号，落到机器上可以完全是两件事。Java的<code>List&lt;String&gt;</code>和<code>List&lt;Integer&gt;</code>跑的是同一段字节码；C++的<code>std::vector&lt;int&gt;</code>和<code>std::vector&lt;std::string&gt;</code>编译出来是两份机器码。</p>
@@ -393,14 +403,16 @@ int main() {
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
 <p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/generics-impl-1-choosing-a-model/"><i>↓ · Earlier · 上一篇</i>泛型实现启示（一）：模型的选择</a><a class="next" href="/zh/articles/generics-impl-3-runtime-safety-net/"><i>Newer · 下一篇 ↑</i>泛型实现启示（三）：运行时安全网</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

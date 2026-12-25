@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.14.0发布：泛型、异常与调试完善 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.14.0发布：泛型、异常与调试完善">
+<meta name="description" content="NLang 0.13.1~0.14.0主要更新包括：泛型补齐类型参数约束、方法级类型参数与泛型结构体；函数值能捕获变量；异常有了 defer 与 catch 匹配纪律；调试定位搬到带外的行号表；诊断开始为漏写的成员点名候选。库面带来最坏情况线性的正则引擎、 .npkg 包档案、标准库点分子模块与张量">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-14-0-release-notes/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.14.0发布：泛型、异常与调试完善 · DLite 的技术博客">
+<meta property="og:description" content="NLang 0.13.1~0.14.0主要更新包括：泛型补齐类型参数约束、方法级类型参数与泛型结构体；函数值能捕获变量；异常有了 defer 与 catch 匹配纪律；调试定位搬到带外的行号表；诊断开始为漏写的成员点名候选。库面带来最坏情况线性的正则引擎、 .npkg 包档案、标准库点分子模块与张量">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-14-0-release-notes/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-25 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-12-25 ·
+        约 8 分钟 <a class="langpill on" href="/articles/nlang-0-14-0-release-notes/">English</a></p>
       <h1>NLang 0.14.0发布：泛型、异常与调试完善</h1>
     </header>
     <p>NLang 0.13.1~0.14.0主要更新包括：泛型补齐类型参数约束、方法级类型参数与泛型结构体；函数值能捕获变量；异常有了<code>defer</code>与<code>catch</code>匹配纪律；调试定位搬到带外的行号表；诊断开始为漏写的成员点名候选。库面带来最坏情况线性的正则引擎、<code>.npkg</code>包档案、标准库点分子模块与张量SIMD内核层。</p>
@@ -158,14 +168,16 @@ member.n(line 5, char 12): Error: (note: &quot;deepTotal&quot; is a member of ty
 </ul>
 <p>以上对应NLang 0.14.0；更早的版本见releases页面。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/debugger-impl-6-ide-communication/"><i>↓ · Earlier · 上一篇</i>调试器实现（六）：IDE与调试器的通信</a><span class="next"></span></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

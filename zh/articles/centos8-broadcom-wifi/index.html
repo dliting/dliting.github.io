@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CentOS8 Broadcom无线网卡配置 · DLite 的技术博客</title>
-<meta name="description" content="CentOS8 Broadcom无线网卡配置">
+<meta name="description" content="查看网卡型号等硬件信息： lspci | grep -i wireless 我的网卡信息如下： 2:00.0 Network controller: Broadcom Inc. and subsidiaries BCM4352 802.11ac Wireless Network Adapter (r">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/centos8-broadcom-wifi/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="CentOS8 Broadcom无线网卡配置 · DLite 的技术博客">
+<meta property="og:description" content="查看网卡型号等硬件信息： lspci | grep -i wireless 我的网卡信息如下： 2:00.0 Network controller: Broadcom Inc. and subsidiaries BCM4352 802.11ac Wireless Network Adapter (r">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/centos8-broadcom-wifi/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2020-06-18 · 系统与底层</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%BA%95%E5%B1%82/">系统与底层</a> · 2020-06-18 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>CentOS8 Broadcom无线网卡配置</h1>
     </header>
     <p>查看网卡型号等硬件信息：</p>
@@ -49,14 +59,16 @@ dnf<span class="w"> </span>install<span class="w"> </span>akmod-wl
 <p>参考：<a href="https://access.redhat.com/discussions/4058171">Red Hat 讨论区</a></p>
 <p>(https://blog.csdn.net/DLite/article/details/106836076)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/java-serial-port-libraries/"><i>↓ · Earlier · 上一篇</i>几个第三方Java串口库</a><a class="next" href="/zh/articles/idea-tomcat-log-garbled-fix/"><i>Newer · 下一篇 ↑</i>IDEA中Tomcat日志乱码问题解决</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NLang 0.10.0发布：并发基础设施 · DLite 的技术博客</title>
-<meta name="description" content="NLang 0.10.0发布：并发基础设施">
+<meta name="description" content="写解释器的人大多清楚，协程/虚拟线程最麻烦的从来不是包装一个 yield ，而是能不能在任意执行点安全冻结、恢复整条调用栈。这次 NLang 0.10.0 直接换掉底层递归解释器，改成堆上帧栈机，补上了虚拟线程、Mutex、Channel 一整套并发原语。 这一版的主线是并发：语言层面加了虚拟线程、">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/nlang-0-10-0-concurrency-infrastructure/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.10.0发布：并发基础设施 · DLite 的技术博客">
+<meta property="og:description" content="写解释器的人大多清楚，协程/虚拟线程最麻烦的从来不是包装一个 yield ，而是能不能在任意执行点安全冻结、恢复整条调用栈。这次 NLang 0.10.0 直接换掉底层递归解释器，改成堆上帧栈机，补上了虚拟线程、Mutex、Channel 一整套并发原语。 这一版的主线是并发：语言层面加了虚拟线程、">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/nlang-0-10-0-concurrency-infrastructure/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-10-27 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-10-27 ·
+        约 8 分钟 <a class="langpill on" href="/articles/nlang-0-10-0-concurrency-infrastructure/">English</a></p>
       <h1>NLang 0.10.0发布：并发基础设施</h1>
     </header>
     <p>写解释器的人大多清楚，协程/虚拟线程最麻烦的从来不是包装一个 <code>yield</code>，而是能不能在任意执行点安全冻结、恢复整条调用栈。这次 NLang 0.10.0 直接换掉底层递归解释器，改成堆上帧栈机，补上了虚拟线程、Mutex、Channel 一整套并发原语。</p>
@@ -105,14 +115,16 @@ NLang 的 <code>Mutex</code> 内部就两个字段：持有者标记、等待队
 <h3>最后</h3>
 <p>0.10.0 的并发模型是刻意保守的：单载体、确定性调度。换来的好处是并发程序和顺序代码一样，可复现、好调试；代价是目前还没法用上多核。并行是接下来要做的事，而这套确定性语义，正是后续加入并行之后，还能稳定调试的基础。</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/pi-harness-non-system-drive/"><i>↓ · Earlier · 上一篇</i>Windows 非系统盘安装Pi Harness</a><a class="next" href="/zh/articles/wsl-network-switch-script/"><i>Newer · 下一篇 ↑</i>WSL 网络环境快速切换脚本</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

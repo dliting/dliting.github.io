@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>让std::shared_ptr变成动态类型指针 · DLite 的技术博客</title>
-<meta name="description" content="让std::shared_ptr变成动态类型指针">
+<meta name="description" content="C++11 中引入的 shared_ptr 封装了线程安全的共享指针技术，给开发人员带来了很大方便。然而，美中不足的是， shared_ptr 是基于模板的，其声明如下： template &lt; class T &gt; class shared_ptr ; 也许有些人会认为，强制类型转换可以解决这个问题。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/shared-ptr-dynamic-typed-pointers/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="让std::shared_ptr变成动态类型指针 · DLite 的技术博客">
+<meta property="og:description" content="C++11 中引入的 shared_ptr 封装了线程安全的共享指针技术，给开发人员带来了很大方便。然而，美中不足的是， shared_ptr 是基于模板的，其声明如下： template &lt; class T &gt; class shared_ptr ; 也许有些人会认为，强制类型转换可以解决这个问题。">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/shared-ptr-dynamic-typed-pointers/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2012-09-23 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2012-09-23 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>让std::shared_ptr变成动态类型指针</h1>
     </header>
     <p>C++11 中引入的 <code>shared_ptr</code> 封装了线程安全的共享指针技术，给开发人员带来了很大方便。然而，美中不足的是，<code>shared_ptr</code> 是基于模板的，其声明如下：</p>
@@ -90,14 +100,16 @@
 <p>此时，你会发现，不论是自定义类型，还是自定义类型数组，都可以用 <code>shared_ptr</code> 正确管理了。当然，为了使程序更完善，我们应该将 <code>shared_ptr</code> 封装起来，只暴露必要的接口，具体方法这里不再赘述。希望本文能起到抛砖引玉的作用 :)</p>
 <p>(https://blog.csdn.net/DLite/article/details/8010873)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/auto-traps-in-cpp11/"><i>↓ · Earlier · 上一篇</i>C++11中的auto陷阱</a><a class="next" href="/zh/articles/firefox-latest-centos6/"><i>Newer · 下一篇 ↑</i>在CENTOS 6 中安装最新版的firefox</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>解决CentOS 5.5下编译gcc 4.5.1问题 · DLite 的技术博客</title>
-<meta name="description" content="解决CentOS 5.5下编译gcc 4.5.1问题">
+<meta name="description" content="首先说明一下，我的系统是 AMD CPU，安装的操作系统是 CentOS 5.5 64bit。 下载 gcc 源码，执行 configure 之后，提示需要以下依赖包： gcc configure: error: Building GCC requires GMP 4.2+, MPFR 2.3.1+">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/gcc-451-build-centos55-fix/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="解决CentOS 5.5下编译gcc 4.5.1问题 · DLite 的技术博客">
+<meta property="og:description" content="首先说明一下，我的系统是 AMD CPU，安装的操作系统是 CentOS 5.5 64bit。 下载 gcc 源码，执行 configure 之后，提示需要以下依赖包： gcc configure: error: Building GCC requires GMP 4.2+, MPFR 2.3.1+">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/gcc-451-build-centos55-fix/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2010-09-02 · C/C++编程</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/C/C%2B%2B%E7%BC%96%E7%A8%8B/">C/C++编程</a> · 2010-09-02 ·
+        约 1 分钟 <span class="langpill off">No Chinese version</span></p>
       <h1>解决CentOS 5.5下编译gcc 4.5.1问题</h1>
     </header>
     <p>首先说明一下，我的系统是 AMD CPU，安装的操作系统是 CentOS 5.5 64bit。</p>
@@ -54,14 +64,16 @@
 <p>其中，N = CPU core + 1。</p>
 <p>(https://blog.csdn.net/DLite/article/details/5857854)</p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/gnome-cli-file-browser/"><i>↓ · Earlier · 上一篇</i>GNOME命令行下操作文件浏览器</a><a class="next" href="/zh/articles/game-server-cluster-design/"><i>Newer · 下一篇 ↑</i>游戏服务器集群设计思路</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>

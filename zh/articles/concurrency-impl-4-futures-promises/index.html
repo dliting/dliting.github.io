@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>并发语言实现（四）：Future/Promise与多路等待 · DLite 的技术博客</title>
-<meta name="description" content="并发语言实现（四）：Future/Promise与多路等待">
+<meta name="description" content="在异步编程中，经常会遇到几个现实问题。后台任务在别处运行，我们该如何获取它的返回结果？任务抛出异常，要怎样跨任务传递？获取结果又存在哪些不同实现思路？Future/Promise正是用来解决这一组问题的通用抽象。JS的 Promise 、Java的 CompletableFuture 、C#的 Ta">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/concurrency-impl-4-futures-promises/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="并发语言实现（四）：Future/Promise与多路等待 · DLite 的技术博客">
+<meta property="og:description" content="在异步编程中，经常会遇到几个现实问题。后台任务在别处运行，我们该如何获取它的返回结果？任务抛出异常，要怎样跨任务传递？获取结果又存在哪些不同实现思路？Future/Promise正是用来解决这一组问题的通用抽象。JS的 Promise 、Java的 CompletableFuture 、C#的 Ta">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/concurrency-impl-4-futures-promises/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
 <link rel="stylesheet" href="../../../assets/css/site.css">
 <link rel="stylesheet" href="../../../assets/css/pygments.css">
 </head>
@@ -12,14 +21,15 @@
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="/zh/">DLite 的技术博客</a>
-    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
 </header>
 
 <main class="wrap">
   <article class="post">
     <header class="post-head">
-      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-11-01 · 编译技术</p>
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%BC%96%E8%AF%91%E6%8A%80%E6%9C%AF/">编译技术</a> · 2026-11-01 ·
+        约 10 分钟 <a class="langpill on" href="/articles/concurrency-impl-4-futures-promises/">English</a></p>
       <h1>并发语言实现（四）：Future/Promise与多路等待</h1>
     </header>
     <p>在异步编程中，经常会遇到几个现实问题。后台任务在别处运行，我们该如何获取它的返回结果？任务抛出异常，要怎样跨任务传递？获取结果又存在哪些不同实现思路？Future/Promise正是用来解决这一组问题的通用抽象。JS的<code>Promise</code>、Java的<code>CompletableFuture</code>、C#的<code>Task</code>、Rust的<code>Future</code>、NLang的<code>Future&lt;T&gt;</code>，虽然名字各不相同，但底层结构很相近。核心由一个状态字段，搭配一组等待者构成。状态分为三类：未完成、已完成（携带返回值）、已失败（携带异常）。等待者列表上可以挂载回调函数，也可以挂载已经挂起的执行流。当任务完成时，写入状态，再逐个唤醒所有等待中的对象。本文会拆解这套抽象，介绍轮询、回调、挂起三种结果消费方式，再来讲NLang一处比较特别的设计：Future对象本身不存储独立状态，状态托管在虚拟线程的上下文之中。M:N、停泊概念详见<a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a>。</p>
@@ -111,14 +121,16 @@
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
 <p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
     <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/concurrency-impl-3-channels/"><i>↓ · Earlier · 上一篇</i>并发语言实现（三）：通道</a><a class="next" href="/zh/articles/concurrency-impl-5-timers-and-scheduler/"><i>Newer · 下一篇 ↑</i>并发语言实现（五）：定时器与调度器</a></nav>
   </article>
 </main>
 <footer class="site-foot">
-  <div class="wrap">
+  <div class="wrap foot-in">
     <p>&copy; 2006–2026 dliting ·
       <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
-      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
   </div>
 </footer>
 </body>
