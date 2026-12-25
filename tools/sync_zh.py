@@ -20,6 +20,7 @@ for fn in os.listdir(os.path.join(SITE, "content", "en")):
 # EN articles published without source block (sync first-release) — pair manually
 EN["172909473"] = "debugger-concurrency-impl-5"   # existing zh file keeps its own slug
 EN["172951560"] = "nlang-0-14-0-release-notes"
+EN["172981566"] = "debugger-impl-6-ide-communication"
 
 # fallback bodies (manifest md missing)
 FALLBACK = {

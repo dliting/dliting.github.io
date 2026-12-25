@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调试器实现（六）：IDE与调试器的通信 · DLite 的技术博客</title>
+<meta name="description" content="调试器实现（六）：IDE与调试器的通信">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · 2026-12-24 · 编译技术</p>
+      <h1>调试器实现（六）：IDE与调试器的通信</h1>
+    </header>
+    <p>程序命中断点时，IDE怎么知道该高亮哪一行，又从哪里拿到调用栈和局部变量？调试器会把整个程序的状态一次发过来吗？</p>
+<p>下面是NLang IDE（nide）调试<code>conc_semaphore.n</code>时的界面。程序停在<code>work</code>的第17行。底部从左到右列出了五个执行上下文、选中任务的调用栈，以及当前栈帧里的变量<code>this</code>。</p>
+<p><img alt="nide调试conc_semaphore.n时选中上下文1，调用栈显示work，变量窗口显示this" src="pics/debugger_ide_screenshot.webp" /></p>
+<p>这三个窗口看起来同时更新，数据却来自三组不同的查询。本文先介绍IDE与调试器如何分工、消息怎样分成请求、响应和事件，再用一个小程序重现从设置断点到查看变量的通信过程，最后看看程序输出、用户输入和调试消息共用管道时，怎样避免相互干扰。</p>
+<h2>一、IDE与调试后端</h2>
+<p>IDE知道怎样打开源码文件、标记行号、显示变量树。至于一行源码对应哪条机器指令或字节码、局部变量存在哪里，则要由熟悉目标程序的调试后端来解答。</p>
+<p>如果每接入一种语言，编辑器都要重新实现一套通信逻辑，维护起来就很麻烦。VS Code等编辑器采用调试适配器协议（Debug Adapter Protocol，简称DAP），把编辑器与调试后端之间的接口统一起来。编辑器用DAP请求调用栈，调试适配器负责调用具体调试器或运行时的接口，再把结果整理成编辑器认识的栈帧列表。</p>
+<p>NLang的工具链更简单。<code>ndb</code>是NLang的命令行调试器，nide把它以<code>--machine</code>模式启动为子进程，通过子进程的标准输入发送命令，从标准输出读取消息。调试器、虚拟机和虚拟机执行的程序都在这个子进程内。两端使用NLang自己的文本协议，调试器的诊断信息另走标准错误流。</p>
+<p><img alt="nide通过管道设置断点、启动程序，ndb在虚拟机暂停后报告位置，再按请求返回栈帧、变量和上下文" src="pics/debugger_ide_session.png" /></p>
+<p>图中有两种方向相同、含义却不同的消息。<code>bp</code>是对设置断点请求的答复，<code>stopped</code>则是程序暂停时调试器主动发出的通知。后者什么时候到达，取决于程序运行到了哪里。</p>
+<h2>二、请求、响应与事件</h2>
+<p>假设nide发出“继续”命令，程序先打印一行日志，几秒后才命中断点。nide收到的第一条消息就是程序输出。光看上一条命令，无法判断接下来会收到什么。</p>
+<p>DAP将消息分为请求、响应和事件。响应中的<code>request_seq</code>指明它对应哪条请求，程序输出和暂停则分别通过<code>output</code>和<code>stopped</code>事件报告。这样，即使处理某个请求期间收到了事件，客户端仍能把响应与请求对应起来。</p>
+<p>NLang的协议没有给每条请求分配序号。nide根据消息类型判断，再用<code>done</code>后面跟的请求名确认哪份结果收完了。例如，设置断点会收到<code>bp</code>回执，查询调用栈会收到若干条<code>frame</code>记录和一条<code>done bt</code>。发出“继续”后，程序可能输出日志、再次暂停，也可能直接退出。</p>
+<p>等待这些消息时，编辑器还得响应鼠标和键盘操作。nide通过Qt的<code>QProcess</code>启动调试器，标准输出有数据可读时，Qt会发出<code>readyReadStandardOutput</code>信号。nide这时才读取并处理到达的字节。在下一批数据到来之前，界面线程可以继续处理用户操作。</p>
+<h2>三、从启动到断点命中</h2>
+<p>下面换一个只有两层调用的小程序，便于把每条消息和源码对上。将它保存为<code>demo.n</code>。第8行故意打印了<code>stopped</code>、一个制表符和“断点”两个字，用来观察程序输出和暂停通知的区别。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+int twice(int x) {
+    return x + x;
+}
+
+int main() {
+    io.write(&quot;stopped\t断点\n&quot;);
+    int n = 3;
+    twice(n);
+    return 0;
+}
+</code></pre></div>
+
+<p>在同一目录用编译器<code>ncc</code>执行<code>ncc build demo.n</code>，再运行<code>ndb --machine demo.ncu</code>。现在可以在终端里扮演IDE，直接向调试器发命令。下面用<code>→</code>表示输入，<code>←</code>表示调试器返回的消息。箭头不用输入，返回消息中的字段以制表符分隔。</p>
+<p>常用命令有：<code>b</code>在某一行设断点，<code>run</code>启动程序，<code>c</code>继续，<code>bt</code>查询调用栈，<code>frame</code>选定栈帧，<code>locals</code>查看局部变量，<code>contexts</code>列出执行上下文。</p>
+<div class="codehilite"><pre><span></span><code>← hello 2
+→ b demo.n 4
+← bp    1   demo.n  4   bound
+→ run
+← stopped   initial 0   demo.main   demo.n  8   1   1   0
+→ c
+← output    stopped\t断点\n
+← stopped   breakpoint  1   demo.twice  demo.n  4   2   2   0
+</code></pre></div>
+
+<p><code>hello</code>里的2是协议版本。<code>b demo.n 4</code>要求在第4行设置断点，<code>bp</code>回执里的1是断点编号，<code>bound</code>表示调试器已将它绑定到可执行位置。</p>
+<p>启动时，nide要等到<code>hello</code>和所有断点的回执都已到达，才发出<code>run</code>。如果程序抢先跑过了第4行，稍后再把断点设好也来不及了。这里等待的是“每个断点都有结果”，绑定失败的<code>unbound</code>也算一条回执。</p>
+<p>第一条<code>stopped</code>指向第8行，原因是<code>initial</code>。这是虚拟机即将执行<code>main</code>第一条语句时的启动暂停。nide收到它会自动发送<code>c</code>，所以平时在IDE里通常看不到这一步。</p>
+<p>接下来的两行都出现了<code>stopped</code>。第一行的消息类型是<code>output</code>，后面的<code>stopped\t断点\n</code>是程序打印的内容。第二行才是断点通知。按顺序拆开它的字段，就能看到IDE定位源码需要哪些信息。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>示例值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>消息类型、暂停原因</td>
+<td><code>stopped</code>、<code>breakpoint</code></td>
+<td>因命中断点而暂停</td>
+</tr>
+<tr>
+<td>断点编号</td>
+<td><code>1</code></td>
+<td>对应设置断点时收到的回执</td>
+</tr>
+<tr>
+<td>函数、文件、行号</td>
+<td><code>demo.twice</code>、<code>demo.n</code>、<code>4</code></td>
+<td>当前执行位置</td>
+</tr>
+<tr>
+<td>栈深度、栈帧数</td>
+<td><code>2</code>、<code>2</code></td>
+<td>暂停在最内层，栈上共两帧；暂停时这两个数总是相等</td>
+</tr>
+<tr>
+<td>执行上下文编号</td>
+<td><code>0</code></td>
+<td>命中断点的任务</td>
+</tr>
+</tbody>
+</table>
+<p>有了这条通知，IDE已经可以打开<code>demo.n</code>并标出第4行。至于谁调用了<code>twice</code>、传进来的<code>x</code>是多少，通知里还没有答案。</p>
+<h2>四、一次暂停，三组查询</h2>
+<p>nide收到断点通知后，会清空上次暂停时显示的数据，再请求调用栈、最内层栈帧的局部变量和执行上下文列表。接着在终端输入同样的命令。</p>
+<div class="codehilite"><pre><span></span><code>→ bt
+← frame 0   demo.twice  demo.n  4   0
+← frame 1   demo.main   demo.n  10  0
+← done  bt
+→ frame 0
+← done  frame
+→ locals
+← local x   int 3
+← done  locals
+→ contexts
+← context   0   runnable    0   demo.twice  demo.n  4
+← done  contexts
+</code></pre></div>
+
+<p>回头看开篇截图，三个窗口的数据来源就清楚了。</p>
+<table>
+<thead>
+<tr>
+<th>窗口</th>
+<th>命令</th>
+<th>在<code>demo.n</code>中看到的内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>左侧的执行上下文</td>
+<td><code>contexts</code></td>
+<td>只有任务0，由载体线程0持有</td>
+</tr>
+<tr>
+<td>中间的调用栈</td>
+<td><code>bt</code></td>
+<td><code>twice</code>停在第4行，调用者<code>main</code>在第10行</td>
+</tr>
+<tr>
+<td>右侧的局部变量</td>
+<td><code>frame 0</code>、<code>locals</code></td>
+<td><code>twice</code>的形参<code>x</code>为3</td>
+</tr>
+</tbody>
+</table>
+<p>这里的<code>runnable</code>是调度器记录的任务状态，说明任务没有因等待资源而阻塞。此刻调试器仍让它停在断点处。表格里的“载体线程”是实际执行任务的宿主操作系统线程，截图状态列里的<code>@0</code>就表示任务正由编号0的载体线程持有。</p>
+<p>上面的记录按命令和结果配对展示。实际通信时，nide可以连续发出这几条命令，无须等一组结果收齐再请求下一组。</p>
+<p>一次查询可能返回多条记录。换行符只能说明一条消息收完了，<code>done bt</code>才说明整份调用栈收完了。即使没有局部变量，调试器也会返回<code>done locals</code>。否则，IDE无法区分“这一帧没有变量”和“第一条变量记录还没到”。</p>
+<h3>切换栈帧</h3>
+<p>点击调用栈中的第二行<code>main</code>，nide会把编辑器定位到第10行，同时发出下面两条命令。界面上的序号从1开始，协议里的帧编号从0开始。</p>
+<div class="codehilite"><pre><span></span><code>→ frame 1
+← done  frame
+→ locals
+← local n   int 3
+← done  locals
+</code></pre></div>
+
+<p><code>frame 1</code>只改变后续查询的范围，所以调试器只返回<code>done frame</code>。如果它再发一条<code>frame</code>记录，按照nide处理<code>bt</code>结果的逻辑，每点一次调用者，窗口就会多出一个<code>main</code>。</p>
+<p>现在变量窗口显示的是<code>main</code>的局部变量<code>n</code>，程序仍停在<code>twice</code>的第4行。切换栈帧改变了查看变量的范围，并没有让函数提前返回。</p>
+<h3>栈帧的有效期</h3>
+<p>假如现在让程序继续执行，<code>twice</code>返回后，原来的第0帧就消失了。下次暂停时，即使又看到编号0，它也可能属于另一次调用。nide因此会在每次新的暂停到来时重新查询。</p>
+<p>DAP同样把暂停通知和数据查询分开。编辑器先用<code>stackTrace</code>取得栈帧，再用<code>scopes</code>取得作用域，最后用<code>variables</code>查询其中的变量。对一个包含上千个元素的对象，编辑器可以等用户展开它时再取子项。与本次暂停相关的栈帧和变量引用在恢复执行后失效，不能拿到下次暂停时继续使用。</p>
+<h2>五、管道中的消息边界</h2>
+<p>前面的会话记录按行排得很整齐，管道交给IDE的却是一串连续的字节。调试器一次写入的消息，IDE可能分几次才读完。一次读取也可能带回多条消息。</p>
+<p>DAP在消息头里用<code>Content-Length</code>标明正文的字节数。接收端读完头部后，收齐指定字节数，再把正文按UTF-8解码并解析为JSON。如果正文里直接写了“断点”两个汉字，长度要计入6个字节。</p>
+<p>NLang用换行符标记消息结尾。Windows上实际是回车加换行，那个回车在解码前去掉。再看刚才紧挨着的<code>output</code>和<code>stopped</code>两条消息，假设第一次读取恰好停在“断”字的第二个字节。</p>
+<p><img alt="“断”的三个UTF-8字节跨越两次读取，接收端缓冲字节并按行拆出程序输出和断点通知" src="pics/debugger_ide_framing.png" /></p>
+<p>“断”的UTF-8编码是<code>E6 96 AD</code>，若分别解码两次读到的数据，<code>E6 96</code>和<code>AD</code>都无法还原这个字。nide先把字节存起来，等到一整行收齐再解码。下面是简化的接收逻辑。</p>
+<div class="codehilite"><pre><span></span><code>缓冲区.追加(本次读到的字节)
+当缓冲区中存在 LF 时：
+    取出并移除第一个 LF 及其之前的字节
+    将 LF 之前的字节按 UTF-8 解码，去掉行尾可能存在的 CR
+    按制表符拆分字段
+    逐个字段还原转义，再按消息类型分发
+</code></pre></div>
+
+<p>为什么解码前就可以查找换行符？UTF-8多字节字符的每个字节都大于<code>7F</code>，其中不可能出现换行符<code>0A</code>。同时，调试器已把正文中的换行转成<code>\n</code>两个字符。这样，字节流中每个<code>0A</code>都能标出一条消息的结尾。</p>
+<p>拆分字段和还原转义的顺序也不能颠倒。如果先把<code>stopped\t断点\n</code>里的<code>\t</code>还原成制表符，再拆字段，“断点”就会被误拆成第三个字段。反斜杠本身也要转义，否则程序原样打印的两个字符<code>\n</code>和真正的换行符就无法区分。</p>
+<p>测试时可以录下调试器返回的原始字节，依次在每个字节位置切一刀，分两次交给解析器。无论切在汉字中间、反斜杠之后，还是回车和换行之间，得到的消息序列都应该相同。</p>
+<h2>六、程序输入与会话结束</h2>
+<p>管道的另一个方向也有类似的问题。假如程序调用<code>io.readLine</code>，用户恰好输入了一个<code>c</code>，怎样才能让它作为普通字符交给程序？</p>
+<p>nide把输入内容转义后，在前面加上<code>stdin</code>和一个制表符，发送一条数据命令。调试器在去除首尾空白之前就识别这个前缀，因此用户输入的缩进和尾随空格都能保留。程序正在等输入时可以直接读到这一行。如果还没开始执行，或者正停在断点上，输入就先排队，留给下一次读取。这条数据命令没有<code>done</code>应答，也不会让程序从断点处继续运行。</p>
+<p>回到<code>demo.n</code>，在终端输入<code>c</code>让程序执行完毕。调试器报告了退出码0。</p>
+<div class="codehilite"><pre><span></span><code>→ c
+← exited    0
+</code></pre></div>
+
+<p>假如程序陷入死循环，一直没有机会读取调试命令，nide的“停止调试”按钮仍然有效。它直接终止<code>ndb</code>子进程，被调试的程序也随之结束。</p>
+<p>进程退出时，管道里可能还留有未处理的暂停通知。nide把“已结束”设为会话的终态，进入这个状态后便忽略迟到的事件。否则，用户刚刚结束调试，编辑器就可能又显示出暂停标记，等着用户去单步执行一个已经不存在的进程。</p>
+<h2>小结</h2>
+<p>再看开篇的调试界面。IDE从暂停通知里得知任务和源码位置，据此高亮第17行。左侧的任务列表、中间的调用栈和右侧的变量值，来自暂停后的三组查询。用户切换栈帧时，只需重新查询相应的变量，程序不用再执行一步。</p>
+<p>这也给排查IDE调试问题提供了线索。如果源码已经定位正确，变量窗口却是空的，可以先看IDE选中了哪一帧，再看<code>locals</code>返回了什么。只收到<code>done locals</code>说明查询正常结束、这一帧没有返回变量。如果连结束标记都没收到，就要继续查命令是否发出、调试器是否返回了<code>err</code>或<code>error</code>，以及管道中是否还留着半条消息。</p>
+<h2>参考</h2>
+<ul>
+<li>Microsoft：<a href="https://microsoft.github.io/debug-adapter-protocol/overview">DAP概述与调试流程</a>、<a href="https://microsoft.github.io/debug-adapter-protocol/specification">协议规范</a></li>
+<li>NLang：<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/ndb/MachineFrontEnd.h">调试器端的协议定义</a>、<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/nide/DebugClient.cpp">IDE端的消息处理</a>、<a href="https://github.com/dliting/nlang/blob/v0.13.22/src/tools/nide/MainWindowDebug.cpp">调试窗口的数据查询</a></li>
+</ul>
+<p>文中示例与描述对应NLang 0.13.22。</p>
+<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+    <p class="post-end">— 完 —</p>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a></p>
+  </div>
+</footer>
+</body>
+</html>

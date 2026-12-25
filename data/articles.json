@@ -1601,6 +1601,19 @@
   "zhihu": "https://zhuanlan.zhihu.com/p/2118936925738484078"
  },
  {
+  "seq": 135,
+  "title": "调试器实现（六）：IDE与调试器的通信",
+  "date": "2026-12-24",
+  "series": "编译技术",
+  "tags": [
+   "NLang",
+   "调试器",
+   "IDE"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/172981566",
+  "zhihu": ""
+ },
+ {
   "seq": 140,
   "title": "NLang 0.14.0发布：泛型、异常与调试完善",
   "date": "2026-12-25",
