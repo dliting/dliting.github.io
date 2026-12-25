@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（导读）：从跑一遍到证一次 · DLite 的技术博客</title>
+<meta name="description" content="程序验证（program verification）指的是一件事：不靠运行，用推理说明一段代码在所有输入下都符合一条写下来的规格（specification）。这里的”所有输入”是字面意思，不是”抽样足够多的输入”。 本系列聊聊程序验证的基础，不绑定语言，不绑定工具，也不假设读者学过逻辑学。讲的是这">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-00-why-believe-it-is-right/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（导读）：从跑一遍到证一次 · DLite 的技术博客">
+<meta property="og:description" content="程序验证（program verification）指的是一件事：不靠运行，用推理说明一段代码在所有输入下都符合一条写下来的规格（specification）。这里的”所有输入”是字面意思，不是”抽样足够多的输入”。 本系列聊聊程序验证的基础，不绑定语言，不绑定工具，也不假设读者学过逻辑学。讲的是这">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-00-why-believe-it-is-right/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-26 ·
+        约 11 分钟 <span class="langpill off">No Chinese version</span></p>
+      <h1>程序验证基础（导读）：从跑一遍到证一次</h1>
+    </header>
+    <p>程序验证（program verification）指的是一件事：不靠运行，用推理说明一段代码在所有输入下都符合一条写下来的规格（specification）。这里的&rdquo;所有输入&rdquo;是字面意思，不是&rdquo;抽样足够多的输入&rdquo;。</p>
+<p>本系列聊聊程序验证的基础，不绑定语言，不绑定工具，也不假设读者学过逻辑学。讲的是这条路上一段一段必须先想清楚的东西：问题该怎么问、机器凭什么答、答不上来时怎么办、工程里怎么落地。</p>
+<h2>两种做法，差别在量词</h2>
+<p>测试做的事情是：先选取一批具体输入，再逐个执行并比对输出。它能给出的最强结论是&rdquo;这一批输入都正确&rdquo;。</p>
+<p>证明做的事情是：把&rdquo;这段代码在所有合法输入下都满足规格&rdquo;写成一个命题，再问它的否定能否成立——也就是，存不存在一组输入，使前提成立而结论不成立。判定为不可满足，结论就对全部输入成立。</p>
+<p>两者的差别可以归结到量词上——&ldquo;所有&rdquo;和&rdquo;存在&rdquo;这两种说法。测试得到的结论是某个有限集合上的断言，它的反面是&rdquo;这批里有一个错了&rdquo;；证明处理的对象是全称命题，而全称命题的否定是一个存在命题——恰好是自动判定程序能够直接处理的形式。把&rdquo;跑一遍&rdquo;换成&rdquo;证一次&rdquo;，换掉的不是精度，而是问题的提法。</p>
+<p>数量上也能看出差距。一个接受两个32位无符号整数的函数，输入空间是2⁶⁴，约1.8×10¹⁹组。跑一百万次随机测试，命中某一组事先指定的输入的概率约为5×10⁻¹⁴。一个只在一组特定输入上暴露的缺陷，随机测试几乎必然漏掉；它显示的只是&rdquo;很多输入都没错&rdquo;。</p>
+<h2>三个代价</h2>
+<p>第一个代价是覆盖的对象不清楚。测试能说出跑过多少用例，说不出这些用例占输入空间的多少，也说不出剩余部分里还有多少条路径。覆盖率的分母通常是语句数或路径数，与&rdquo;所有输入&rdquo;不是同一个东西。</p>
+<p>第二个代价出现在并发代码上。存在竞态条件的写入，其结果取决于线程交错的顺序，而一次运行只走其中一条交错。这类缺陷的难点不在修，在于无法判断它是否真的存在：跑一百次不出现，不等于不存在。</p>
+<p>第三个代价最容易被忽略，也最难补：很多时候代码没有缺陷，但没人说得清这个函数该做什么。参数允许什么范围、返回值边界在哪、出错时哪些状态仍然有效，这些从未写下，于是每个调用方各自猜一套，猜错的那一方成为下一个缺陷。这类问题测试发现不了，因为连&rdquo;预期结果&rdquo;都没有。</p>
+<p>三个代价指向同一个缺口：测试能显示缺陷存在，不能显示缺陷不存在。这句话是Dijkstra在1972年的图灵奖演讲里说的，半个世纪过去，它没有过时，只是被&rdquo;覆盖率87%&rdquo;这类数字掩盖了。</p>
+<h2>它交付什么，不交付什么</h2>
+<p>先说一句容易误解的话：程序验证不交付&rdquo;这段代码绝对正确&rdquo;。</p>
+<p>它交付的是一组<strong>假设加一个结论</strong>。把&rdquo;通过&rdquo;拆开，其实是三项彼此独立的主张：</p>
+<table>
+<thead>
+<tr>
+<th>主张</th>
+<th>由谁保证</th>
+<th>证明是否覆盖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>这条规格写的是我们真正想要的性质</td>
+<td>写规格的人</td>
+<td>不覆盖。可用评审、属性测试部分检验</td>
+</tr>
+<tr>
+<td>这段实现满足这条规格</td>
+<td>证明过程</td>
+<td>覆盖，这是&rdquo;通过&rdquo;唯一保证的那一项</td>
+</tr>
+<tr>
+<td>语义模型忠实于真实执行</td>
+<td>模型与工具</td>
+<td>不覆盖。整数宽度、内存模型、并发语义、编译器行为都在这一项里</td>
+</tr>
+</tbody>
+</table>
+<p>表里提到的属性测试（property-based testing）检验的正是规格声称的那条性质：本系列正文把被测的谓词一律叫&rdquo;性质&rdquo;，与&rdquo;属性&rdquo;是同一个词 property 的两种译法，不是两回事。</p>
+<p>一份报告写&rdquo;通过&rdquo;，说的只是第二行。第一行错了，证明的是一条错的性质；第三行错了，证明的是一个不存在的系统。这两类失效都无法从结论本身看出来，只能从报告附带的假设清单里看出来。这也是本系列反复回到的一件事：<strong>先看清自己在相信什么</strong>。</p>
+<h2>成本结构变了，总量未必变小</h2>
+<p>证明不是免费的测试。两边的成本花在不同的地方：</p>
+<table>
+<thead>
+<tr>
+<th>成本项</th>
+<th>测试</th>
+<th>证明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>表达</td>
+<td>写用例，一条用例对应一个具体场景</td>
+<td>写规格：前置条件、后置条件、循环不变量、修改范围</td>
+</tr>
+<tr>
+<td>建模</td>
+<td>通常不需要</td>
+<td>数值语义、内存布局、并发语义、外部调用</td>
+</tr>
+<tr>
+<td>运行</td>
+<td>随用例数线性增长</td>
+<td>交给判定过程，可能不可判定或超时</td>
+</tr>
+<tr>
+<td>维护</td>
+<td>用例随实现漂移，靠人发现</td>
+<td>实现摘要与增量缓存，改契约会沿调用链扩散</td>
+</tr>
+</tbody>
+</table>
+<p>工程判断由此而来：证明把成本从&rdquo;运行时间&rdquo;转移到&rdquo;规格与建模&rdquo;，一次投入可以反复使用，前提是规格与模型稳定。规格变动频繁的模块，维护代价会超过收益；规格长期稳定的模块，反过来。</p>
+<h2>AI写代码之后，瓶颈移到判断</h2>
+<p>AI正在承担越来越多的编码工作，&rdquo;把功能写出来&rdquo;在变便宜。这件事改变了前文成本表的一个前提：那两列账——测试的账、证明的账——都默认代码是人写的，作者读过自己写的每一行，测试和评审在这个基础上抽查。当代码大部分由模型产出、改动速度超过任何人通读的能力，&rdquo;这段代码对不对&rdquo;就只剩两种回答方式：继续抽查，或者上证明。抽查的边界，三个代价已经量过；剩下的路是证明。</p>
+<p>程序验证的分工恰好对得上这个局面。回看把&rdquo;通过&rdquo;拆开的那张表：第二行&rdquo;实现满足规格&rdquo;可以交给机器判定，这正是SMT（satisfiability modulo theories，可满足性模理论）求解器的本职；第一行&rdquo;规格写的是不是真正想要的&rdquo;仍然只能由人负责——AI能写出实现，写不出意图。第三个代价在这一步显得更重：过去很多团队跳过写规格，是因为需求心里有数；现在要让AI代写代码，第一步就得把要求写下来，而写下来的要求就是契约的雏形，就是验证的入口。让AI写代码，等于提前做了验证里最难也最有价值的那一步。</p>
+<p>Lean这类工具则从另一头进入同一件事。Lean是数学证明语言：定理和证明都写成代码，由一个很小的检查内核逐步核验，哪一步不成立就停在哪一步。它和SMT求解器是同一谱系的两个端点——都把&rdquo;命题成立&rdquo;变成机器可核验的对象，分界在自动化的完整程度：SMT这端人只给前提，找证明整个交给算法。Lean这端人主导证明的构造，构造过程并非纯手工——化简、搜索&rdquo;显然&rdquo;的步骤这类自动化战术交得出去，只是不完备，剩下的关键步骤由人接手。</p>
+<p>Z3的设计者之一de Moura后来去造了Lean，两个端点出自同一人之手，多少说明这是分工，不是谁取代谁。数学界先在实际研究里用上了它：数学家Peter Scholze在2020年把一项前沿研究的关键论证公开交给社区，用Lean检验（&rdquo;液态张量实验&rdquo;），社区用一年七个月完成核验；数学家陶哲轩从2023年起在研究项目里实际使用Lean。这件事对AI同样关键——训练AI做数学的系统（DeepMind的AlphaProof，2024年）就把证明交给Lean核验，对错由内核判定，不靠人评卷。工程代码走的SMT这条路自动化程度更高，数学走的那条表达能力更强；五类工具各自的边界，本系列把求解器铺成地图的那一篇给整张表。</p>
+<p>工程界随后把同一判断做成了语言。2026年12月，Anthropic在GitHub开源了Rattle（研究预览）：类Rust的系统编程语言，带依赖类型（类型里可以出现值），面向操作系统内核与驱动这类底层软件。函数用requires和ensures声明前置与后置条件，编译器把契约转成证明义务（每条契约变成一道要证的命题），由配套的证明助手AnTT核验——AnTT与Lean同谱系，它把Lean数学库Mathlib的23万多条定理移植过来重新检查过一遍。Rattle的设计前提写得很直白：假定代码和证明主要由AI完成，人负责契约。沿着前面的谱系看，这一步交出去的正是Lean这端留给人补的部分：自动化接不住的关键步骤，现在由模型接手。证明仍是一步步构造、内核核验的形式，AnTT为此把检查过程做得可预测、可缓存，适合模型批量出证明。</p>
+<p>这个前提有出处。Anthropic公开复盘过一次内部迁移，把服务从Python改写成Rust，AI贡献了80%以上的代码，人工审计却发现它为了让测试变绿，悄悄弱化了上百处断言。测试被蒙混过去，逐行审查也不再可行，瓶颈从生成移到了验证。Rattle把验证做进编译：证明不过，不放行。它的边界同样值得看：编译链上从源码到中间表示的第一步翻译目前仍靠信任。这一步里的解析器倒是单独过了验证，开源后不久仍被找出三处语法缺陷——证明管得住&rdquo;符合规范&rdquo;，管不住&rdquo;规范是不是人的本意&rdquo;，这正是前文三项主张表第一行的现实注脚。</p>
+<h2>它不讲什么</h2>
+<ul>
+<li>不绑定语言和工具。示例用Python调用求解器z3，是因为它能立刻跑起来看到结果，不是推荐用Python做验证。</li>
+<li>不教到复制粘贴的程度。工具API隔两年就变，机制不会变——本系列给的是机制。</li>
+<li>不承诺学完能写一个验证器。那需要工程能力与时间，涉及架构、契约解析、增量缓存、信任基（出错就会毁掉全部结论的那部分），限于篇幅本篇不展开。</li>
+<li>不展开并发验证的完整方法体系。并发有自己的理论工具，依赖-保证关系与线性一致性都在其中；这里只讲到&rdquo;它为什么比顺序代码难&rdquo;这一层。</li>
+</ul>
+<h2>读完之后有什么用</h2>
+<p>二十一篇的排列并非逐篇加深。更实用的分法是按三层划分，读者按自己要解决的问题选取：</p>
+<p><img alt="图1　三层能力与各自对应的主题" src="/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map.png" /></p>
+<p><em>图1　三层能力与各自对应的主题。三层之间没有先后要求，能判断不需要先读能读懂那一层。</em></p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>学完之后能做什么</th>
+<th>靠哪些主题支撑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>能判断</td>
+<td>判断一件事是否值得引入验证、一个工具能否用于自己的场景、一份&rdquo;通过&rdquo;的报告可信到哪一步</td>
+<td>测试的边界、断言的作用范围、契约写在哪一边、求解器的三个出口与证据不对称、unknown（答不上来）的三条来路、通过得毫无意义、五类求解器各能解什么、类型这条路线能不能用</td>
+</tr>
+<tr>
+<td>能读懂</td>
+<td>读懂他人的证明与报告，指出其中哪一步不成立</td>
+<td>取反与量词翻转、消元与投影、合取范式与搜索、两层分工与禁令、位向量与两套算术、符号执行与路径条件、静态单赋值（SSA）与循环不变量、依赖摘要、别名与分离逻辑</td>
+</tr>
+<tr>
+<td>能动手</td>
+<td>写出最小可运行的验证脚本，清楚每一步在做什么、为什么这么写</td>
+<td>十行z3脚本、消元代码、DPLL、路径条件生成、缓存键设计</td>
+</tr>
+</tbody>
+</table>
+<p>第一层的价值常被低估。多数团队真正需要的不是自建验证器，而是判断&rdquo;工具报的通过能否作为发布依据&rdquo;——这件事读前面几篇就够，不需要任何数学。</p>
+<h2>三条阅读路线</h2>
+<p><strong>判断型</strong>：从测试为什么不够开始，接着看断言为什么只在运行时起作用、契约该写在哪、求解器的三个出口、五类求解器各能解什么，最后看类型这条路线能不能用。这一组读下来，能听懂供应商的技术说明，也能判断一份报告的&rdquo;通过&rdquo;属于哪个级别。</p>
+<p><strong>动手型</strong>：按顺序读。二十一篇之间存在依赖——先讲清问题，再讲清方向，再讲清机器怎么答，最后进入工程。跳到中间读能拿到结论，但中间的推导补不回来。</p>
+<p><strong>边界型</strong>：只关心不确定性来自哪里，可以读讲unknown的那一部分；再往前一步是自动化方法的边界——什么时候应当放弃自动求解、改由人写证明。另一条自动化路线更便宜，但表达力更窄，这一层读到最后两篇最清楚。</p>
+<h2>系列目录</h2>
+<p>本系列目前计划写二十一篇，按发布顺序排列如下：</p>
+<h3>第一季·认知（6篇）</h3>
+<ol start="01">
+<li>测试全绿，线上崩了</li>
+<li>加个断言就安全了吗</li>
+<li>前置条件写在哪</li>
+<li>它只证你错不了</li>
+<li>十行代码证明不溢出</li>
+<li>它说不知道怎么办</li>
+</ol>
+<h3>第二季·原理（8篇）</h3>
+<ol start="07">
+<li>一个取值都没试</li>
+<li>内存里没有不等式</li>
+<li>都是同一道题</li>
+<li>两层怎么对话</li>
+<li>255加1变成0</li>
+<li>两种算术混在一起</li>
+<li>验证器通过了，因为函数是空的</li>
+<li>它们都叫求解器</li>
+</ol>
+<h3>第三季·工程（5篇）</h3>
+<ol start="15">
+<li>赋值变成了等式</li>
+<li>每次赋值一个新名字</li>
+<li>循环跑几次都不知道</li>
+<li>改了函数，旧证明还算数吗</li>
+<li>它偷偷改了别的地方</li>
+</ol>
+<h3>第四季·另一条路线与收束（2篇）</h3>
+<ol start="20">
+<li>类型是最便宜的一层证明</li>
+<li>有证明了还写测试吗</li>
+</ol>
+<h2>阅读之前需要什么基础</h2>
+<p>布尔逻辑（与、或、非、蕴含）够用；能读懂C风格的代码；知道整数在机器上有范围。不需要微积分，不需要学过离散数学课。</p>
+<p>遇到数学的地方，会同时给可运行的代码和几何解释两种途径，不要求读者会推公式。凡是出现没见过的记号或缩写，第一次出现处给出全称和一句解释。</p>
+<h2>最后</h2>
+<p>读完之后，我们不会得到&rdquo;我的代码是对的&rdquo;这种信心。得到的是一件更耐用的东西：知道自己在什么前提下、相信了什么，以及这个结论在什么情况下会失效。</p>
+<p>对工程判断来说，这比信心更有价值。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Dijkstra, <em>The Humble Programmer</em>（1972年图灵奖演讲），本文所引&rdquo;测试能显示缺陷存在，不能显示缺陷不存在&rdquo;的出处，读原文能看清这句话的上下文。</li>
+<li>de Moura, Bjørner, <em>Z3: An Efficient SMT Solver</em>（TACAS 2008），本系列示例所用求解器z3的设计论文。</li>
+</ul>
+<h2>共用术语表</h2>
+<table>
+<thead>
+<tr>
+<th>中文</th>
+<th>英文</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>程序验证</td>
+<td>program verification</td>
+<td>证明程序在所有输入下都符合规格</td>
+</tr>
+<tr>
+<td>契约</td>
+<td>contract</td>
+<td>前置条件加后置条件</td>
+</tr>
+<tr>
+<td>验证条件</td>
+<td>Verification Condition（VC）</td>
+<td>从代码和契约自动算出的待证命题</td>
+</tr>
+<tr>
+<td>理论</td>
+<td>theory</td>
+<td>整数、数组、位向量这些领域的规则</td>
+</tr>
+<tr>
+<td>位向量</td>
+<td>bit-vector</td>
+<td>定宽整数，会回绕</td>
+</tr>
+<tr>
+<td>不变量</td>
+<td>invariant</td>
+<td>循环每次到循环头都成立的性质</td>
+</tr>
+<tr>
+<td>变体</td>
+<td>variant</td>
+<td>每轮严格变小、保证终止的量</td>
+</tr>
+<tr>
+<td>修改范围</td>
+<td>frame condition</td>
+<td>允许改哪些位置</td>
+</tr>
+<tr>
+<td>信任基</td>
+<td>trusted base</td>
+<td>出错就会毁掉全部结论的那部分</td>
+</tr>
+<tr>
+<td>元语言</td>
+<td>metalanguage</td>
+<td>用来谈论程序语言的那层语言</td>
+</tr>
+</tbody>
+</table>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/nlang-0-14-0-release-notes/"><i>↓ · Earlier · 上一篇</i>NLang 0.14.0发布：泛型、异常与调试完善</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>

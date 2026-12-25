@@ -1626,5 +1626,18 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/172951560",
   "zhihu": "https://zhuanlan.zhihu.com/p/2119237107302639518"
+ },
+ {
+  "seq": 200,
+  "title": "程序验证基础（导读）：从跑一遍到证一次",
+  "date": "2026-12-26",
+  "series": "程序验证基础",
+  "tags": [
+   "程序验证",
+   "形式化方法",
+   "软件测试"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173077832",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2120039018448556946"
  }
 ]
