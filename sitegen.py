@@ -182,18 +182,27 @@ def series_url(lang, name):
 
 
 def localize_links(html, lang, id2page):
-    """站内交叉引用本地化：CSDN 文章链接若在本站有同语言页面则改写为站内 URL；
-    无同语言版本保持原 CSDN 外链（英文链英文、中文链中文）。来源 provenance 块不经过此函数。"""
+    """站内交叉引用本地化（用户令 2026-12-25：本站有就该指站内，读者不该被引去 CSDN）：
+    CSDN 文章链接若本站收录（任意语言）即改写为站内 URL——同语言页优先，缺则另一语言；
+    未收录保持 CSDN 外链。锚文本本身是裸 CSDN 链接的同步换掉。provenance 块不经过此函数。"""
+    def target(csdn_id):
+        entry = id2page.get(csdn_id, {})
+        return entry.get(lang) or entry.get("zh" if lang == "en" else "en")
+
     def repl(m):
         mid = re.search(r"details/(\d+)", m.group(1))
-        if not mid:
-            return m.group(0)
-        entry = id2page.get(mid.group(1), {})
-        if lang in entry:
-            return 'href="%s"' % entry[lang]
-        return m.group(0)
-    return re.sub(r'href="(https?://blog\.csdn\.(?:net|com)/DLite/article/details/\d+[^"]*)"',
+        t = target(mid.group(1)) if mid else None
+        return 'href="%s"' % t if t else m.group(0)
+
+    def repl_text(m):
+        mid = re.search(r"details/(\d+)", m.group(1))
+        t = target(mid.group(1)) if mid else None
+        return ">%s</a>" % t if t else m.group(0)
+
+    html = re.sub(r'href="(https?://blog\.csdn\.(?:net|com)/DLite/article/details/\d+[^"]*)"',
                   repl, html)
+    return re.sub(r">(https?://blog\.csdn\.(?:net|com)/DLite/article/details/\d+)</a>",
+                  repl_text, html)
 
 
 def norm_meta(meta, fn):

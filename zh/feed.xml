@@ -3523,7 +3523,7 @@ grid[1][0]: 3
 <li>Microsoft docs：Generics in the Runtime https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/generics/generics-in-the-run-time</li>
 <li>Microsoft docs：Introduction to Generics https://learn.microsoft.com/en-us/dotnet/standard/generics/</li>
 <li>dotnet/runtime discussion：Why are generics not supported with PInvoke https://github.com/dotnet/runtime/discussions/46204</li>
-<li>《并发语言实现（七）：并发与本地调用》https://blog.csdn.net/DLite/article/details/170124784</li>
+<li><a href="https://blog.csdn.net/DLite/article/details/170124784">《并发语言实现（七）：并发与本地调用》</a></li>
 </ul>
 <h2>附录：术语</h2>
 <p>遇到不熟悉的词可以先翻这里，跳过不影响主线。</p>

@@ -200,7 +200,7 @@ NLang的答案顺着自己的形态走：统一槽让一套布局就能服务所
 - Microsoft docs：Generics in the Runtime https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/generics/generics-in-the-run-time
 - Microsoft docs：Introduction to Generics https://learn.microsoft.com/en-us/dotnet/standard/generics/
 - dotnet/runtime discussion：Why are generics not supported with PInvoke https://github.com/dotnet/runtime/discussions/46204
-- 《并发语言实现（七）：并发与本地调用》https://blog.csdn.net/DLite/article/details/170124784
+- [《并发语言实现（七）：并发与本地调用》](https://blog.csdn.net/DLite/article/details/170124784)
 
 ## 附录：术语
 

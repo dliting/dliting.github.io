@@ -92,7 +92,7 @@ itp.registerHostFunction(&quot;host&quot;, &quot;msSinceSave&quot;,
     });
 </code></pre></div>
 
-<p>注册进去的函数，只在脚本执行到那一行时被调用，那时候脚本就停在那里。脚本运行时对它一律按阻塞处理，这套协议详见上一篇(<a href="/zh/articles/concurrency-impl-7-native-calls/">https://blog.csdn.net/DLite/article/details/170124784</a>)。</p>
+<p>注册进去的函数，只在脚本执行到那一行时被调用，那时候脚本就停在那里。脚本运行时对它一律按阻塞处理，这套协议详见上一篇(<a href="/zh/articles/concurrency-impl-7-native-calls/">/zh/articles/concurrency-impl-7-native-calls/</a>)。</p>
 <p>按阻塞处理是要付代价的：这段C++跑多久，这次脚本调用就得等多久，同一实例上别的任务这段时间都停下来。换来一条确定的规矩：宿主写的代码，脚本运行时看不见它要跑多久，与其猜，不如一律当成会合等待。</p>
 <p>把回调一律当会合等待，这条规矩在别的语言里也有对应的做法。Lua的C函数在<code>lua_pcall</code>里跑多久，调用方就等多久，这期间其他线程进不了这条状态；Python的<code>PyObject_Call</code>握着GIL，别的线程进不来。</p>
 <p>在NLang中，异常穿过这条调用边界时，两个方向都通。回调抛出的C++异常，到脚本侧变成可<code>catch</code>的<code>Exception</code>；脚本抛出的异常穿过回调时保持原实例，宿主拿到的是同一个对象。写插件系统时这条很有用，插件抛出的异常，宿主能原样转给用户，不用重新构造一个。</p>
@@ -166,13 +166,13 @@ itp.setOutputHandler(
 <p>脚本VM保证脚本自己的并发语义，C++宿主保证跨边界的共享状态。这条线划清楚之后，插件崩了，从栈上能分出哪几层是C++、哪几层是脚本；宿主卡住，也不必怀疑是脚本改了它没让改的东西。</p>
 <h2>参考</h2>
 <ul>
-<li><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">https://blog.csdn.net/DLite/article/details/169451720</a></li>
-<li><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">https://blog.csdn.net/DLite/article/details/169552814</a></li>
-<li><a href="/zh/articles/concurrency-impl-3-channels/">《并发语言实现（三）：通道》</a><a href="/zh/articles/concurrency-impl-3-channels/">https://blog.csdn.net/DLite/article/details/169618102</a></li>
-<li><a href="/zh/articles/concurrency-impl-4-futures-promises/">《并发语言实现（四）：Future/Promise与多路等待》</a><a href="/zh/articles/concurrency-impl-4-futures-promises/">https://blog.csdn.net/DLite/article/details/169735225</a></li>
-<li><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">《并发语言实现（五）：定时器与调度器》</a><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">https://blog.csdn.net/DLite/article/details/169837599</a></li>
-<li><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">《并发语言实现（六）：GC与多核》</a><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">https://blog.csdn.net/DLite/article/details/169937936</a></li>
-<li><a href="/zh/articles/concurrency-impl-7-native-calls/">《并发语言实现（七）：并发与本地调用》</a><a href="/zh/articles/concurrency-impl-7-native-calls/">https://blog.csdn.net/DLite/article/details/170124784</a></li>
+<li><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">《并发语言实现（一）：并发模型的选择》</a><a href="/zh/articles/concurrency-impl-1-choosing-a-model/">/zh/articles/concurrency-impl-1-choosing-a-model/</a></li>
+<li><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">《并发语言实现（二）：锁与原子操作》</a><a href="/zh/articles/concurrency-impl-2-locks-and-atomics/">/zh/articles/concurrency-impl-2-locks-and-atomics/</a></li>
+<li><a href="/zh/articles/concurrency-impl-3-channels/">《并发语言实现（三）：通道》</a><a href="/zh/articles/concurrency-impl-3-channels/">/zh/articles/concurrency-impl-3-channels/</a></li>
+<li><a href="/zh/articles/concurrency-impl-4-futures-promises/">《并发语言实现（四）：Future/Promise与多路等待》</a><a href="/zh/articles/concurrency-impl-4-futures-promises/">/zh/articles/concurrency-impl-4-futures-promises/</a></li>
+<li><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">《并发语言实现（五）：定时器与调度器》</a><a href="/zh/articles/concurrency-impl-5-timers-and-scheduler/">/zh/articles/concurrency-impl-5-timers-and-scheduler/</a></li>
+<li><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">《并发语言实现（六）：GC与多核》</a><a href="/zh/articles/concurrency-impl-6-gc-and-multicore/">/zh/articles/concurrency-impl-6-gc-and-multicore/</a></li>
+<li><a href="/zh/articles/concurrency-impl-7-native-calls/">《并发语言实现（七）：并发与本地调用》</a><a href="/zh/articles/concurrency-impl-7-native-calls/">/zh/articles/concurrency-impl-7-native-calls/</a></li>
 </ul>
 <h2>附录：术语</h2>
 <p>遇到不熟悉的词可以先翻这里，跳过不影响主线。</p>
