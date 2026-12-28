@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（一）：测试边界与全称命题 · DLite 的技术博客</title>
+<meta name="description" content="这篇讨论一件被反复验证过的事：测试全绿并不等于代码正确，两者之间存在测试无法弥补的差距。这个差距有多大、为什么更多测试也消除不了它，以及换一个提问方式之后问题为什么突然可以回答，是这一篇的主线。 先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机生成又跑了上百万次，全">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（一）：测试边界与全称命题 · DLite 的技术博客">
+<meta property="og:description" content="这篇讨论一件被反复验证过的事：测试全绿并不等于代码正确，两者之间存在测试无法弥补的差距。这个差距有多大、为什么更多测试也消除不了它，以及换一个提问方式之后问题为什么突然可以回答，是这一篇的主线。 先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机生成又跑了上百万次，全">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-28 ·
+        约 7 分钟 <span class="langpill off">No Chinese version</span></p>
+      <h1>程序验证基础（一）：测试边界与全称命题</h1>
+    </header>
+    <p>这篇讨论一件被反复验证过的事：测试全绿并不等于代码正确，两者之间存在测试无法弥补的差距。这个差距有多大、为什么更多测试也消除不了它，以及换一个提问方式之后问题为什么突然可以回答，是这一篇的主线。</p>
+<p>先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机生成又跑了上百万次，全部通过。上线之后，它在某个客户的数据上返回了负数页数。</p>
+<p>函数只有一行。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>这是把总数向上取整成页数的常见写法，几乎所有后端代码里都能找到它的变体。问题出在加法：<code>total + page_size - 1</code>在参数接近上限时会溢出。以32位有符号整数为例，<code>total</code>取2147483647、<code>page_size</code>取2，中间结果2147483648超出范围，常见实现按补码绕回成-2147483648，再除以2得到负数。标准里这种溢出属于未定义行为，编译器有权给出别的结果，具体表现取决于实现。</p>
+<p>这类错误有个共同点：它不在测试覆盖的&rdquo;合理范围&rdquo;里。溢出只是症状，更难办的是这次失败在测试里根本不可能被发现。下面先看测试的范围是怎么来的，再看判定条件为什么会跟着实现一起错，最后说明另一类方法如何绕开&rdquo;选取样本&rdquo;这件事。</p>
+<h2>测试的输入范围由人选定</h2>
+<p>下面这段测试代码里，<code>page_count</code>取的是上面那个C函数的等价Python写法，输入范围用的就是按业务规模估出来的那两个上界。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+
+<span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1_000_000</span><span class="p">):</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10000</span><span class="p">)</span>
+    <span class="n">page_size</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>一百万个用例全部通过。但它测的是<code>total</code>不超过一万、<code>page_size</code>不超过一千的情形。这两个上界不是从函数里读出来的，是写测试的人按业务规模估的：一页一千条、总数据不到一万条，看起来绰绰有余。</p>
+<p>函数的实际定义域是两个32位整数，约1.8×10¹⁹种组合。上面那段测试可能取到的输入，全部落在其中一千万种组合里，占比不到万亿分之一。错误落在没被覆盖的那一侧。</p>
+<p>把上界放大到<code>INT_MAX</code>，碰到它的机会大得多：两个参数独立均匀取样、范围都取<code>[1, INT_MAX)</code>时，两者之和超过上限的概率接近二分之一。但就算撞上了，还有第二个问题要解决。</p>
+<h2>撞上了，也未必知道它错了</h2>
+<p>随机测试需要一条判定条件，也就是一句用来判断结果对不对的断言。上面那段测试的判定条件是：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>左边和右边是同一个公式。函数实现和判定条件用同一套算术，实现错了，判定条件跟着一起错——两个错误互相印证，测试照样通过。</p>
+<p>这个现象在测试领域有个名字：测试预言问题（test oracle problem），指判断&rdquo;结果对不对&rdquo;的依据本身可能不可靠。它不只出现在随机测试里。凡是拿同一个公式既做实现又做基准的做法都受它影响，比如用被测代码处理过的数据反过来校验被测代码。</p>
+<p>真要发现这个错误，判定条件必须来自函数外部，比如&rdquo;页数不能为负&rdquo;或&rdquo;页数乘以每页条数不小于总数&rdquo;。这些说法与实现无关，才能独立地发现实现出错。</p>
+<p>于是测试要同时做对两件事：选取会出错的输入，写出能识别出错的判定条件。两件事都依赖人的判断，而人的判断恰好会漏掉同一处。</p>
+<h2>参数变多之后，组合这条路走不通</h2>
+<p>单个参数、两个参数，穷举边界值还算可行；这种按边界取值再组合的做法叫<strong>边界值分析</strong>（boundary value analysis），只在参数少、每个参数边界明确时好用。每加一个参数，成本呈指数增长，这一现象叫<strong>组合爆炸</strong>（combinatorial explosion）。假设每个参数只取五个有代表性的值——零、一、最大值、最大值减一、一个典型业务值，那么：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">参数个数</th>
+<th style="text-align: right;">组合数</th>
+<th>可行性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">25</td>
+<td>手工可测</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3125</td>
+<td>需要脚本</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">9765625</td>
+<td>跑得动，结果看不过来</td>
+</tr>
+<tr>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">9.5×10¹³</td>
+<td>不可行</td>
+</tr>
+</tbody>
+</table>
+<p>表里的数字仅作示意，不同参数的边界值个数并不相同。</p>
+<p>这还只是&rdquo;每个参数单看边界&rdquo;的情形。真实错误常常出在参数的组合上：溢出的条件是两者之和越界，<code>total</code>顶到上限时，<code>page_size</code>哪怕取2也会触发；而在按业务规模估出的范围里，无论怎么搭配都碰不到这条线。触发错误的不是哪个参数自己的边界，是两个参数合起来的那条线。要覆盖这类组合，只能取真正的笛卡尔积，也就是把每个参数的取值两两搭配、取全所有组合，上表的估计已经偏乐观。</p>
+<p>所以&rdquo;把范围扩大一点&rdquo;能缓解症状，改变不了本质。测试始终在有限的样本上作出判断，样本怎么选取，决定了它能看见什么。</p>
+<p><img alt="图1 两种问法：左边逐个跑有限输入，右边一次追问有没有反例" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png" /></p>
+<p><em>图1　两种问法：左边是把有限个输入逐个跑一遍，右边是一次性追问&rdquo;有没有反例&rdquo;。红色区域是溢出真正发生的地方，采样往往碰不到它。</em></p>
+<h2>换一个问题</h2>
+<p>测试问的是：<strong>这个输入，结果对不对？</strong>每问一次，只能排除一个输入。要覆盖整个输入空间，就得问完所有输入。</p>
+<p>Dijkstra在1972年的图灵奖演讲《谦卑的程序员》里说过一句话，后来被引用了五十多年：程序测试可以非常有效地显示缺陷的存在，却完全无力显示缺陷的不存在。他给出的办法是靠人写出证明。从1972年到本文写作时间（2026年）已经半个多世纪，这句话仍然成立，只是后半句现在有工具可以接手。</p>
+<p>另一种问法是：<strong>有没有一个输入，结果不对？</strong>这是关于整体的提问，答案只有三种——找到这样一个输入、证明它不存在、答不上来（工具既找不出反例，也证明不了不存在）。这种问法不是新东西，编译器、云服务基础设施和芯片设计里的关键模块已经用了很多年。</p>
+<p>前两种答案都比测试能给出的东西强：</p>
+<ul>
+<li>找到那么一个输入，就是一个可复现的反例，比&rdquo;某个用例失败&rdquo;精确得多；</li>
+<li>证明它不存在，在判定条件描述的那些性质上，等于说这个函数对所有输入都成立。这是测试给不出的结论。</li>
+</ul>
+<p>证明不存在听起来不现实，它确实有前提：函数要做什么，必须先写成一句精确的、机器能读的陈述。有了这句话，&rdquo;结果不对&rdquo;才有定义，&rdquo;有没有这样的输入&rdquo;才成为一个可以回答的问题。</p>
+<p>这条路有成本：</p>
+<ul>
+<li>要额外写规格，也就是用一句精确的话说明函数应该做什么。对边界敏感的代码，这份成本通常小于排查一次线上问题的时间；对一次性的脚本，显然不值得；</li>
+<li>只覆盖能写成逻辑公式的性质。数值范围、结构约束、状态不变量（程序在每个合法状态下都必须成立的性质）都可以；性能、可用性、用户体验这类性质，这套工具管不了。</li>
+<li>工具会算不出来。它可能超时，可能直接说这个写法不支持，这时候需要人拆解问题或者补一句中间结论。</li>
+</ul>
+<p>所以它是测试的补充，而不是替代：测试保证常见路径确实跑得通，规格负责那些&rdquo;跑不到但必须正确&rdquo;的部分。</p>
+<h2>什么样的代码值得投入</h2>
+<p>不是所有函数都值得写规格。粗略的判断依据有三条，满足两条以上就可以考虑：</p>
+<ul>
+<li><strong>能写出一条独立于实现的判定条件，而参数之间的交互又难以靠用例列举</strong>。只有前者，多写几个用例就够；只有后者，写不出规格也无从下手；</li>
+<li><strong>出错代价高</strong>。比如金额计算、权限判定、下标计算、协议解析，错一次就是事故；</li>
+<li><strong>被大量调用，或者会被别人复用</strong>。规格写一次，收益随调用方数量放大。</li>
+</ul>
+<p>反过来，一次性的数据处理脚本、纯转发的胶水代码，第一条就过不了。</p>
+<h2>后面要讲什么</h2>
+<p>这篇文章只说了&rdquo;为什么采样不够&rdquo;，没有说&rdquo;如何不采样&rdquo;。接下来的几篇沿着一条线索走：先把&rdquo;函数该做什么&rdquo;写成机器能读的形式，再看&rdquo;有没有反例&rdquo;这类问题是怎么被回答的，然后动手用一个现成的工具跑通第一个例子。到那时候，<code>page_count</code>会变成一个可以直接交给工具去问的问题。</p>
+<p>先留一个问题：给<code>page_count</code>补一句话说明它该做什么，可以这样起头——&ldquo;函数返回的页数应当满足____&rdquo;。多数人第一反应是填&rdquo;页数乘每页条数不小于总数&rdquo;。这句话没有错，但它太松：总数10、每页3条时，返回4页是对的，返回5页、100页也同样满足它；<code>page_size</code>取0这类非法输入，它也不管。第一版规格几乎总在这种地方失效——不是错，是不够。怎么把这句话写严，讲契约的那几篇会逐步把这个问题讲清楚。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Dijkstra, <em>The Humble Programmer</em>（1972年图灵奖演讲），&rdquo;测试无法显示缺陷不存在&rdquo;这句话的出处，也讲了他为什么认为程序员该用证明。</li>
+<li>Myers, <em>The Art of Software Testing</em>（1979），测试方法的经典教材，读它可以看清&rdquo;抽样&rdquo;这个思路的边界在哪。</li>
+</ul>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>程序验证基础（导读）：从运行到证明</a><a class="next" href="/zh/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>程序验证基础（二）：断言位置与效力</a></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>

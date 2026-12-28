@@ -1629,7 +1629,7 @@
  },
  {
   "seq": 200,
-  "title": "程序验证基础（导读）：从跑一遍到证一次",
+  "title": "程序验证基础（导读）：从运行到证明",
   "date": "2026-12-26",
   "series": "程序验证基础",
   "tags": [
@@ -1639,5 +1639,31 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/173077832",
   "zhihu": "https://zhuanlan.zhihu.com/p/2120039018448556946"
+ },
+ {
+  "seq": 201,
+  "title": "程序验证基础（一）：测试边界与全称命题",
+  "date": "2026-12-28",
+  "series": "程序验证基础",
+  "tags": [
+   "软件测试",
+   "单元测试",
+   "程序验证"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173204630",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2121012046661796173"
+ },
+ {
+  "seq": 202,
+  "title": "程序验证基础（二）：断言位置与效力",
+  "date": "2026-12-28",
+  "series": "程序验证基础",
+  "tags": [
+   "软件测试",
+   "断言",
+   "程序验证"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173204695",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2121024525274030450"
  }
 ]

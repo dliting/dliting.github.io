@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（二）：断言位置与效力 · DLite 的技术博客</title>
+<meta name="description" content="这篇要回答一个常见的问题：测试覆盖不了全部输入，那么在函数里多写几行断言是否足够。答案是否定的。运行期断言确认的是某一次执行，静态断言确认的是某一处代码，契约承诺的是输入与输出之间的全称关系。三项之中，只有契约能在函数之间传递，成为可复用的证明步骤。下面依次讨论：两类断言各自能管到什么范围，为什么都">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-02-is-assert-enough/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（二）：断言位置与效力 · DLite 的技术博客">
+<meta property="og:description" content="这篇要回答一个常见的问题：测试覆盖不了全部输入，那么在函数里多写几行断言是否足够。答案是否定的。运行期断言确认的是某一次执行，静态断言确认的是某一处代码，契约承诺的是输入与输出之间的全称关系。三项之中，只有契约能在函数之间传递，成为可复用的证明步骤。下面依次讨论：两类断言各自能管到什么范围，为什么都">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-02-is-assert-enough/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-02-is-assert-enough/fig-02-composability.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-02-is-assert-enough/fig-02-composability.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-28 ·
+        约 7 分钟 <span class="langpill off">No Chinese version</span></p>
+      <h1>程序验证基础（二）：断言位置与效力</h1>
+    </header>
+    <p>这篇要回答一个常见的问题：测试覆盖不了全部输入，那么在函数里多写几行断言是否足够。答案是否定的。运行期断言确认的是某一次执行，静态断言确认的是某一处代码，契约承诺的是输入与输出之间的全称关系。三项之中，只有契约能在函数之间传递，成为可复用的证明步骤。下面依次讨论：两类断言各自能管到什么范围，为什么都写不出函数之间的关系，同一条约束移到函数签名上会多出什么，构建配置如何改变断言的作用，以及断言仍然适用的场合。</p>
+<p>这类事常见的经过是这样：评审时有人提了一句&rdquo;这个函数的长度字段可能超出上限，加个断言吧&rdquo;，作者在函数开头补上一行，测试通过，评审通过。半年之后，同一处越界出现在生产环境。那行断言在线上并不存在，发布构建已经把它整体去掉；即便保留，越界发生的那条路径也从未走到它。</p>
+<h2>一、运行期断言只管被执行到的那一次</h2>
+<p>运行期断言（runtime assertion）在每次执行到它时求值，只对这一次执行负责。只要输入没有走到这一行，例如分支未进入或函数提前返回，它就不产生任何检查。C 的<code>assert</code>与 Java 的<code>assert</code>都属于这一类。</p>
+<p>因此测试规模再大也改变不了它的覆盖面。样本内全部通过，只说明这些输入没有触发问题，缺陷落在从未被执行过的那一类输入上。覆盖率也无法补足，它以语句和分支为计量单位，不以输入空间为计量单位。</p>
+<h2>二、编译期断言看得见代码，看不见数据</h2>
+<p>既然运行期断言受执行路径限制，把检查移到编译期是一个自然的想法。这条路真实存在，能覆盖的范围有限，走这条路的是静态断言（static assertion）：C11 的<code>_Static_assert</code>、C++11 的<code>static_assert</code>、D 的<code>static assert</code>、Rust 在 const 上下文里的<code>assert!</code>、Zig 在<code>comptime</code>块里用<code>@compileError</code>做的检查，都属此类。它的条件必须是常量表达式，不成立则编译失败，成立则不生成任何代码。</p>
+<p>可判定的对象由常量表达式划定：类型的大小与布局、常量之间的关系、模板实参的性质。例如<code>static_assert(sizeof(Header) == 16)</code>可以检出结构体大小被人改动，却无法检出运行期的长度字段超出上限。</p>
+<h2>三、两类断言都写不出关系</h2>
+<p>断言的真正局限在组合。要说明这一点，先引入一种写法<code>{P} f {Q}</code>，读作&rdquo;若前置条件<code>P</code>在调用前成立，则函数<code>f</code>执行后后置条件<code>Q</code>成立&rdquo;。这是 Hoare 三元组，描述函数行为的标准形式。它只涉及部分正确性，<code>f</code>是否终止要另外论证。</p>
+<p>有了这个形式，两个函数的验证结果可以合并。若<code>{P} f {Q}</code>与<code>{Q} g {R}</code>都成立，则<code>{P} f; g {R}</code>成立，其中<code>f; g</code>表示先执行<code>f</code>再执行<code>g</code>。这条推理称为顺序组合规则，组合式证明（compositional verification）依赖的就是它。</p>
+<p>实际组合时，前一个函数的后置条件与后一个函数的前置条件很少字面相同，靠蕴含规则对接：前置条件可以强化，后置条件可以弱化。后置条件写弱了，后一个函数用不上；写强了，又难以验证。这条取舍是契约设计的核心。</p>
+<p>断言写不出这样的<code>Q</code>。断言与契约的差别不在形式，而在命题里出现的是什么。断言也可以写成一个三元组，例如<code>{true} assert(P) {P}</code>，但它是针对单次执行的陈述：运行期断言只能取到当次执行的取值，没有历史状态的概念，写不出返回值与入参之间的关系；静态断言在编译期求值，根本没有输入数据可看。一百个函数各跑过一次、断言全部通过，也只能说明这一百次执行没有触发问题，无法据此推出任何关于调用组合的结论。</p>
+<p>契约可以充当<code>Q</code>，因为它的条款是关系陈述。<code>requires x &lt; 255</code>约束入参，<code>ensures result &gt; x</code>约束返回值与入参的关系，其中<code>x</code>取进入时的值；函数若修改了它，后置条件要写成<code>old(x)</code>。条款中的形参作为自由变元（free variable）出现，即不绑定到任何一次具体执行。把全体合法输入看作该自由变元的取值范围，条款本身就是一个全称命题，因此可以被量化、被复用，也才可以被证明。</p>
+<p>图1 把两种情形并排列出：左边是断言各自为真却不成链，右边是契约条款可以充当下一段的前提。</p>
+<p><img alt="图1 断言各自为真推不出推理链；契约带自由变元才能接力" src="/assets/img/verification-02-is-assert-enough/fig-02-composability.png" /></p>
+<p><em>图1　运行时断言各自为真，却推不出一条完整的推理链；契约条款带着自由变元，才能把前一个函数的承诺交给下一个函数，当作它的前提。</em></p>
+<p>还有一类接口约束，断言至多能就地检查一次执行，写不成对调用方的承诺。函数承诺&rdquo;只修改这几个位置，传入的其余对象保持不变&rdquo;，这类约束称为框架条件（frame condition），陈述的是&rdquo;没有发生什么&rdquo;。运行期断言能保存快照、比对其余对象有没有变化，但那只对这一次执行、这些对象成立，不能推广到全部合法输入，也不能被调用方复用；静态断言则看不见运行期的状态变化。缺少框架条件，调用方只能假设所有对象都可能被改动，两次调用之间保不住任何已知事实。</p>
+<h2>四、位置决定谁读得到、谁能用</h2>
+<p>前三节讲的是效力：断言能管多少输入、能不能被复用。这一节讲位置，也就是谁读得到这条约束。两者合起来，决定一条约束的实际作用范围。</p>
+<p>断言写在函数体里，调用方读不到。只读头文件的调用方不知道实现里还有<code>assert(x &lt; 255)</code>，静态检查工具也无法在调用点判断这个要求是否满足。静态断言可以写进头文件供包含方读到，但它陈述的是这份代码的性质，不是调用方需要满足的要求。</p>
+<p>同一条约束放在不同位置，能力不同。<code>x &lt; 255</code>写在函数第一行，只是调试辅助；写进函数签名，就成为接口的一部分。调用方读得到它，调用点可以自动检查，工具也可以把它与实现放在一起验证，若静态验证通过，覆盖范围由这一次执行扩至全部合法输入。它也不随构建配置开关而消失，而运行期断言可以在发布构建里被整体关掉。</p>
+<p>位置还决定这条约束在两边各是什么身份。同一条前置条件，在调用点是必须证明的义务（obligation），在被调用函数的体内是可以直接使用的事实（assumption）。断言不具备这种双重身份，它只在函数体内部生效。</p>
+<table>
+<thead>
+<tr>
+<th>手段</th>
+<th>什么时候检查</th>
+<th>检查多少</th>
+<th>调用方可见</th>
+<th>线上开销</th>
+<th>问题暴露在</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>测试</td>
+<td>跑测试时</td>
+<td>选取的样本</td>
+<td>否</td>
+<td>无</td>
+<td>CI</td>
+</tr>
+<tr>
+<td>运行期断言</td>
+<td>这一行被执行时</td>
+<td>这一次执行</td>
+<td>否</td>
+<td>有</td>
+<td>生产</td>
+</tr>
+<tr>
+<td>静态断言</td>
+<td>编译时</td>
+<td>编译期可判定的条件</td>
+<td>否，约束的是代码</td>
+<td>零</td>
+<td>构建</td>
+</tr>
+<tr>
+<td>契约</td>
+<td>写代码或构建时静态验证，也可以运行时检查</td>
+<td>静态验证时覆盖全部合法输入</td>
+<td>是</td>
+<td>可以为零</td>
+<td>提交之前（运行时检查则同运行期断言）</td>
+</tr>
+</tbody>
+</table>
+<h2>五、构建配置、副作用与前提声明</h2>
+<p>运行期断言的处境随构建配置变化。C 的<code>assert</code>在定义<code>NDEBUG</code>后整个消失；Java 的<code>assert</code>默认关闭，需要<code>-ea</code>才生效，关闭时连表达式都不求值；Go 没有内建断言，官方 FAQ 说明这是有意的取舍；Rust 把断言拆成两个宏，<code>assert!</code>始终生效，<code>debug_assert!</code>在关闭调试断言的构建里不生效。静态断言不受这些开关影响，代价是它无法约束运行期数据。</p>
+<p>运行期断言不是零成本的，放在热点循环里尤其明显。比开销更难排查的是副作用。断言表达式若包含函数调用或赋值，例如<code>assert(next_offset() &gt; 0)</code>，关闭断言会连带取消那次调用，程序行为随之改变，而故障现象与原问题看起来无关。</p>
+<p>关掉断言之后，后果不止是少一次检查。同一份错误数据送进两份构建：开启断言的那份立即中止，关闭的那份带着非法状态继续执行，故障暴露时现场与根本原因相距很远。用断言做入参校验的问题在于，本应在接口上拒绝的输入，被推迟到实现内部才失败。</p>
+<p>工具里的<code>assume</code>与断言常被当作同一件事，两者对前提的态度其实相反。<code>assume</code>只声明前提、不做检查，前提为假时其后的结论无效，编译器提供的内建也有同样的风险；断言检查前提，失败即中止。把断言当成优化提示，混淆的正是这两件事。</p>
+<h2>六、断言仍然适用的场合</h2>
+<p>运行期断言成本低、即时生效、不依赖工具，用来检查&rdquo;执行到此处时中间状态必须成立&rdquo;这类局部性质，仍然合适；静态断言在构建时就给出结论，用来检查&rdquo;这类代码结构不该出现&rdquo;。两者受制于同一条局限，都只在一个程序点上生效，都不能成为接口上的约定。</p>
+<p>若要让一条约束对全部合法输入成立，就必须把它移到接口上。签名上的两个位置分别写什么，留到讲前置条件与后置条件的那一篇。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>
+<p>Hoare, <em>An Axiomatic Basis for Computer Programming</em>（1969），断言的公理化处理，全文只有八页；本文第三节的三元组与组合规则都出自这篇。</p>
+</li>
+<li>
+<p>Reynolds, <em>Separation Logic: A Logic for Shared Data Structures</em>（2002），分离逻辑的<code>frame rule</code>是框架条件的推理依据，说明与改动区域不相交的部分为何可以保持成立；规范里的这类约束通常写成<code>modifies</code>或<code>assigns</code>列表。</p>
+</li>
+<li>
+<p>语言标准里能直接读到这条分界：C11 的<code>_Static_assert</code>与 C 的<code>assert</code>在标准中分属两处，一处编译期求值、一处运行期求值。</p>
+</li>
+</ul>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-01-tests-green-prod-crashes/"><i>↓ · Earlier · 上一篇</i>程序验证基础（一）：测试边界与全称命题</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
