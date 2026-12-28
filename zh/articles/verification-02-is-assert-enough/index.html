@@ -31,7 +31,7 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-28 ·
-        约 7 分钟 <span class="langpill off">No Chinese version</span></p>
+        约 7 分钟 <a class="langpill on" href="/articles/verification-02-is-assert-enough/">English</a></p>
       <h1>程序验证基础（二）：断言位置与效力</h1>
     </header>
     <p>这篇要回答一个常见的问题：测试覆盖不了全部输入，那么在函数里多写几行断言是否足够。答案是否定的。运行期断言确认的是某一次执行，静态断言确认的是某一处代码，契约承诺的是输入与输出之间的全称关系。三项之中，只有契约能在函数之间传递，成为可复用的证明步骤。下面依次讨论：两类断言各自能管到什么范围，为什么都写不出函数之间的关系，同一条约束移到函数签名上会多出什么，构建配置如何改变断言的作用，以及断言仍然适用的场合。</p>

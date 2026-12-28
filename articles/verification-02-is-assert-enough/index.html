@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove · DLite's Blog</title>
+<meta name="description" content="This article answers a common question: since tests cannot cover every input, is it enough to write a few more assertions inside the function? It is n">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/verification-02-is-assert-enough/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove · DLite's Blog">
+<meta property="og:description" content="This article answers a common question: since tests cannot cover every input, is it enough to write a few more assertions inside the function? It is n">
+<meta property="og:url" content="https://dliting.github.io/articles/verification-02-is-assert-enough/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2026-12-28 ·
+        8 min read <a class="langpill on" href="/zh/articles/verification-02-is-assert-enough/">中文版</a></p>
+      <h1>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/173204695" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-28. <a href="https://blog.csdn.net/DLite/article/details/173204695" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>This article answers a common question: since tests cannot cover every input, is it enough to write a few more assertions inside the function? It is not. A runtime assertion certifies one execution, a static assertion certifies one piece of code, and a contract promises a universal relation between input and output. Of the three, only the contract travels between functions as a reusable proof step. Below in order: how far each kind of assertion reaches, why neither can state a relation between functions, what a constraint gains when moved onto the signature, how build configuration changes an assertion&rsquo;s effect, and where assertions still earn their place.</p>
+<p>The usual story goes like this. During review someone notes &ldquo;this function&rsquo;s length field could exceed the cap, add an assertion,&rdquo; and the author adds one line at the top of the function. Tests pass, review passes. Six months later the same out-of-bounds shows up in production. That assertion does not exist in the deployed binary — the release build stripped it entirely; and even where it is kept, the path on which the violation happens never reaches it.</p>
+<h2>1. A runtime assertion only covers the execution that reaches it</h2>
+<p>A runtime assertion is evaluated every time execution reaches it, and it answers for that execution alone. If an input never walks to that line — a branch not taken, an early return — it performs no check at all. C&rsquo;s <code>assert</code> and Java&rsquo;s <code>assert</code> are both of this kind.</p>
+<p>So the scale of testing never changes its coverage. Passing every sample only says these inputs did not trigger the problem; the defect sits in the inputs never executed. Coverage cannot patch this either, because it measures statements and branches, not the input space.</p>
+<h2>2. A compile-time assertion sees code, not data</h2>
+<p>Since runtime assertions are hostage to the execution path, moving the check to compile time looks like a natural idea. The road is real, its reach is narrow, and the travelers are static assertions: C11&rsquo;s <code>_Static_assert</code>, C++11&rsquo;s <code>static_assert</code>, D&rsquo;s <code>static assert</code>, Rust&rsquo;s <code>assert!</code> in a const context, and Zig&rsquo;s checks with <code>@compileError</code> inside <code>comptime</code> blocks all belong here. The condition must be a constant expression; if it fails, compilation fails; if it holds, no code is generated at all.</p>
+<p>Constant expressions draw the line around what is decidable: the size and layout of a type, relations between constants, properties of template arguments. For example, <code>static_assert(sizeof(Header) == 16)</code> catches someone changing the struct&rsquo;s size, but cannot catch a runtime length field over its cap.</p>
+<h2>3. Neither kind can state a relation</h2>
+<p>The real limit of assertions is composition. To see it, first introduce a notation <code>{P} f {Q}</code>, read &ldquo;if precondition <code>P</code> holds before the call, then postcondition <code>Q</code> holds after function <code>f</code> executes.&rdquo; This is a Hoare triple, the standard form for describing function behavior. It states partial correctness only; whether <code>f</code> terminates is argued separately.</p>
+<p>With this form, the verification results of two functions merge. If <code>{P} f {Q}</code> and <code>{Q} g {R}</code> both hold, then <code>{P} f; g {R}</code> holds, where <code>f; g</code> means running <code>f</code> and then <code>g</code>. The inference is the sequencing rule, and compositional verification rests on it.</p>
+<p>In real composition, one function&rsquo;s postcondition rarely matches the next function&rsquo;s precondition verbatim, and the consequence rule closes the gap: preconditions may be strengthened, postconditions weakened. Weaken a postcondition and the next function cannot use it; strengthen it and it becomes hard to verify. That trade-off is the core of contract design.</p>
+<p>An assertion cannot state such a <code>Q</code>. The difference is not the form but what appears in the proposition. An assertion can be written as a triple, say <code>{true} assert(P) {P}</code>, but it is a statement about a single execution: a runtime assertion can only take the values of the current run, has no notion of prior state, and cannot relate a return value to an argument; a static assertion evaluates at compile time, with no input data to look at. A hundred functions each run once with every assertion passing says only that those hundred executions triggered no problem; no conclusion about the composition of calls follows.</p>
+<p>A contract can serve as <code>Q</code> because its clauses are relational statements. <code>requires x &lt; 255</code> constrains the argument; <code>ensures result &gt; x</code> relates the return value to the argument as it was on entry — if the function modified it, the postcondition is written <code>old(x)</code>. The formal parameters appear in the clauses as free variables, bound to no particular execution. Taking all legal inputs as the range of that free variable, a clause is itself a universal proposition, which is why it can be quantified, reused, and proved.</p>
+<p>Figure 1 sets the two situations side by side: on the left assertions are each true yet never chain together; on the right contract clauses serve as premises for the next step.</p>
+<p><img alt="Figure 1. True assertions that never form a chain; only contract clauses with free variables pass results on" src="/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png" /></p>
+<p><em>Figure 1. Runtime assertions can each be true and still never form a complete proof chain. A contract clause, carrying its free variables, hands one function&rsquo;s promise to the next function as its premise.</em></p>
+<p>There is a second class of interface constraint that an assertion can at best check once for one execution, never turn into a promise to the caller. A function commits to &ldquo;modify only these locations; everything else passed in stays unchanged.&rdquo; Such constraints are frame conditions, and they state what does <em>not</em> happen. A runtime assertion can snapshot memory and diff the other objects, but that holds for this execution and these objects only; it does not generalize to all legal inputs and cannot be reused by callers. A static assertion cannot see runtime state changes at all. Without a frame condition, callers must assume every object may be modified, and no fact known between two calls survives.</p>
+<h2>4. Placement decides who can read it and who can use it</h2>
+<p>The first three sections were about force: how many inputs an assertion covers, whether its result can be reused. This section is about position: who can read the constraint. Together the two decide a constraint&rsquo;s real scope.</p>
+<p>An assertion inside a function body is invisible to callers. A caller reading only the header does not know the implementation contains <code>assert(x &lt; 255)</code>, and static checkers cannot judge the requirement at call sites. A static assertion can be written into a header where includers read it, but it states a property of this code, not a requirement on the caller.</p>
+<p>The same constraint placed in different positions buys different capability. <code>x &lt; 255</code> on the first line of a function is a debugging aid; written into the function&rsquo;s signature it becomes part of the interface. Callers can read it, call sites can check it automatically, and tools can verify it together with the implementation — and when static verification passes, its scope is all legal inputs instead of one execution. It also does not vanish with a build-configuration switch, while a runtime assertion can be switched off entirely in a release build.</p>
+<p>Position also decides what the constraint is on each side of the call. The same precondition is an obligation to prove at the call site, and a fact to use directly inside the called function&rsquo;s body. An assertion has no such double life; it acts only inside the body.</p>
+<table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Checked when</th>
+<th>What it covers</th>
+<th>Visible to callers</th>
+<th>Production cost</th>
+<th>Where problems surface</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tests</td>
+<td>when tests run</td>
+<td>the selected samples</td>
+<td>no</td>
+<td>none</td>
+<td>CI</td>
+</tr>
+<tr>
+<td>runtime assertion</td>
+<td>when the line executes</td>
+<td>one execution</td>
+<td>no</td>
+<td>yes</td>
+<td>production</td>
+</tr>
+<tr>
+<td>static assertion</td>
+<td>at compile time</td>
+<td>compile-time decidable conditions</td>
+<td>no, it constrains the code</td>
+<td>zero</td>
+<td>the build</td>
+</tr>
+<tr>
+<td>contract</td>
+<td>statically at write or build time, optionally also at runtime</td>
+<td>all legal inputs when verified statically</td>
+<td>yes</td>
+<td>can be zero</td>
+<td>before commit (with runtime checks, same as assertions)</td>
+</tr>
+</tbody>
+</table>
+<h2>5. Build configuration, side effects, and stated assumptions</h2>
+<p>A runtime assertion&rsquo;s fate follows the build configuration. C&rsquo;s <code>assert</code> disappears entirely once <code>NDEBUG</code> is defined; Java&rsquo;s <code>assert</code> is off by default and needs <code>-ea</code>, and when off the expression is not even evaluated; Go has no built-in assertion, which the official FAQ says is a deliberate trade-off; Rust splits the idea into two macros, <code>assert!</code> always live and <code>debug_assert!</code> inactive in builds that disable debug assertions. Static assertions ignore those switches, at the price of never constraining runtime data.</p>
+<p>Runtime assertions are not free, least of all inside hot loops. Harder to trace than the cost is the side effect. If the assertion expression contains a call or an assignment — <code>assert(next_offset() &gt; 0)</code> — disabling assertions cancels that call too, and program behavior changes in a way that looks unrelated to the original problem.</p>
+<p>Turning assertions off costs more than a lost check. The same bad data enters two builds: the one with assertions aborts immediately; the one without carries on in an illegal state, and by the time it fails, the scene and the root cause are far apart. The trouble with using assertions for input validation is exactly this: an input the interface should have rejected is deferred to failure deep inside the implementation.</p>
+<p><code>assume</code> in verification tools is often lumped together with assertions, but the two take opposite attitudes toward premises. <code>assume</code> states a premise without checking it; if the premise is false, the conclusions after it are void, and the built-ins compilers provide carry the same risk. An assertion checks the premise and aborts on failure. Treating an assertion as an optimization hint confuses precisely these two things.</p>
+<h2>6. Where assertions still belong</h2>
+<p>Runtime assertions are cheap, immediate, and tool-free, and remain the right tool for local properties of the form &ldquo;the intermediate state here must hold.&rdquo; Static assertions answer at build time and suit &ldquo;this kind of code shape should not appear.&rdquo; Both share the same limitation: each acts at a single program point, and neither can become an agreement on the interface.</p>
+<p>To make a constraint hold for all legal inputs, it has to move onto the interface. What belongs in the two positions on the signature is left to the article on preconditions and postconditions.</p>
+<h2>Further reading</h2>
+<ul>
+<li>Hoare, <em>An Axiomatic Basis for Computer Programming</em> (1969) — the axiomatic treatment of assertions, eight pages in full; the triple and the sequencing rule in section 3 both come from it.</li>
+<li>Reynolds, <em>Separation Logic: A Logic for Shared Data Structures</em> (2002) — the frame rule of separation logic is the inference basis for frame conditions, explaining why parts disjoint from the modified region keep holding; specifications usually write such constraints as <code>modifies</code> or <code>assigns</code> lists.</li>
+<li>The language standards show the line directly: C11&rsquo;s <code>_Static_assert</code> and C&rsquo;s <code>assert</code> live in separate parts of the standard, one evaluated at compile time, the other at run time.</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/verification-01-tests-green-prod-crashes/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
