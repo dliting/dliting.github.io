@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">From proof goal to counterexample query</title>
+<desc id="desc">The input and the return value are both integers from 0 to 255. The input condition and the function implementation stay as they are; only the postcondition is negated, and the query asks whether all three constraints can hold at once.</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="52" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="556">From proof goal to counterexample query</text>
+<text x="640" y="98" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="1150">x is the input, y the return value, both integers from 0 to 255</text>
+<text x="320" y="161" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">Conditions when verifying inc</text>
+<text x="1013" y="161" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">Counterexample conditions</text>
+<rect x="27" y="186" width="586" height="82" rx="14" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="119" y="236" text-anchor="middle" font-size="24" fill="#185887" font-weight="700" class="label" data-width="185">P   precondition</text>
+<path d="M235 203v48" fill="none" stroke="#185887" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="237" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">x &lt; 255</text>
+<text x="692" y="218" text-anchor="middle" font-size="23" fill="#185887" font-weight="700" class="label" data-width="556">kept</text>
+<path d="M632 237h119m-10 -9l10 9l-10 9" fill="none" stroke="#185887" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="186" width="478" height="82" rx="14" fill="#edf4fb" stroke="#185887" stroke-width="2"/>
+<text x="1013" y="237" text-anchor="middle" font-size="31" fill="#185887" font-weight="700" class="code" data-width="452">x &lt; 255</text>
+<rect x="27" y="288" width="586" height="82" rx="14" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="119" y="338" text-anchor="middle" font-size="24" fill="#076c60" font-weight="700" class="label" data-width="185">R   implementation</text>
+<path d="M235 305v48" fill="none" stroke="#076c60" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="339" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">y = (x + 1) mod 256</text>
+<text x="692" y="320" text-anchor="middle" font-size="23" fill="#076c60" font-weight="700" class="label" data-width="556">kept</text>
+<path d="M632 339h119m-10 -9l10 9l-10 9" fill="none" stroke="#076c60" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="288" width="478" height="82" rx="14" fill="#e5f5f1" stroke="#076c60" stroke-width="2"/>
+<text x="1013" y="339" text-anchor="middle" font-size="31" fill="#076c60" font-weight="700" class="code" data-width="452">y = (x + 1) mod 256</text>
+<rect x="27" y="390" width="586" height="82" rx="14" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="119" y="440" text-anchor="middle" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="185">Q   postcondition</text>
+<path d="M235 407v48" fill="none" stroke="#a93825" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="441" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">y &gt; x</text>
+<text x="692" y="422" text-anchor="middle" font-size="23" fill="#a93825" font-weight="700" class="label" data-width="556">negated</text>
+<path d="M632 441h119m-10 -9l10 9l-10 9" fill="none" stroke="#a93825" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="390" width="478" height="82" rx="14" fill="#fff0e9" stroke="#a93825" stroke-width="2"/>
+<text x="1013" y="441" text-anchor="middle" font-size="31" fill="#a93825" font-weight="700" class="code" data-width="452">y ≤ x</text>
+<rect x="27" y="507" width="1225" height="68" rx="14" fill="#f3f6fa" stroke="none" stroke-width="2"/>
+<text x="640" y="551" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="1160">Can some x and y make all three conditions on the right hold at once?</text>
+<text x="230" y="644" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="label" data-width="390">sat  ·  solution found</text>
+<text x="640" y="644" text-anchor="middle" font-size="27" fill="#076c60" font-weight="700" class="label" data-width="390">unsat  ·  no solution</text>
+<text x="1050" y="644" text-anchor="middle" font-size="27" fill="#415e76" font-weight="700" class="label" data-width="390">unknown  ·  undecided</text>
+<path d="M434 608v47M846 608v47" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+</svg>

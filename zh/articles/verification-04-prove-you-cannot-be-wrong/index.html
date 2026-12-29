@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（四）：命题取反与反例搜索 · DLite 的技术博客</title>
+<meta name="description" content="验证一个函数时，求解器返回”无解”，往往正是我们希望看到的结果。 验证工具问的是， 有没有一组合法输入，能让函数算出违反契约的结果？ 这道题无解，就说明函数对所有合法输入都满足所验证的性质。 本篇沿用加一函数 inc ，看看代码和契约怎样变成逻辑约束，哪些条件需要取反，以及工具推断的可能取值为什么会">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-04-prove-you-cannot-be-wrong/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（四）：命题取反与反例搜索 · DLite 的技术博客">
+<meta property="og:description" content="验证一个函数时，求解器返回”无解”，往往正是我们希望看到的结果。 验证工具问的是， 有没有一组合法输入，能让函数算出违反契约的结果？ 这道题无解，就说明函数对所有合法输入都满足所验证的性质。 本篇沿用加一函数 inc ，看看代码和契约怎样变成逻辑约束，哪些条件需要取反，以及工具推断的可能取值为什么会">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-04-prove-you-cannot-be-wrong/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-three-outcomes.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-three-outcomes.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-30 ·
+        约 5 分钟 <a class="langpill on" href="/articles/verification-04-prove-you-cannot-be-wrong/">English</a></p>
+      <h1>程序验证基础（四）：命题取反与反例搜索</h1>
+    </header>
+    <p>验证一个函数时，求解器返回&rdquo;无解&rdquo;，往往正是我们希望看到的结果。</p>
+<p>验证工具问的是，<strong>有没有一组合法输入，能让函数算出违反契约的结果？</strong> 这道题无解，就说明函数对所有合法输入都满足所验证的性质。</p>
+<p>本篇沿用加一函数<code>inc</code>，看看代码和契约怎样变成逻辑约束，哪些条件需要取反，以及工具推断的可能取值为什么会与实际运行结果不同。</p>
+<h2>一、从代码到逻辑约束</h2>
+<p>下面的函数接收一个8位无符号整数，要求输入小于255，保证返回值大于输入。</p>
+<div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
+  requires x &lt; 255
+  ensures  result &gt; x
+{
+  return x + 1
+}
+</code></pre></div>
+
+<p>运行这段代码要给<code>x</code>一个具体的值。验证时可以让<code>x</code>保持未知，用<code>y</code>表示返回值，只写出两者之间必须满足的关系。这样的条件称为<strong>约束</strong>（constraint）。</p>
+<p>例如，若把函数体改写成<code>x = x + 1</code>再返回<code>x</code>，赋值号右边读的是旧值，左边写的是新值。照抄成数学等式<code>x = x + 1</code>，就会要求同一个数比自己大1。</p>
+<p>用<code>x₀</code>和<code>x₁</code>分别表示旧值和新值。本例约定<code>u8</code>加法溢出后回绕，255加一得到0，所以赋值产生的约束是<code>x₁ = (x₀ + 1) mod 256</code>，其中<code>mod 256</code>表示除以256取余数。</p>
+<p>回到原来的<code>inc</code>。用数学整数表示<code>x</code>和<code>y</code>，将它们都限定在0到255，就可以写出下面三条约束。</p>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>约束</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前置条件 P</td>
+<td><code>x &lt; 255</code></td>
+<td>调用方可以传入哪些值</td>
+</tr>
+<tr>
+<td>实现关系 R</td>
+<td><code>y = (x + 1) mod 256</code></td>
+<td>给定输入后，函数实际返回什么</td>
+</tr>
+<tr>
+<td>后置条件 Q</td>
+<td><code>y &gt; x</code></td>
+<td>函数承诺返回值应当满足什么性质</td>
+</tr>
+</tbody>
+</table>
+<p>实现和承诺为什么要分开写？例如输入100时，返回200也符合&rdquo;比输入大&rdquo;的承诺，但把它代入实现关系，等式就不成立。验证时要判断的是，代码实际算出来的结果能否兑现承诺。</p>
+<h2>二、验证函数时为什么只取反后置条件</h2>
+<p><strong>求解器</strong>（solver）可以判断一组约束能否同时成立。把上面三条约束原样交给它，很容易找到一组解，例如<code>x = 100</code>、<code>y = 101</code>。这只能说明至少有一次合法调用符合要求。</p>
+<p>要找出违反契约的情况，输入依然得合法，返回值依然得由这段代码算出。唯一改变的是最后一条，返回值要小于或等于输入。</p>
+<p><img alt="前置条件和实现关系原样保留，后置条件由y大于x取反为y小于或等于x。求解器检查三个条件能否同时成立。" src="/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-three-outcomes.png" /></p>
+<p><em>图1　从函数契约和实现生成反例查询，输入与返回值的类型范围始终有效</em></p>
+<p>假如漏掉实现关系，<code>x = 100</code>、<code>y = 0</code>立刻就成了一组解。它满足<code>x &lt; 255</code>和<code>y ≤ x</code>，可是<code>inc(100)</code>怎么也算不出0。</p>
+<p>用表中的P、R、Q表示这三个条件，原来的证明目标和取反后的查询可以并排来看。</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>逻辑表达式</th>
+<th>读法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>证明目标</td>
+<td><code>∀x, y. (P ∧ R) ⇒ Q</code></td>
+<td>对所有输入和返回值，只要P和R成立，Q就成立</td>
+</tr>
+<tr>
+<td>反例查询</td>
+<td><code>∃x, y. P ∧ R ∧ ¬Q</code></td>
+<td>存在一组输入和返回值，P和R成立，Q却不成立</td>
+</tr>
+</tbody>
+</table>
+<p><code>∀</code>和<code>∃</code>是量词，分别表示&rdquo;对所有&rdquo;和&rdquo;存在&rdquo;。<code>∧</code>表示&rdquo;并且&rdquo;，<code>¬</code>表示否定。<code>⇒</code>表示&rdquo;如果……那么……&rdquo;，只有前件成立而后件不成立时，这句话才是假的。</p>
+<p>可见，取反针对的是整个证明目标。化简以后，&rdquo;所有&rdquo;变成了&rdquo;存在&rdquo;，前提保留下来，只有待证的结论Q前面还带着否定号。</p>
+<p>这类公式描述的是函数正常返回时的性质。对于包含循环或递归的函数，是否一定终止还需要另行论证。</p>
+<h2>三、不用穷举，怎样证明无解</h2>
+<p>这个例子只有256个可能的输入，逐个试一遍并不难。不过，从约束本身就能看出矛盾。</p>
+<p>已知<code>x &lt; 255</code>，所以<code>x</code>最大是254，加一不会回绕。实现关系可以简化为<code>y = x + 1</code>。把它代入反例要求的<code>y ≤ x</code>，就得到了<code>x + 1 ≤ x</code>。没有哪个整数能满足这个条件。</p>
+<p>整个推导没有选定任何具体输入。求解器也能判定这组约束无解，具体算法可能不同。</p>
+<p>现在只删去<code>requires x &lt; 255</code>。刚才的推导在哪一步失效了？</p>
+<p>输入可以取255时，<code>x + 1</code>未必还在8位无符号整数的范围内。此时保留取余运算，代入255就得到<code>y = 0</code>，正好满足<code>y ≤ x</code>。</p>
+<p><img alt="每列对应一个离散的输入值。只有255会让返回值不大于输入，原前置条件恰好排除了255，去掉它后出现唯一反例。" src="/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-counterexample-set.png" /></p>
+<p><em>图2　反例必须同时属于合法输入集合和违反后置条件的输入集合</em></p>
+<p>用Python枚举全部256个输入，可以核对图中的两个交集。每个数对依次记录输入和返回值。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">inc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">256</span>
+
+<span class="n">failures</span> <span class="o">=</span> <span class="p">[(</span><span class="n">x</span><span class="p">,</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">))</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span> <span class="k">if</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">([(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">failures</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">255</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">failures</span><span class="p">)</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[]
+[(255, 0)]
+</code></pre></div>
+
+<p>把待证结论的否定加入前提，再从中推出矛盾，是自动定理证明中沿用已久的思路。1965年，J. A. Robinson提出归结原理（resolution principle），展示了怎样让计算机按规则推导出矛盾。现代验证工具也常用这种思路，具体算法则各有不同。</p>
+<h2>四、求解器的三种回答</h2>
+<p>判断一组约束能否同时成立，称为<strong>可满足性</strong>（satisfiability）检查。本篇检查的是反例是否存在，这决定了怎样解读求解器的回答。</p>
+<table>
+<thead>
+<tr>
+<th>回答</th>
+<th>对反例查询的含义</th>
+<th>本例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sat</code>（可满足）</td>
+<td>存在满足全部约束的取值</td>
+<td>去掉前置条件后，<code>x = 255</code>、<code>y = 0</code></td>
+</tr>
+<tr>
+<td><code>unsat</code>（不可满足）</td>
+<td>不存在满足全部约束的取值</td>
+<td>保留前置条件时，反例不存在</td>
+</tr>
+<tr>
+<td><code>unknown</code>（未知）</td>
+<td>工具未能判定约束是否可满足</td>
+<td>例如求解超时，不能据此判断契约是否成立</td>
+</tr>
+</tbody>
+</table>
+<p>得到<code>sat</code>后，通常可以向求解器索取一个<strong>模型</strong>（model），在本例中就是使约束同时成立的一组<code>x</code>和<code>y</code>。如果有多组解，工具给出的未必是最小的一组。</p>
+<p><code>unsat</code>也可以有可复核的证据。有些求解器能输出证明，供独立的检查器核对推导过程。不过，核对推导过程并不能告诉我们，提交的约束是否准确描述了原程序。</p>
+<h2>五、为什么工具认为返回值可能是255</h2>
+<p>恢复<code>inc</code>的前置条件<code>x &lt; 255</code>，再看下面两次连续调用。</p>
+<div class="codehilite"><pre><span></span><code>let y = inc(100)
+let z = inc(y)
+</code></pre></div>
+
+<p>实际运行时，第一次调用返回101，第二次调用的参数自然也是101。验证工具却提示，第二次调用的参数可能是255，超出了允许的范围。</p>
+<p>输入明明是100，工具为什么会认为<code>inc(100)</code>可能返回255？</p>
+<p>在模块化验证中，工具验证调用方时依据的是<code>inc</code>的契约。后置条件<code>result &gt; x</code>只承诺返回值大于输入，因此101到255都符合要求。当前实现却只会返回101。</p>
+<p>这里的255是契约允许的中间值。工具的提示说明，<strong>仅凭这份契约，无法证明第二次调用的参数一定合法。</strong></p>
+<p>把后置条件加强为<code>result == x + 1</code>，并验证实现满足新契约后，工具就能推出<code>y = 101</code>，证明第二次调用满足前置条件。</p>
+<p>下一篇用Z3运行图1中的查询。用8位位向量表示<code>x</code>时，加法本身就按模256计算，直接用<code>x + 1</code>替换<code>y</code>，就不必另写取余表达式了。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Robinson，<a href="https://web.stanford.edu/class/linguist289/robinson65.pdf">A Machine-Oriented Logic Based on the Resolution Principle</a>，1965年。</li>
+<li>Z3官方指南，<a href="https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/#satisfiability-and-validity">可满足性与有效性</a>。</li>
+<li><a href="https://smt-lib.org/papers/smt-lib-reference-v2.7-r2025-04-09.pdf">SMT-LIB标准</a>，可查阅<code>check-sat</code>、<code>get-model</code>与<code>get-proof</code>命令。</li>
+</ul>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-03-where-preconditions-go/"><i>↓ · Earlier · 上一篇</i>程序验证基础（三）：前置条件与后置条件</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">Is input 255 in the counterexample set</title>
+<desc id="desc">The first row marks every input whose computed result is not greater than the input itself - only 255. With the precondition kept the intersection is empty; drop the precondition and the intersection is just {255}.</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="51" text-anchor="middle" font-size="31" fill="#18334e" font-weight="700" class="label" data-width="1210">Which inputs are legal yet return no more than the input?</text>
+<text x="640" y="95" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="1200">each dot is one integer; ellipsis stands for omitted middle values</text>
+<rect x="24" y="125" width="1232" height="115" rx="14" fill="#f4f7fb" stroke="none" stroke-width="2"/>
+<rect x="1135" y="125" width="86" height="116" rx="12" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="60" y="169" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="245">input x</text>
+<text x="385" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">0</text>
+<text x="483" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">1</text>
+<text x="581" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">2</text>
+<text x="685" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">…</text>
+<text x="786" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">251</text>
+<text x="884" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">252</text>
+<text x="982" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">253</text>
+<text x="1080" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">254</text>
+<text x="1178" y="169" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="code" data-width="556">255</text>
+<text x="60" y="218" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="245">return value y</text>
+<text x="385" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">1</text>
+<text x="483" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">2</text>
+<text x="581" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">3</text>
+<text x="685" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">…</text>
+<text x="786" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">252</text>
+<text x="884" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">253</text>
+<text x="982" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">254</text>
+<text x="1080" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">255</text>
+<text x="1178" y="218" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="code" data-width="556">0</text>
+<text x="61" y="292" text-anchor="start" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="290">return y ≤ x</text>
+<circle cx="385" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="385" cy="283" r="8" fill="#fff"/>
+<circle cx="483" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="483" cy="283" r="8" fill="#fff"/>
+<circle cx="581" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="581" cy="283" r="8" fill="#fff"/>
+<text x="685" y="290" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="786" cy="283" r="8" fill="#fff"/>
+<circle cx="884" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="884" cy="283" r="8" fill="#fff"/>
+<circle cx="982" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="982" cy="283" r="8" fill="#fff"/>
+<circle cx="1080" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="1080" cy="283" r="8" fill="#fff"/>
+<circle cx="1178" cy="283" r="11" fill="#a93825"/>
+<rect x="24" y="329" width="1232" height="135" rx="14" fill="#f5f9fc" stroke="none" stroke-width="2"/>
+<text x="60" y="367" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="556">with precondition x &lt; 255</text>
+<text x="1213" y="367" text-anchor="end" font-size="25" fill="#076c60" font-weight="700" class="label" data-width="556">empty intersection</text>
+<text x="61" y="429" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="290">legal inputs</text>
+<circle cx="385" cy="420" r="11" fill="#185887"/>
+<circle cx="483" cy="420" r="11" fill="#185887"/>
+<circle cx="581" cy="420" r="11" fill="#185887"/>
+<text x="685" y="427" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="420" r="11" fill="#185887"/>
+<circle cx="884" cy="420" r="11" fill="#185887"/>
+<circle cx="982" cy="420" r="11" fill="#185887"/>
+<circle cx="1080" cy="420" r="11" fill="#185887"/>
+<circle cx="1178" cy="420" r="11" fill="#c5d0db"/>
+<circle cx="1178" cy="420" r="8" fill="#fff"/>
+<rect x="24" y="484" width="1232" height="135" rx="14" fill="#f6f9f8" stroke="none" stroke-width="2"/>
+<text x="60" y="522" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="556">precondition dropped</text>
+<text x="1213" y="522" text-anchor="end" font-size="25" fill="#a93825" font-weight="700" class="label" data-width="556">intersection = {255}</text>
+<text x="61" y="584" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="290">legal inputs</text>
+<circle cx="385" cy="575" r="11" fill="#185887"/>
+<circle cx="483" cy="575" r="11" fill="#185887"/>
+<circle cx="581" cy="575" r="11" fill="#185887"/>
+<text x="685" y="582" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="575" r="11" fill="#185887"/>
+<circle cx="884" cy="575" r="11" fill="#185887"/>
+<circle cx="982" cy="575" r="11" fill="#185887"/>
+<circle cx="1080" cy="575" r="11" fill="#185887"/>
+<circle cx="1178" cy="575" r="11" fill="#185887"/>
+<circle cx="1178" cy="575" r="18" stroke="#a93825" fill="none" stroke-width="3"/>
+<circle cx="236" cy="658" r="10" fill="#185887"/>
+<text x="260" y="666" text-anchor="start" font-size="22" fill="#415e76" font-weight="400" class="label" data-width="556">filled dot: the row's condition holds</text>
+<circle cx="743" cy="658" r="10" fill="#aebecd"/>
+<circle cx="743" cy="658" r="7" fill="#fff"/>
+<text x="766" y="666" text-anchor="start" font-size="22" fill="#415e76" font-weight="400" class="label" data-width="556">open dot: it does not hold</text>
+</svg>

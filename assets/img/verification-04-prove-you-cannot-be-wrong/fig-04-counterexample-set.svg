@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">输入255是否属于反例集合</title>
+<desc id="desc">第一排点标出实际计算结果不大于输入的所有输入值，只有255。保留前置条件时没有交集，删除前置条件后，交集只有255。</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="51" text-anchor="middle" font-size="31" fill="#18334e" font-weight="700" class="label" data-width="1210">哪些输入既合法，又会使返回值不大于输入？</text>
+<text x="640" y="95" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="1200">每个圆点对应一个整数，省略号表示略去的中间值</text>
+<rect x="24" y="125" width="1232" height="115" rx="14" fill="#f4f7fb" stroke="none" stroke-width="2"/>
+<rect x="1135" y="125" width="86" height="116" rx="12" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="60" y="169" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="245">输入 x</text>
+<text x="385" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">0</text>
+<text x="483" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">1</text>
+<text x="581" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">2</text>
+<text x="685" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">…</text>
+<text x="786" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">251</text>
+<text x="884" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">252</text>
+<text x="982" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">253</text>
+<text x="1080" y="169" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">254</text>
+<text x="1178" y="169" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="code" data-width="556">255</text>
+<text x="60" y="218" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="245">返回值 y</text>
+<text x="385" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">1</text>
+<text x="483" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">2</text>
+<text x="581" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">3</text>
+<text x="685" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">…</text>
+<text x="786" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">252</text>
+<text x="884" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">253</text>
+<text x="982" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">254</text>
+<text x="1080" y="218" text-anchor="middle" font-size="27" fill="#18334e" font-weight="400" class="code" data-width="556">255</text>
+<text x="1178" y="218" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="code" data-width="556">0</text>
+<text x="61" y="292" text-anchor="start" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="290">返回值 y ≤ x</text>
+<circle cx="385" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="385" cy="283" r="8" fill="#fff"/>
+<circle cx="483" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="483" cy="283" r="8" fill="#fff"/>
+<circle cx="581" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="581" cy="283" r="8" fill="#fff"/>
+<text x="685" y="290" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="786" cy="283" r="8" fill="#fff"/>
+<circle cx="884" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="884" cy="283" r="8" fill="#fff"/>
+<circle cx="982" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="982" cy="283" r="8" fill="#fff"/>
+<circle cx="1080" cy="283" r="11" fill="#c5d0db"/>
+<circle cx="1080" cy="283" r="8" fill="#fff"/>
+<circle cx="1178" cy="283" r="11" fill="#a93825"/>
+<rect x="24" y="329" width="1232" height="135" rx="14" fill="#f5f9fc" stroke="none" stroke-width="2"/>
+<text x="60" y="367" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="556">保留前置条件 x &lt; 255</text>
+<text x="1213" y="367" text-anchor="end" font-size="25" fill="#076c60" font-weight="700" class="label" data-width="556">交集为空</text>
+<text x="61" y="429" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="290">合法输入</text>
+<circle cx="385" cy="420" r="11" fill="#185887"/>
+<circle cx="483" cy="420" r="11" fill="#185887"/>
+<circle cx="581" cy="420" r="11" fill="#185887"/>
+<text x="685" y="427" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="420" r="11" fill="#185887"/>
+<circle cx="884" cy="420" r="11" fill="#185887"/>
+<circle cx="982" cy="420" r="11" fill="#185887"/>
+<circle cx="1080" cy="420" r="11" fill="#185887"/>
+<circle cx="1178" cy="420" r="11" fill="#c5d0db"/>
+<circle cx="1178" cy="420" r="8" fill="#fff"/>
+<rect x="24" y="484" width="1232" height="135" rx="14" fill="#f6f9f8" stroke="none" stroke-width="2"/>
+<text x="60" y="522" text-anchor="start" font-size="25" fill="#18334e" font-weight="700" class="label" data-width="556">去掉前置条件</text>
+<text x="1213" y="522" text-anchor="end" font-size="25" fill="#a93825" font-weight="700" class="label" data-width="556">交集只有 {255}</text>
+<text x="61" y="584" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="290">合法输入</text>
+<circle cx="385" cy="575" r="11" fill="#185887"/>
+<circle cx="483" cy="575" r="11" fill="#185887"/>
+<circle cx="581" cy="575" r="11" fill="#185887"/>
+<text x="685" y="582" text-anchor="middle" font-size="26" fill="#415e76" font-weight="400" class="label" data-width="556">…</text>
+<circle cx="786" cy="575" r="11" fill="#185887"/>
+<circle cx="884" cy="575" r="11" fill="#185887"/>
+<circle cx="982" cy="575" r="11" fill="#185887"/>
+<circle cx="1080" cy="575" r="11" fill="#185887"/>
+<circle cx="1178" cy="575" r="11" fill="#185887"/>
+<circle cx="1178" cy="575" r="18" stroke="#a93825" fill="none" stroke-width="3"/>
+<circle cx="236" cy="658" r="10" fill="#185887"/>
+<text x="260" y="666" text-anchor="start" font-size="22" fill="#415e76" font-weight="400" class="label" data-width="556">实心点表示满足该行条件</text>
+<circle cx="743" cy="658" r="10" fill="#aebecd"/>
+<circle cx="743" cy="658" r="7" fill="#fff"/>
+<text x="766" y="666" text-anchor="start" font-size="22" fill="#415e76" font-weight="400" class="label" data-width="556">空心点表示不满足</text>
+</svg>

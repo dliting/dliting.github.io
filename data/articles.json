@@ -1678,5 +1678,18 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/173228014",
   "zhihu": "https://zhuanlan.zhihu.com/p/2121147768047662231"
+ },
+ {
+  "seq": 204,
+  "title": "程序验证基础（四）：命题取反与反例搜索",
+  "date": "2026-12-30",
+  "series": "程序验证基础",
+  "tags": [
+   "程序验证",
+   "求解器",
+   "反例"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173270029",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2121481651481993300"
  }
 ]

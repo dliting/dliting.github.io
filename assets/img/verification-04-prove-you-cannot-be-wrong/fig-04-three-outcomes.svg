@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">从证明目标到反例查询</title>
+<desc id="desc">输入和返回值都在0到255之间。保留输入条件和函数实现，只将后置条件取反，然后判断三条约束能否同时成立。</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="52" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="556">从证明目标到反例查询</text>
+<text x="640" y="98" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="1150">x 是输入，y 是返回值，均为 0 到 255 之间的整数</text>
+<text x="320" y="161" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">验证 inc 时的条件</text>
+<text x="1013" y="161" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">反例必须满足的条件</text>
+<rect x="27" y="186" width="586" height="82" rx="14" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="119" y="236" text-anchor="middle" font-size="24" fill="#185887" font-weight="700" class="label" data-width="185">P   前置条件</text>
+<path d="M213 203v48" fill="none" stroke="#185887" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="237" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">x &lt; 255</text>
+<text x="692" y="218" text-anchor="middle" font-size="23" fill="#185887" font-weight="700" class="label" data-width="556">保留</text>
+<path d="M632 237h119m-10 -9l10 9l-10 9" fill="none" stroke="#185887" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="186" width="478" height="82" rx="14" fill="#edf4fb" stroke="#185887" stroke-width="2"/>
+<text x="1013" y="237" text-anchor="middle" font-size="31" fill="#185887" font-weight="700" class="code" data-width="452">x &lt; 255</text>
+<rect x="27" y="288" width="586" height="82" rx="14" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="119" y="338" text-anchor="middle" font-size="24" fill="#076c60" font-weight="700" class="label" data-width="185">R   实现关系</text>
+<path d="M213 305v48" fill="none" stroke="#076c60" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="339" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">y = (x + 1) mod 256</text>
+<text x="692" y="320" text-anchor="middle" font-size="23" fill="#076c60" font-weight="700" class="label" data-width="556">保留</text>
+<path d="M632 339h119m-10 -9l10 9l-10 9" fill="none" stroke="#076c60" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="288" width="478" height="82" rx="14" fill="#e5f5f1" stroke="#076c60" stroke-width="2"/>
+<text x="1013" y="339" text-anchor="middle" font-size="31" fill="#076c60" font-weight="700" class="code" data-width="452">y = (x + 1) mod 256</text>
+<rect x="27" y="390" width="586" height="82" rx="14" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="119" y="440" text-anchor="middle" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="185">Q   后置条件</text>
+<path d="M213 407v48" fill="none" stroke="#a93825" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="412" y="441" text-anchor="middle" font-size="29" fill="#18334e" font-weight="700" class="code" data-width="376">y &gt; x</text>
+<text x="692" y="422" text-anchor="middle" font-size="23" fill="#a93825" font-weight="700" class="label" data-width="556">取反</text>
+<path d="M632 441h119m-10 -9l10 9l-10 9" fill="none" stroke="#a93825" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="774" y="390" width="478" height="82" rx="14" fill="#fff0e9" stroke="#a93825" stroke-width="2"/>
+<text x="1013" y="441" text-anchor="middle" font-size="31" fill="#a93825" font-weight="700" class="code" data-width="452">y ≤ x</text>
+<rect x="27" y="507" width="1225" height="68" rx="14" fill="#f3f6fa" stroke="none" stroke-width="2"/>
+<text x="640" y="551" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="1160">能否找到一组 x 和 y，让右侧三个条件同时成立？</text>
+<text x="230" y="644" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="label" data-width="390">sat  ·  有解</text>
+<text x="640" y="644" text-anchor="middle" font-size="27" fill="#076c60" font-weight="700" class="label" data-width="390">unsat  ·  无解</text>
+<text x="1050" y="644" text-anchor="middle" font-size="27" fill="#415e76" font-weight="700" class="label" data-width="390">unknown  ·  未判定</text>
+<path d="M434 608v47M846 608v47" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+</svg>
