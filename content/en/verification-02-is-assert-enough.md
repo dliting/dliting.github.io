@@ -1,6 +1,6 @@
 ---
 slug: verification-02-is-assert-enough
-title: "Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove"
+title: "Foundations of Program Verification (Part 2): From Assertions to Proofs"
 date: 2026-12-28
 series: Foundations of Program Verification
 lang: en
@@ -10,81 +10,138 @@ source:
   date: 2026-12-28
 translated: 2026-12-29
 ---
-The question this article answers is concrete: since tests cannot cover every input, is it enough to write a few more assertions inside the function? It is not. A runtime assertion certifies one execution, a static assertion certifies one piece of code, and a contract promises a universal relation between input and output. Of the three, only the contract travels between functions as a reusable proof step. Below, first how far each kind of assertion reaches and why neither can state a relation between functions; then what a constraint gains when moved onto the signature, how build configuration changes an assertion's effect, and where assertions still earn their place.
+If the assertions from the tests are moved inside the function, checking the return value on every call, is that enough to make the function correct for every legal input?
 
-The usual story goes like this. During review someone notes "this function's length field could exceed the cap, add an assertion," and the author adds one line at the top of the function. Tests pass, review passes. Six months later the same out-of-bounds shows up in production. That assertion does not exist in the deployed binary — the release build stripped it entirely; and even where it is kept, the path on which the violation happens never reaches it.
+A runtime check alone cannot manage it. It can catch that this call computed a wrong answer, but it cannot foresee what the next input will do. **Hand the same assertion to a static verification tool, and you can ask it to prove that the assertion holds every time the program reaches that point.**
 
-## 1. A runtime assertion only covers the execution that reaches it
+This article first looks at what runtime assertions and compile-time assertions can each check, then uses three lines of code to show how a verification tool proves an assertion and reuses it in the reasoning that follows.
 
-Back to the question, the first layer to look at is the runtime assertion. It answers for a single execution, and the range it covers is set by the path that execution actually took.
+## 1. Putting the check inside the function
 
-A runtime assertion is evaluated every time execution reaches it, and it answers for that execution alone. If an input never walks to that line — a branch not taken, an early return — it performs no check at all. C's `assert` and Java's `assert` are both of this kind.
+The paging function from the previous article has an error that is easy to miss. Computing `total + page_size - 1` in 32-bit unsigned arithmetic can wrap the intermediate result. Now write the condition that decides whether the page count is correct directly into the function.
 
-So the scale of testing never changes its coverage. Passing every sample only says these inputs did not trigger the problem; the defect sits in the inputs never executed. Coverage cannot patch this either, because it measures statements and branches, not the input space.
+```python
+def page_count(total, page_size):
+    if not (0 <= total <= 0xFFFFFFFF and 1 <= page_size <= 0xFFFFFFFF):
+        raise ValueError("invalid total or page size")
 
-## 2. A compile-time assertion sees code, not data
+    pages = ((total + page_size - 1) & 0xFFFFFFFF) // page_size
+    assert (pages - 1) * page_size < total <= pages * page_size
+    return pages
+```
 
-Since runtime assertions are hostage to the execution path, moving the check to compile time looks like a natural idea. The road is real, its reach is narrow, and the travelers are static assertions: C11's `_Static_assert`, C++11's `static_assert`, D's `static assert`, Rust's `assert!` in a constant-evaluation context, and Zig's checks with `@compileError` inside `comptime` blocks all belong here. The condition must be a constant expression; if it fails, compilation fails; if it holds, no code is generated at all.
+Both arguments are assumed to be integers here. The page count is computed with 32-bit wraparound simulated, while the assertion checks with Python integers that the pages suffice and that one page fewer would not.
 
-Constant expressions draw the line around what is decidable: the size and layout of a type, relations between constants, properties of template arguments. For example, `static_assert(sizeof(Header) == 16)` catches someone changing the struct's size, but cannot catch a runtime length field over its cap.
+`page_count(10, 0)` is rejected by the entry `if`. A page size of 0 is an input error the caller can foresee, and the function reports it by raising an exception.
 
-## 3. Neither kind can state a relation
+`page_count(0xFFFFFFFF, 2)` has perfectly legal input, yet the computed page count is 0. With assertions enabled, the program raises `AssertionError` before returning. Here the implementation violates a condition it is supposed to meet itself.
 
-The real limit of assertions is composition. To see it, first introduce a notation `{P} f {Q}`, read "if precondition `P` holds before the call, then postcondition `Q` holds after function `f` executes." This is a Hoare triple, the standard form for describing function behavior. It states partial correctness only; whether `f` terminates is argued separately.
+Once these two kinds of check are mixed, the program's observable behavior can shift with build or startup options. Run under `python -O`, for instance, and the `if` still rejects illegal inputs while the `assert` never executes, so the wrong page count of 0 goes straight back to the caller.
 
-With this form, the verification results of two functions merge. If `{P} f {Q}` and `{Q} g {R}` both hold, then `{P} f; g {R}` holds, where `f; g` means running `f` and then `g`. The inference is the sequencing rule, and compositional verification rests on it.
+## 2. Side effects of turning assertions off
 
-In real composition, one function's postcondition rarely matches the next function's precondition verbatim, and the consequence rule closes the gap: preconditions may be strengthened, postconditions weakened. Weaken a postcondition and the next function cannot use it; strengthen it and it becomes hard to verify. That trade-off is the core of contract design.
+With a runtime assertion enabled, every execution that reaches it evaluates the condition against the current values. Moving it into the function means every call that passes this point is checked, including inputs the tests never thought of. But until an input actually shows up, the program reports nothing early because of it.
 
-An assertion cannot state such a `Q`. The difference is not the form but what appears in the proposition. An assertion can be written as a triple, say `{true} assert(P) {P}`, but it is a statement about a single execution: a runtime assertion can only take the values of the current run, has no notion of prior state, and cannot relate a return value to an argument; a static assertion evaluates at compile time, with no input data to look at. A hundred functions each run once with every assertion passing says only that those hundred executions triggered no problem; no conclusion about the composition of calls follows.
+Languages do not treat assertions the same way by default.
 
-A contract can serve as `Q` because its clauses are relational statements. `requires x < 255` constrains the argument; `ensures result > x` relates the return value to the argument, where `x` here means the argument's value at the moment of the call; if the function rewrites heap state, the postcondition uses `old(expression)` to refer to the value from before entry. The formal parameters appear in the clauses as free variables, bound to no particular execution. Taking all legal inputs as the range of that free variable, a clause is itself a universal proposition, which is why it can be quantified, reused, and proved.
+| Language | When runtime assertions take effect |
+|---|---|
+| C and C++ | With the assert header included, defining `NDEBUG` stops `assert` from evaluating |
+| Java | Off by default; `-ea` at startup enables assertions in application code |
+| Rust | `assert!` stays active in optimized builds; `debug_assert!` depends on the debug-assertions flag |
 
-Figure 1 sets the two situations side by side: on the left assertions are each true yet never chain together; on the right contract clauses serve as premises for the next step.
+Turning assertions off can make the condition expression itself disappear. Suppose the C++ below reads one byte from an input stream, and everything looks fine during testing.
 
-![Figure 1. True assertions that never form a chain; only contract clauses with free variables pass results on](/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png)
+```cpp
+int ch;
+assert((ch = std::fgetc(stream)) != EOF);
+```
 
-*Figure 1. Runtime assertions can each be true and still never form a complete proof chain. A contract clause, carrying its free variables, hands one function's promise to the next function as its premise.*
+With `NDEBUG` defined, the program reads not a single byte and `ch` is never assigned. If the function should return `false` at end of file or on a read failure, write it plainly instead.
 
-There is a second class of interface constraint that an assertion can at best check once for one execution, never turn into a promise to the caller. A function commits to "modify only these locations; everything else passed in stays unchanged." Such constraints are frame conditions, and they state what does *not* happen. A runtime assertion can snapshot memory and diff the other objects, but that holds for this execution and these objects only; it does not generalize to all legal inputs and cannot be reused by callers. A static assertion cannot see runtime state changes at all. Without a frame condition, callers must assume every object may be modified, and no fact known between two calls survives.
+```cpp
+int ch = std::fgetc(stream);
+if (ch == EOF) {
+    return false;
+}
+```
 
-## 4. Placement decides who can read it and who can use it
+Even when some errors are checked only in debug builds, operations like reading data or advancing a cursor should run on their own. Otherwise, while hunting a fault, enabling assertions can make the fault vanish.
 
-The first three sections were about force: how many inputs an assertion covers, whether its result can be reused. This section is about position: who can read the constraint. Together the two decide a constraint's real scope.
+## 3. What compile time can check
 
-An assertion inside a function body is invisible to callers. A caller reading only the header does not know the implementation contains `assert(x < 255)`, and static checkers cannot judge the requirement at call sites. A static assertion can be written into a header where includers read it, but it states a property of this code, not a requirement on the caller.
+If some inputs are so hard to reach in tests, can the compiler catch problems earlier? C++'s `static_assert` really does deliver a verdict at compile time, provided the condition can be evaluated there.
 
-The same constraint placed in different positions buys different capability. `x < 255` on the first line of a function is a debugging aid; written into the function's signature it becomes part of the interface. Callers can read it, call sites can check it automatically, and tools can verify it together with the implementation — and when static verification passes, its scope is all legal inputs instead of one execution. It also does not vanish with a build-configuration switch, while a runtime assertion can be switched off entirely in a release build.
+Say a file format stores the page size in a 16-bit unsigned field. If the size is a configuration constant fixed at compile time, the code can check directly whether it fits the field.
 
-Position also decides what the constraint is on each side of the call. The same precondition is an obligation to prove at the call site, and a fact to use directly inside the called function's body. An assertion has no such double life; it acts only inside the body.
+```cpp
+constexpr int page_size = 1000;
+static_assert(page_size > 0 && page_size <= 65535,
+              "page size out of range");
+```
 
-| Device | Checked when | What it covers | Visible to callers | Production cost | Where problems surface |
-|---|---|---|---|---|---|
-| tests | when tests run | the selected samples | no | none | CI |
-| runtime assertion | when the line executes | one execution | no | yes | production |
-| static assertion | at compile time | compile-time decidable conditions | no, it constrains the code | zero | the build |
-| contract | statically at write or build time, optionally also at runtime | all legal inputs when verified statically | yes | can be zero | before commit (with runtime checks, same as assertions) |
+Change 1000 to 70000 and the build fails. Replace `page_size` with a runtime variable read from a request, and putting it in `static_assert` also fails the build. The two failures mean different things. The first says the condition is false; the second says the expression does not qualify as a constant expression at all.
 
-The last row is the one that matters most in this table. However capable the first three are, their conclusions cover only one execution or one piece of code; only the contract row covers all legal inputs. That coverage is not free: whoever writes a contract must first write out the specification.
+That is the line between a **static assertion** and the static verification that comes next. The former evaluates a known constant; the latter must derive its conclusion from known conditions while the arguments' concrete values are still undetermined.
 
-## 5. Build configuration, side effects, and stated assumptions
+## 4. How an assertion becomes a proof step
 
-A runtime assertion's fate follows the build configuration. C's `assert` disappears entirely once `NDEBUG` is defined; Java's `assert` is off by default and needs `-ea`, and when off the expression is not even evaluated; Go has no built-in assertion, which the official FAQ says is a deliberate trade-off; Rust splits the idea into two macros, `assert!` always live and `debug_assert!` inactive in builds that disable debug assertions. Static assertions ignore those switches, at the price of never constraining runtime data.
+Below is verification pseudocode. `x` and `y` are interpreted as mathematical integers, with machine-integer overflow set aside for now. `assume` marks a hypothesis accepted in the reasoning; `assert` marks a condition to be proved.
 
-Runtime assertions are not free, least of all inside hot loops. Harder to trace than the cost is the side effect. If the assertion expression contains a call or an assignment — `assert(next_offset() > 0)` — disabling assertions cancels that call too, and program behavior changes in a way that looks unrelated to the original problem.
+```text
+assume x >= 0
+y = x + 1
+assert y > 0
+```
 
-Turning assertions off costs more than a lost check. The same bad data enters two builds: the one with assertions aborts immediately; the one without carries on in an illegal state, and by the time it fails, the scene and the root cause are far apart. The trouble with using assertions for input validation is exactly this: an input the interface should have rejected is deferred to failure deep inside the implementation.
+Run it with `x = 2`, get `y = 3`, and the check ends there. A verification tool instead keeps `x` symbolic. It knows `x ≥ 0` and `y = x + 1`, so the goal `y > 0` reduces to a simple question.
 
-`assume` in verification tools is often lumped together with assertions, but the two take opposite attitudes toward premises. `assume` states a premise without checking it; if the premise is false, the conclusions after it are void, and the built-ins compilers provide carry the same risk. An assertion checks the premise and aborts on failure. Treating an assertion as an optimization hint confuses precisely these two things.
+> Whenever `x ≥ 0`, is `x + 1 > 0` certain?
 
-## 6. Where assertions still belong
+The reasoning used the meaning of the assignment without ever picking a value for `x`. Change the last line to `assert y > 1` and the run with `x = 2` still passes, while `x = 0` makes the assertion fail.
 
-Runtime assertions are cheap, immediate, and tool-free, and remain the right tool for local properties of the form "the intermediate state here must hold." Static assertions answer at build time and suit "this kind of code shape should not appear." Both share the same limitation: each acts at a single program point, and neither can become an agreement on the interface.
+![Figure 1. For the same increment code, the left runs input 2 while the right derives y positive from x nonnegative. With the assertion changed to y greater than 1, the left still passes and the right finds the counterexample x equals 0.](/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png)
 
-To make a constraint hold for all legal inputs, it has to move onto the interface. What belongs in the two positions on the signature is left to the article on preconditions and postconditions.
+*Figure 1. What one and the same assertion means in a single run versus static verification; the last row contrasts the strengthened assertion.*
+
+In 1969, C. A. R. Hoare gave a rule of inference for assignment while discussing program proofs. In the notation now called the **Hoare triple**, the reasoning above is written
+
+```text
+{ x >= 0 }  y := x + 1  { y > 0 }
+```
+
+The assignment sits in the middle, with the condition to hold beforehand on the left and the condition to guarantee after normal termination on the right. Reading with the code, `x ≥ 0` establishes `y > 0`. Reading backwards shows what the assignment rule is for. To make `y > 0` hold after the assignment, substitute the right-hand side of the assignment for `y`, and the obligation before the assignment is `x + 1 > 0`.
+
+The same rule applies to the paging function. Only, substituting for `pages` must carry the low-32-bit masking along. Skip that step and the proof is about a different program.
+
+## 5. Assertion versus assumption
+
+Now suppose one more line follows the increment, computing `100 / y`. The tool must also rule out division by zero. The `y > 0` just proved comes in handy: as long as `y` has not changed, `y ≠ 0` follows from it.
+
+That is one reason to place assertions in the middle of a function. When verifying a Java method with OpenJML, for example, a complex computation can be split into steps, each with an intermediate condition written down as a JML `assert`. The tool proves the assertion, then uses it to derive the next step.
+
+What if an assertion is hard to prove — does swapping `assert` for `assume` work? Drop the opening bound on `x` and look at the case that keeps the assertion.
+
+```text
+y = x + 1
+assert y != 0
+z = 100 / y
+```
+
+With `x = -1`, `y` is exactly 0, and the tool cannot prove the assertion. Change it to `assume y != 0`, and the tool only keeps considering the cases where `y` is nonzero. The division check passes, but the input `x = -1` has quietly left the reasoning.
+
+The difference: **an assertion demands a reason; an assumption uses the condition as the reason directly.** The `assume` here is the logical hypothesis of verification languages. C++23 has a same-named [optimization hint](https://eel.is/c++draft/dcl.attr.assume); the two serve different purposes, and neither is a runtime input check.
+
+## 6. From internal assertions to interface contracts
+
+Split the opening paging function into two layers. The outer layer keeps the `if` and checks both argument ranges; the inner layer only computes the page count. Take one requirement alone: the caller must guarantee `page_size > 0`. When verifying the inner function, should that condition be written as `assert` or as `assume`?
+
+As an internal assertion, the tool must prove it at the entry, and an integer type alone cannot rule out 0. As an assumption, the tool never checks whether any caller passed 0.
+
+Written as the interface precondition `requires page_size > 0`, the two duties connect. The function body may use it when being verified, and every call site must prove it. The `if` in the outer function supplies exactly the evidence. The next article turns to the other direction, how a caller uses what a function promises about its return value.
 
 ## Further reading
 
-- Hoare, [*An Axiomatic Basis for Computer Programming*](https://doi.org/10.1145/363235.363259) (1969) — the axiomatic treatment of assertions, eight pages in full; the triple and the sequencing rule in section 3 both come from it.
-- Reynolds, [*Separation Logic: A Logic for Shared Data Structures*](https://doi.org/10.1109/lics.2002.1029817) (2002) — the frame rule of separation logic is the inference basis for frame conditions, explaining why parts disjoint from the modified region keep holding; specifications usually write such constraints as `modifies` or `assigns` lists.
-- The language standards show the line directly: in the [C11 standard draft](http://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf), `_Static_assert` and `assert` live in separate parts, one evaluated at compile time, the other at run time.
+- Hoare, [An Axiomatic Basis for Computer Programming](https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf), 1969.
+- OpenJML, [assertions](https://www.openjml.org/tutorial/AssertStatement) and [assumptions](https://www.openjml.org/tutorial/AssumeStatement).
+- Python documentation, [the assert statement](https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement).

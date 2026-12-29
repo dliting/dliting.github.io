@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>程序验证基础（一）：测试边界与全称命题 · DLite 的技术博客</title>
-<meta name="description" content="单元测试全部通过，上线之后仍然出错，这是工程中反复出现的现象。本篇用一个具体函数说明这种差距来自哪里，为什么继续增加测试样本消除不了它，以及把”对所有输入成立”当作一个命题交给求解器判定之后，问题为什么变得可以回答。 先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机">
+<meta name="description" content="一个只有一行代码的分页函数，跑了一百万次随机测试都没出错。换一组输入，它却把四十多亿条记录算成了零页。这样的用例该怎么找？ 要让测试发现错误，得同时解决两个问题。 哪些输入会触发错误？拿到结果以后，又凭什么判断它错了？ 本篇用分页计算说明，怎样从业务需求中提炼出一条既能用来测试、也能用来证明的正确性">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:site_name" content="DLite 的技术博客">
 <meta property="og:type" content="article">
 <meta property="og:title" content="程序验证基础（一）：测试边界与全称命题 · DLite 的技术博客">
-<meta property="og:description" content="单元测试全部通过，上线之后仍然出错，这是工程中反复出现的现象。本篇用一个具体函数说明这种差距来自哪里，为什么继续增加测试样本消除不了它，以及把”对所有输入成立”当作一个命题交给求解器判定之后，问题为什么变得可以回答。 先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机">
+<meta property="og:description" content="一个只有一行代码的分页函数，跑了一百万次随机测试都没出错。换一组输入，它却把四十多亿条记录算成了零页。这样的用例该怎么找？ 要让测试发现错误，得同时解决两个问题。 哪些输入会触发错误？拿到结果以后，又凭什么判断它错了？ 本篇用分页计算说明，怎样从业务需求中提炼出一条既能用来测试、也能用来证明的正确性">
 <meta property="og:url" content="https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png">
 <meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png">
@@ -31,114 +31,111 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-28 ·
-        约 7 分钟 <a class="langpill on" href="/articles/verification-01-tests-green-prod-crashes/">English</a></p>
+        约 5 分钟 <a class="langpill on" href="/articles/verification-01-tests-green-prod-crashes/">English</a></p>
       <h1>程序验证基础（一）：测试边界与全称命题</h1>
     </header>
-    <p>单元测试全部通过，上线之后仍然出错，这是工程中反复出现的现象。本篇用一个具体函数说明这种差距来自哪里，为什么继续增加测试样本消除不了它，以及把&rdquo;对所有输入成立&rdquo;当作一个命题交给求解器判定之后，问题为什么变得可以回答。</p>
-<p>先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机生成又跑了上百万次，全部通过。上线之后，它在某个客户的数据上返回了负数页数。</p>
-<p>出错的函数只有一行，是把总数向上取整成页数的常见写法。</p>
-<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
-<span class="p">}</span>
+    <p>一个只有一行代码的分页函数，跑了一百万次随机测试都没出错。换一组输入，它却把四十多亿条记录算成了零页。这样的用例该怎么找？</p>
+<p>要让测试发现错误，得同时解决两个问题。<strong>哪些输入会触发错误？拿到结果以后，又凭什么判断它错了？</strong> 本篇用分页计算说明，怎样从业务需求中提炼出一条既能用来测试、也能用来证明的正确性条件。</p>
+<h2>一、多一条记录，少了二十多亿页</h2>
+<p>总记录数为<code>total</code>，每页最多放<code>page_size</code>条。最后一页即使没装满也算一页，没有记录时返回0。常见的写法是先给总数加上<code>page_size - 1</code>，再做整数除法。</p>
+<p>假设两个参数都是32位无符号整数，每页容量至少为1。Python整数本身不会在32位处溢出，下面用<code>&amp; MASK</code>只保留低32位，模拟无符号整数的回绕。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">MASK</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
 </code></pre></div>
 
-<p>几乎每个后端项目里都能找到它的变体。问题出在加法：<code>total + page_size - 1</code>在参数接近上限时会溢出。以32位有符号整数为例，<code>total</code>取2147483647、<code>page_size</code>取2，中间结果2147483648超出范围，常见实现按补码绕回成-2147483648，再除以2得到负数。标准里这种溢出属于未定义行为，编译器有权给出别的结果，具体表现取决于实现。</p>
-<p>这类错误有个共同点，它不在测试覆盖的&rdquo;合理范围&rdquo;里。溢出只是症状，更难办的是它在测试所选的那段范围里根本碰不到。下面先看测试的范围是怎么来的，再看判定条件为什么会跟着实现一起错，最后说明另一类方法如何绕开&rdquo;选取样本&rdquo;这件事。</p>
-<h2>测试的输入范围由人选定</h2>
-<p>下面这段测试代码里，<code>page_count</code>取的是上面那个C函数的等价Python写法，输入范围用的就是按业务规模估出来的那两个上界。</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<p>接口允许传入整个32位无符号整数范围内的总数。写测试时，我们按日常业务规模，把总数限定在一万以内，每页最多一千条，在这个范围内随机生成一百万组输入。为了独立计算期望值，测试用<code>divmod</code>求出能装满多少页，再看有没有剩余记录。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">random</span><span class="w"> </span><span class="kn">import</span> <span class="n">Random</span>
 
+<span class="n">rng</span> <span class="o">=</span> <span class="n">Random</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1_000_000</span><span class="p">):</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10000</span><span class="p">)</span>
-    <span class="n">page_size</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10_000</span><span class="p">)</span>
+    <span class="n">page_size</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1_000</span><span class="p">)</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 
-<p>一百万个用例全部通过。但它测的是<code>total</code>不超过一万、<code>page_size</code>不超过一千的情形。这两个上界不是从函数里读出来的，是写测试的人按业务规模估的：一页一千条、总数据不到一万条，看起来绰绰有余。</p>
-<p>函数的实际定义域是两个32位整数，约1.8×10¹⁹种组合。上面那段测试可能取到的输入，全部落在其中一千万种组合里，占比不到万亿分之一。错误落在没被覆盖的那一侧。</p>
-<p>把上界放大到<code>INT_MAX</code>，碰到它的机会大得多：两个参数独立均匀取样、范围都取<code>[1, INT_MAX)</code>时，两者之和超过上限的概率接近二分之一。但就算撞上了，还有第二个问题要解决。</p>
-<h2>撞上了，也未必知道它错了</h2>
-<p>随机测试需要一条判定条件，也就是一句用来判断结果对不对的断言。上面那段测试的判定条件是：</p>
-<div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
-</code></pre></div>
-
-<p>左边和右边是同一个公式。函数实现和判定条件用同一套算术，实现错了，判定条件跟着一起错，两个错误互相印证，测试照样通过。</p>
-<p>这个现象在测试领域有个名字，叫测试预言问题（test oracle problem），指判断&rdquo;结果对不对&rdquo;的依据本身可能不可靠。它不只出现在随机测试里。凡是拿同一个公式既做实现又做基准的做法都受它影响，比如用被测代码处理过的数据反过来校验被测代码。</p>
-<p>真要发现这个错误，判定条件必须来自函数外部，比如&rdquo;页数不能为负&rdquo;或&rdquo;页数乘以每页条数不小于总数&rdquo;。这些说法与实现无关，才能独立地发现实现出错。</p>
-<p>于是测试要同时做对两件事，一是选取会出错的输入，二是写出能识别出错的判定条件。两件事都依赖人的判断，而人的判断恰好会漏掉同一处。</p>
-<h2>参数变多之后，组合这条路走不通</h2>
-<p>单个参数、两个参数，穷举边界值还算可行；这种按边界取值再组合的做法叫<strong>边界值分析</strong>（boundary value analysis），只在参数少、每个参数边界明确时好用。每加一个参数，成本呈指数增长，这一现象叫<strong>组合爆炸</strong>（combinatorial explosion）。假设每个参数只取五个有代表性的值，即零、一、最大值、最大值减一、一个典型业务值，那么：</p>
+<p>一百万次检查全部通过。现在把每页容量固定为2，比较总记录数相差1的两次调用。</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">参数个数</th>
-<th style="text-align: right;">组合数</th>
-<th>可行性</th>
+<th style="text-align: right;">总记录数</th>
+<th style="text-align: right;">正确页数</th>
+<th style="text-align: right;">实际返回值</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">25</td>
-<td>手工可测</td>
+<td style="text-align: right;">4,294,967,294</td>
+<td style="text-align: right;">2,147,483,647</td>
+<td style="text-align: right;">2,147,483,647</td>
 </tr>
 <tr>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">3125</td>
-<td>需要脚本</td>
-</tr>
-<tr>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">9765625</td>
-<td>跑得动，结果看不过来</td>
-</tr>
-<tr>
-<td style="text-align: right;">20</td>
-<td style="text-align: right;">9.5×10¹³</td>
-<td>不可行</td>
+<td style="text-align: right;">4,294,967,295</td>
+<td style="text-align: right;">2,147,483,648</td>
+<td style="text-align: right;">0</td>
 </tr>
 </tbody>
 </table>
-<p>表里的数字仅作示意，不同参数的边界值个数并不相同。</p>
-<p>这还只是&rdquo;每个参数单看边界&rdquo;的情形。真实错误常常出在参数的组合上。溢出的条件是两者之和越界，<code>total</code>顶到上限时，<code>page_size</code>哪怕取2也会触发；而在按业务规模估出的范围里，无论怎么搭配都碰不到这条线。触发错误的不是哪个参数自己的边界，是两个参数合起来的那条线。要覆盖这类组合，只能取真正的笛卡尔积，也就是把每个参数的取值两两搭配、取全所有组合，上表的估计已经偏乐观。</p>
-<p>所以&rdquo;把范围扩大一点&rdquo;能缓解症状，改变不了本质。测试始终在有限的样本上作出判断，样本怎么选取，决定了它能看见什么。</p>
-<p><img alt="图1 两种问法：左边逐个跑有限输入，右边一次追问有没有反例" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png" /></p>
-<p><em>图1　两种问法：左边是把有限个输入逐个跑一遍，右边是一次性追问&rdquo;有没有反例&rdquo;。红色区域是溢出真正发生的地方，采样往往碰不到它。</em></p>
-<h2>换一个问题</h2>
-<p>测试问的是：<strong>这个输入，结果对不对？</strong> 每问一次，只能排除一个输入。要覆盖整个输入空间，就得问完所有输入。</p>
-<p>Dijkstra在1972年的图灵奖演讲《谦卑的程序员》里说过一句话，后来被引用了五十多年：程序测试可以非常有效地显示缺陷的存在，却完全无力显示缺陷的不存在。他给出的办法是靠人写出证明。从1972年到本篇写作时间（2026年）已经半个多世纪，这句话仍然成立，只是后半句现在有工具可以接手。</p>
-<p>另一种问法是：<strong>有没有一个输入，结果不对？</strong> 这是关于整体的提问，答案只有三种，分别是找到这样一个输入、证明它不存在、答不上来（工具既找不出反例，也证明不了不存在）。这种提问方式并不新鲜，编译器、云服务基础设施和芯片设计中的关键模块已经使用了多年。</p>
-<p>前两种答案都比测试能给出的结论更强：</p>
+<p>第二次调用时，除法前的分子恰好是2³²。它的低32位全是0。正确页数完全可以用32位无符号整数表示，出错的是中间结果。</p>
+<h2>二、随机测试遗漏了哪些输入</h2>
+<p>把32位无符号整数的最大值记为<code>M = 2³² - 1</code>。测试中分子的最大值只有<code>10,000 + 1,000 - 1 = 10,999</code>。只要生成器的范围不变，再跑一亿次也碰不到回绕。</p>
+<p>那么，专门测一下0、1和最大值就够了吗？把分子超出表示范围的条件写下来，边界就清楚了。</p>
+<div class="codehilite"><pre><span></span><code>total + page_size - 1 &gt; M
+</code></pre></div>
+
+<p>这里按数学整数计算。等价地说，给定每页容量后，最后一个能算对的总数是<code>M - (page_size - 1)</code>。容量从2改成100，出错的起点就从<code>M</code>提前到了<code>M - 98</code>。</p>
+<p><img alt="输入平面中的斜线把正确区和回绕区分开。固定每页容量，沿水平方向取边界两侧相邻的总数，就能构造一对测试用例。" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png" /></p>
+<p><em>图1　分页公式的回绕边界取决于两个参数，右侧放大了每页100条时的两个相邻输入</em></p>
+<p>如果两个参数各自在完整的合法范围内独立均匀取样，落入图中回绕区的概率接近一半。这个错误很容易被这样的随机测试发现。先前的一百万次测试之所以全部通过，原因就在于生成器只覆盖了左下角极小的一块区域。</p>
+<p>实际测试时，可以根据这个关系构造输入。每页容量为1时，分子就是总记录数，不会回绕。容量大于1时，先算出边界，再测试边界本身和紧邻的下一个合法值。例如每页100条，就测<code>M - 99</code>与<code>M - 98</code>。做边界值分析（boundary value analysis）时，除了单个参数的上下限，<strong>参数之间的关系也会形成边界。</strong></p>
+<h2>三、怎样判断页数正确</h2>
+<p>现在有了能触发错误的输入。如果测试用下面这条断言检查结果，会发生什么？</p>
+<div class="codehilite"><pre><span></span><code><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span> <span class="o">=</span> <span class="n">MASK</span><span class="p">,</span> <span class="mi">2</span>
+<span class="n">pages</span> <span class="o">=</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">pages</span> <span class="o">==</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>断言通过了。等号两边都把分子截成了0。测试领域把判定结果对错的依据称为<strong>测试预言</strong>（test oracle）。开头的<code>divmod</code>能识别这个错误，关键就在于它没有重复被测代码中那次可能回绕的加法。</p>
+<p>如果不想再写一遍分页算法，还能怎样判断？可以直接从分页的需求出发。</p>
+<p>假设有10条记录，每页3条。只要求&rdquo;所有页面能装下全部记录&rdquo;，4页、5页甚至100页都能通过。还缺一个条件，少一页就装不下了。两条合在一起，就能唯一确定正确页数。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">valid_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">,</span> <span class="n">pages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>右边保证装得下，左边保证页数最少。总数为0时，代入<code>pages = 0</code>得到<code>-page_size &lt; 0 &lt;= 0</code>，同样成立。</p>
+<p>这里特意保留了Python的整数精度。若校验时也用32位无符号运算，零页减一会回绕，页数与容量相乘也可能溢出。</p>
+<h2>四、从测试用例到全称命题</h2>
+<p>有了<code>valid_count</code>，就可以把它放进前面的随机测试循环，逐组检查返回值。这样只需说明正确结果应当满足什么性质，不必为每组输入预先列出答案。</p>
+<p>2000年，Koen Claessen和John Hughes在介绍Haskell测试工具QuickCheck的论文中，展示了如何用程序写出性质，再由工具生成输入、检查性质。这种方法通常称为<strong>基于性质的测试</strong>（property-based testing）。输入生成器和性质可以分别改进，例如保留同一个<code>valid_count</code>，就能交替测试常用输入和边界附近的输入。</p>
+<p>同一条性质也能作为程序证明的目标。只需把它适用的范围明确写出来。</p>
+<blockquote>
+<p>对所有满足<code>0 ≤ total ≤ M</code>、<code>1 ≤ page_size ≤ M</code>的整数，令<code>pages = page_count(total, page_size)</code>，都有<code>valid_count(total, page_size, pages)</code>成立。</p>
+</blockquote>
+<p>这种对范围内每个取值都作出断言的陈述，称为<strong>全称命题</strong>（universal statement）。要推翻它，开头那一组返回0的输入就够了。要证明它，抽查再多用例，只要还有未经检查的输入，就得有理由说明那些输入也满足要求。</p>
+<h2>五、换一种算法，怎样确信它正确</h2>
+<p>既然问题出在加法，不妨先做除法。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count_fixed</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>这正是开头测试采用的算法。要判断它是否适用于全部合法输入，可以从整数除法的定义出发。把商记为<code>q</code>，余数记为<code>r</code>，每页容量记为<code>s</code>，那么<code>total = q × s + r</code>，并且<code>0 ≤ r &lt; s</code>。</p>
 <ul>
-<li>找到那么一个输入，就是一个可复现的反例，比&rdquo;某个用例失败&rdquo;精确得多；</li>
-<li>证明它不存在，在判定条件描述的那些性质上，等于说这个函数在所有合法输入上都成立。这是测试给不出的结论。</li>
+<li>若<code>r = 0</code>，返回<code>q</code>页恰好装满，少一页的容量就小于总数。</li>
+<li>若<code>r &gt; 0</code>，<code>q</code>页装不下剩余的<code>r</code>条记录，而<code>r &lt; s</code>，所以再加一页就够了。</li>
 </ul>
-<p>证明不存在听起来不现实，它确实有前提，函数要做什么，必须先写成一句精确的、机器能读的陈述。有了这句话，&rdquo;结果不对&rdquo;才有定义，&rdquo;有没有这样的输入&rdquo;才成为一个可以回答的问题。</p>
-<p>这条路有成本：</p>
-<ul>
-<li>要额外写规格，也就是用一句精确的话说明函数应该做什么。对边界敏感的代码，这份成本通常小于排查一次线上问题的时间；对一次性的脚本，显然不值得；</li>
-<li>只覆盖能写成逻辑公式的性质。数值范围、结构约束、状态不变量（程序在每个合法状态下都必须成立的性质）都可以；性能、可用性、用户体验这类性质，这套工具管不了。</li>
-<li>工具会算不出来。它可能超时，可能直接说这个写法不支持，这时候需要人拆解问题或者补一句中间结论。</li>
-</ul>
-<p>所以它是测试的补充，而不是替代，测试保证常见路径确实跑得通，规格负责那些&rdquo;跑不到但必须正确&rdquo;的部分。</p>
-<h2>什么样的代码值得投入</h2>
-<p>不是所有函数都值得写规格。粗略的判断依据有三条，满足两条以上就可以考虑：</p>
-<ul>
-<li><strong>能写出一条独立于实现的判定条件，而参数之间的交互又难以靠用例列举</strong>。只有前者，多写几个用例就够；只有后者，写不出规格也无从下手；</li>
-<li><strong>出错代价高</strong>。比如金额计算、权限判定、下标计算、协议解析，错一次就是事故；</li>
-<li><strong>被大量调用，或者会被别人复用</strong>。规格写一次，收益随调用方数量放大。</li>
-</ul>
-<p>反过来，一次性的数据处理脚本、纯转发的胶水代码，第一条就过不了。</p>
-<h2>后面要讲什么</h2>
-<p>本篇只讲了&rdquo;为什么采样不够&rdquo;，没有说&rdquo;如何不采样&rdquo;。接下来的几篇沿着一条线索走：先把&rdquo;函数该做什么&rdquo;写成机器能读的形式，再看&rdquo;有没有反例&rdquo;这类问题是怎么被回答的，然后动手用一个现成的工具跑通第一个例子。到那时候，<code>page_count</code>会变成一个可以直接交给工具去问的问题。</p>
-<p>先留一个问题：给<code>page_count</code>补一句话说明它该做什么，可以这样起头，&rdquo;函数返回的页数应当满足____&rdquo;。多数人第一反应是填&rdquo;页数乘每页条数不小于总数&rdquo;。这句话没有错，但它太松：总数10、每页3条时，返回4页是对的，返回5页、100页也同样满足它；<code>page_size</code>取0这类非法输入，它也不管。第一版规格几乎总在这种地方失效，它不是错，是不够。怎么把这句话写严，讲契约的那几篇会逐步把这个问题讲清楚。</p>
+<p>加一会不会又回绕？只有存在余数时才会加一。这时<code>q + 1 ≤ q × s + r = total ≤ M</code>，所以即使用32位无符号整数保存页数也不会溢出。</p>
+<p>1972年，Dijkstra在图灵奖演讲《谦卑的程序员》中谈到，测试善于揭示缺陷，却不能靠抽样确认缺陷不存在。分页函数的输入虽然有限，穷举也能检查全部组合，但这里有近2⁶⁴组输入。按余数是否为零分成两种情况，就能解释为什么新算法对每一组都成立。</p>
+<p>在Python里，可以直接用<code>assert valid_count(total, page_size, pages)</code>检查返回值。如果直接把这条断言写进函数，是否就能获得同样的保证？下一篇从这里讲起。</p>
 <h2>延伸阅读</h2>
 <ul>
-<li>Dijkstra, <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a>（1972年图灵奖演讲），&rdquo;测试无法显示缺陷不存在&rdquo;这句话的出处，也讲了他为什么认为程序员该用证明。</li>
-<li>Myers, <a href="https://doi.org/10.1002/9781119202486"><em>The Art of Software Testing</em></a>（1979年初版，2012年第3版），测试方法的经典教材，读它可以看清&rdquo;抽样&rdquo;这个思路的边界在哪。</li>
+<li>Dijkstra，<a href="https://www.cs.utexas.edu/~EWD/ewd03xx/EWD340.PDF">The Humble Programmer</a>，1972年图灵奖演讲。</li>
+<li>Claessen与Hughes，<a href="https://doi.org/10.1145/357766.351266">QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs</a>，2000年。</li>
 </ul>
     <p class="post-end">— 完 —</p>
-    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>程序验证基础（导读）：从运行到证明</a><a class="next" href="/zh/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>程序验证基础（二）：断言位置与效力</a></nav>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>程序验证基础（导读）：从运行到证明</a><a class="next" href="/zh/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>程序验证基础（二）：从断言到证明</a></nav>
   </article>
 </main>
 <footer class="site-foot">

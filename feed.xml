@@ -1,344 +1,330 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Tue, 29 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 3): Preconditions and Postconditions</title><link>https://dliting.github.io/articles/verification-03-where-preconditions-go/</link><![CDATA[<p>Within the framework of Hoare logic, a function contract usually consists of two specification statements. One states an input property the caller must guarantee before the call — the precondition; the other states a result property the implementation must guarantee when it returns — the postcondition. Both statements are written on the function signature.</p>
-<p>A complete contract may carry further clauses, such as a frame condition (saying which state the function is allowed to modify), invariants, and termination requirements. The precondition and the postcondition are singled out here because they draw the most basic boundary of obligation between caller and implementation.</p>
-<p>The previous article showed that the same condition written inside a function body is only a debug-time runtime assertion, while the same condition on the signature becomes an interface clause that callers can read and tools can check. Not one word differs; the force of the two is completely different. This article goes on to show how the two statements divide the work, which names each may mention, what goes wrong when either is written too strong or too weak, and why their strengths must be considered together.</p>
-<h2>1. Two positions, two duties</h2>
-<p>Looking only at input and output properties, a signature carries two statements: the one that must hold before the call is the precondition; the one that must hold when the function returns is the postcondition.</p>
-<p>The snippet below is illustrative, borrowing Rattle&rsquo;s <code>requires</code> and <code>ensures</code> written on the signature. It does not compile; it exists only to line the positions up. <code>u8</code> means the fixed-width integers 0 to 255; adding one to 255 wraps back to 0.</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Tue, 29 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 3): Preconditions and Postconditions</title><link>https://dliting.github.io/articles/verification-03-where-preconditions-go/</link><![CDATA[<p>The arguments and the return value are both checked at runtime — what more can program proof tell us?</p>
+<p>A runtime check says whether this call conforms to the contract. Program proof goes further and confirms that the function keeps its contract for every legal input. With function contracts, a verification tool checks caller and callee separately, without re-analyzing the function body at every call site. The method is <strong>modular verification</strong>.</p>
+<p>This article works through a function that calls an increment function twice in a row, where the first call&rsquo;s result feeds the second. If the tool cannot prove that middle argument legal, how do you tell a boundary bug in the code from a condition missing in the contract?</p>
+<h2>1. The function contract</h2>
+<p>The function <code>inc</code> below adds one to its input. In the pseudocode, <code>u8</code> is an 8-bit unsigned integer with values from 0 to 255.</p>
 <div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
   requires x &lt; 255
-  ensures  result == x + 1
+  ensures  result &gt; x
 {
-  x + 1
+  return x + 1
 }
 </code></pre></div>
 
-<p>The <code>requires</code> clause constrains the caller: to use this function, you must first keep <code>x</code> below 255. The <code>ensures</code> clause constrains the implementation: no matter how the body is written, the return value must be the argument plus one. <code>result</code> is the name of the return value inside a postcondition.</p>
-<h2>2. A precondition moves the obligation, it never cancels it</h2>
-<p><code>requires x &lt; 255</code> invites a misunderstanding: that the hard part has been pushed onto the caller and the implementation no longer has to care.</p>
-<p>What actually happens is a transfer of obligation. The obligation does not disappear; it changes hands. Inside the function, only the legal inputs are the implementation&rsquo;s responsibility — that is the part that is saved. In exchange, every call site gains one obligation: to prove that the <code>x</code> it passes really is below 255. One large proposition that had to hold for all inputs becomes a proposition that holds for all legal inputs, plus one small proposition at each call site.</p>
-<p>How the obligation reaches the callers shows in a function that calls <code>inc</code> twice.</p>
+<p>The two lines under the signature form this <strong>function contract</strong>, assigning each side of the call its responsibility.</p>
+<ul>
+<li><code>requires</code> states the <strong>precondition</strong>: the caller must guarantee the <code>x</code> it passes is below 255.</li>
+<li><code>ensures</code> states the <strong>postcondition</strong>: whenever the precondition holds, <code>inc</code> must guarantee that on normal return the value <code>result</code> exceeds the input <code>x</code>.</li>
+</ul>
+<p>Why exclude 255? In 1969, C. A. R. Hoare, in the paper <a href="https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf">that introduced Hoare logic</a>, already discussed what happens when one is added to the largest integer. For this example&rsquo;s <code>255 + 1</code>, under the three rules he listed the operation may yield no result, saturate at 255, or wrap to 0.</p>
+<p>Here <code>u8</code> addition uses the wraparound rule, while arithmetic inside contracts is evaluated over mathematical integers. The precondition rules out the single input that wraps, so <code>inc</code> guarantees <code>result &gt; x</code> for every legal input.</p>
+<h2>2. How the two sides use the contract</h2>
+<p>As early as 1967 Robert Floyd proposed <a href="https://userweb.cs.txstate.edu/~rp31/papers/Floyd.pdf">a way to verify programs</a>: annotate the edges of a flowchart with assertions stating which conditions should hold when execution reaches them, then reason edge by edge about whether each step carries the entry assertion through to the exit assertion.</p>
+<p>At a function call, <strong>the condition one side must prove is exactly the hypothesis the other side may use.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Contract clause</th>
+<th>Proving <code>inc</code>&rsquo;s implementation</th>
+<th>Proving a caller</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Precondition</td>
+<td>may be assumed at function entry</td>
+<td>must be proved before the call</td>
+</tr>
+<tr>
+<td>Postcondition</td>
+<td>must be proved at normal return</td>
+<td>may be used as known after normal return</td>
+</tr>
+</tbody>
+</table>
+<p>Verifying <code>inc</code>, then, may assume <code>x &lt; 255</code>, because every caller proves its argument meets the condition. Delete the precondition and write <code>assert x &lt; 255</code> at the top of the body instead, and the tool must prove that assertion there — the <code>u8</code> type alone cannot rule out 255.</p>
+<p>Now see how a caller uses the postcondition. The <code>twice</code> below calls <code>inc</code> twice in a row.</p>
 <div class="codehilite"><pre><span></span><code>fn twice(x: u8) -&gt; u8
   requires x &lt; 254
   ensures  result &gt; x
 {
-  inc(inc(x))
+  let y = inc(x)
+  let z = inc(y)
+  return z
 }
 </code></pre></div>
 
-<p>For <code>twice</code> to pass, two proofs must be handed over at the points of call. The inner call demands <code>x &lt; 255</code>, which <code>twice</code>&rsquo;s own precondition <code>x &lt; 254</code> implies. The outer call demands <code>inc(x) &lt; 255</code>, and that one does not follow from &ldquo;the return value is greater than the argument&rdquo;, because being greater than <code>x</code> sets no ceiling on the value. Write <code>inc</code>&rsquo;s postcondition fully, as <code>ensures result == x + 1</code>, and the outer proof becomes <code>x + 1 &lt; 255</code>, again implied by <code>x &lt; 254</code>. Only when both proofs hold does <code>twice</code> pass. Whichever proof fails, the error lands on that line of call, never inside <code>inc</code>.</p>
-<p>So a precondition is not a comment. It is an obligation that every call site must discharge.</p>
-<p>Whether the transfer pays off depends on the number of call sites. A function called from two places, where both already check the boundary, is a good trade. A function called from a hundred places, where no caller may know the numeric range, gains a new burden.</p>
-<p>A precondition can be wrong in two directions.</p>
-<ul>
-<li><strong>Too strong.</strong> Write <code>requires x &lt; 10</code>: the implementation verifies trivially, but most call sites cannot prove their own precondition, and the function is effectively unusable. In the extreme the set of legal inputs is empty, and then &ldquo;every legal input satisfies the postcondition&rdquo; holds automatically — the proof passes and the function means nothing. Such a pass is fake, and is called a vacuous pass; a later article returns to it.</li>
-<li><strong>Too weak.</strong> Write nothing at all, and the implementation must handle 255 itself, which is the wraparound case described above.</li>
-</ul>
-<h2>3. A precondition may only name what callers can see</h2>
-<p>A precondition sits on the signature, so it can mention only names the caller can see: the formal parameters, the types, global constants, and pure functions the caller can read just as well. Local variables inside the body and intermediate values the computation produces halfway cannot be written into it.</p>
-<p>The restriction is not a matter of style. A precondition is a proposition the caller must prove in its own code, and any name the caller cannot see has nothing to substitute for it — so it cannot appear in the proposition.</p>
-<p>The converse also holds, and it is the more common use. If a requirement cannot be written into the precondition and can only live in the function body, then it is not a demand on the caller at all; it is an internal assertion about intermediate state. The two belong to different sides, and the obligations fall on different parties: one on the caller, one on the implementation.</p>
-<h2>4. A postcondition must characterize exactly</h2>
-<p><code>ensures result &gt;= 0</code> is always true for an unsigned return value and expresses no property at all. That postcondition is one kind of too weak: the proof passes, yet it establishes nothing about what the implementation does.</p>
-<p>There is an operational way to judge strength. Replace the implementation with an obviously wrong version and see whether the postcondition notices. Change <code>x + 1</code> to <code>x</code>, and <code>result == x + 1</code> fails at once — the error is caught. Had the postcondition been the weaker <code>result &gt;= x</code>, the same error would slip through.</p>
-<p>The practice of deliberately breaking an implementation to see whether the contract notices is called mutation testing; a later article covers it.</p>
-<h2>5. Three names</h2>
-<p>A postcondition may use only three kinds of names: the formal parameters, <code>result</code>, and <code>old(expression)</code>. <code>old</code> takes the value from before entry and is needed only when the function changes state; that story waits for the article on objects and aliasing. Here only <code>result</code> is used.</p>
-<p>With that, the three most basic parts of a contract are in place: formal parameters, precondition, postcondition. The body needs no extra line written for the contract; passing the check is enough.</p>
-<p><img alt="Figure 1. A contract splits the duty in two: the caller guarantees the precondition, the callee guarantees the postcondition. The three names a postcondition may use correspond to the entry value, the exit value, and the value at the moment of entry" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png" /></p>
-<p><em>Figure 1. The caller proves the precondition and receives the postcondition as a fact; the body assumes the precondition and proves the postcondition. The three names allowed in a postcondition are the entry value, the exit value, and the value at the moment of entry.</em></p>
-<h2>6. Summary and origins</h2>
+<p>Running <code>twice(100)</code>, the first call actually returns 101. But from <code>inc</code>&rsquo;s contract the tool can only derive <code>y &gt; 100</code>, and within <code>u8</code> that admits everything from 101 to 255 — and 255 exactly violates the second call&rsquo;s precondition.</p>
+<p>Rewrite <code>inc</code>&rsquo;s body as <code>return 255</code> and, for every input below 255, it still satisfies <code>result &gt; x</code>, yet the second call is guaranteed to breach its precondition. On this contract alone the tool cannot tell the two implementations apart.</p>
+<p>If <code>inc</code> really promises &ldquo;plus one&rdquo;, strengthen the postcondition to <code>ensures result == x + 1</code>. The addition satisfies it; the always-255 implementation no longer does.</p>
+<p>With the equation, the tool can connect the two calls. The figure marks the three propositions that must be proved to verify <code>twice</code>, its <strong>proof obligations</strong>.</p>
+<p><img alt="Figure 1. Verifying twice: first prove x below 255, then y below 255 from y equals x plus one, then z above x from z equals x plus two. The right column works the largest legal input 253." src="/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png" /></p>
+<p><em>Figure 1. The proof for the two calls; the right column works through the largest legal input, 253.</em></p>
+<p>From <code>x &lt; 254</code>, <code>x</code> is at most 253, so the first call&rsquo;s precondition holds. The first result <code>y = x + 1</code> is at most 254, still under the second call&rsquo;s precondition. The second result <code>z = y + 1</code> is at most 255. <strong>255 may be the final result, but it can never again be an input to <code>inc</code>.</strong></p>
+<p>Combine the two equations into <code>z = x + 2</code>; hence <code>z &gt; x</code>, and <code>twice</code>&rsquo;s postcondition is proved.</p>
+<h2>3. How strong should the contract be?</h2>
+<p><code>twice</code> was just proved to return <code>x + 2</code> — why may its postcondition still state only <code>result &gt; x</code>?</p>
+<p>It depends on what the caller needs. If the caller only cares that the result grew, the weaker guarantee suffices. If it wants to call <code>inc</code> on the result, it needs to know the result stays under 255. Stating <code>result == x + 2</code> lets a caller work out that one more <code>inc</code> is safe only when <code>x &lt; 253</code>. The price is that any future replacement of <code>twice</code>&rsquo;s implementation must also increase the result by exactly 2.</p>
+<p>The precondition&rsquo;s strength decides directly which inputs may come in. Loosen <code>twice</code>&rsquo;s precondition from <code>x &lt; 254</code> to <code>x &lt; 255</code>: which inputs pass the first call&rsquo;s check but fail the second? Enumerate all 256 inputs in Python 3.13, using <code>% 256</code> to simulate 8-bit wraparound.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">inc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">256</span>
+
+<span class="nb">print</span><span class="p">([</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">255</span> <span class="ow">and</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">255</span><span class="p">])</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[254]
+</code></pre></div>
+
+<p>With <code>x = 254</code> the first call does return 255. Even a full analysis of <code>inc</code>&rsquo;s implementation cannot prove the second call legal there.</p>
+<p>Tighten the other way, to <code>x &lt; 10</code>: the proof still goes through, but inputs 10 through 253, perfectly handleable, are shut out. Push it to <code>x &lt; 0</code> and no legal <code>u8</code> input remains. Then &ldquo;for every legal input the result exceeds the input&rdquo; holds no matter what the function returns — logically, a case of <strong>vacuous truth</strong>.</p>
+<h2>4. Object state and side effects</h2>
+<p>What can a postcondition describe when the function mutates an object and returns nothing?</p>
+<p>In 1992, Bertrand Meyer&rsquo;s article <a href="https://www.kth.se/social/files/59526bfb56be5b4f17000807/meyer-92-contracts.pdf">introducing Design by Contract</a> gave, in Eiffel, a routine <code>put_child</code> that adds a child node to a tree node. Its <code>require</code> clause demands a non-null node reference; its <code>ensure</code> clause lists two postconditions.</p>
+<div class="codehilite"><pre><span></span><code><span class="kr">ensure</span>
+<span class="w">    </span><span class="n">new</span><span class="p">.</span><span class="n">parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">Current</span><span class="p">;</span>
+<span class="w">    </span><span class="n">child_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kr">old</span><span class="w"> </span><span class="n">child_count</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+</code></pre></div>
+
+<p><code>new</code> is the incoming node and <code>Current</code> the node being modified. The first line requires <code>new</code>&rsquo;s parent to point at <code>Current</code>. The second compares the child count at two moments: <code>old child_count</code> is the value before the call, the plain <code>child_count</code> the value at normal return.</p>
+<p>Check the count alone and attaching the wrong node still passes. Conversely, if the implementation keeps its own counter, forgetting to bump it still passes the parent check.</p>
+<p>Suppose every node also has a name. Even with both postconditions true, the caller cannot conclude the node was not renamed. A contract can add a <strong>frame condition</strong>, listing the storage locations the function may modify. If the name field is not among them, the caller may conclude it stayed unchanged.</p>
+<h2>5. From checking contracts to proving programs</h2>
+<p>Design by Contract prescribes each side&rsquo;s duties. The same contract can be checked at runtime or used for static verification.</p>
+<p>Eiffel built <code>require</code> and <code>ensure</code> into the language, and developers <a href="https://www.eiffel.org/doc/eiffelstudio/Setting_the_assertion_level">choose which runtime checks to enable</a>.</p>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts">.NET Framework&rsquo;s Code Contracts</a> express contracts as method calls, with tooling that includes both a runtime checker and a static analyzer.</p>
+<p>Java programmers can write contracts in source comments with the Java Modeling Language (JML); OpenJML either generates runtime checking code or statically verifies method implementations and call sites.</p>
+<p>Back to the opening example. <code>inc</code> adds one; the contract guarantees only <code>result &gt; x</code>. What do the two kinds of check conclude about the second call?</p>
 <table>
 <thead>
 <tr>
-<th>Question</th>
-<th>Precondition</th>
-<th>Postcondition</th>
+<th>Check</th>
+<th>Can it confirm <code>y &lt; 255</code>?</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>What it answers</td>
-<td>what the caller must guarantee</td>
-<td>what the function guarantees</td>
+<td>Runtime check of <code>twice(100)</code></td>
+<td>Yes. This run&rsquo;s actual <code>y</code> is 101</td>
 </tr>
 <tr>
-<td>Where it is written</td>
-<td>on the signature, before the call</td>
-<td>on the signature, after the return</td>
-</tr>
-<tr>
-<td>Whose obligation</td>
-<td>the caller</td>
-<td>the called function</td>
-</tr>
-<tr>
-<td>Ways to get it wrong</td>
-<td>too strong, callers cannot discharge it; too weak, the implementation carries it</td>
-<td>too weak, the proof proves nothing; too strong, the implementation cannot prove it</td>
+<td>Static verification of <code>twice</code> from the contract</td>
+<td>No proof. Even with input 100, the contract admits <code>y</code> = 255</td>
 </tr>
 </tbody>
 </table>
-<p>The point of a precondition is not to lighten the implementation&rsquo;s burden but to hand the obligation explicitly to the caller. Every call site carries its own share, and none can be skipped.</p>
-<p>This notation comes from mathematics, not from engineering practice. In 1967 Floyd proposed using assertions to give meaning to flowcharts; in 1969 Hoare organized it into a set of rules that can be derived mechanically, later called Hoare logic (also Floyd-Hoare logic). The pair of positions, before the call and after the return, has been fixed since those two papers. Hoare&rsquo;s rules number only a handful, and the one for loops asks the author to supply an invariant: a property that holds at the start of every iteration. That gap — a human must provide the invariant — existed in 1969, and more than fifty years later, as of this writing in 2026, it is still open.</p>
-<p>Current practice splits into two routes. One hands invariant inference to tools, starting from Cousot&rsquo;s abstract interpretation of 1977: analyzers derive a batch of invariants from the code themselves, limited to intervals, linear relations, and convex polyhedra, and whatever is inferred need not be written by hand; this route is mature inside embedded static analysis. The other writes invariants into the language and requires the author to state them: Dafny, Why3, and SPARK still ask authors for loop invariants today, while the tools check whether the given invariant is strong enough. Both routes are in use, and a method that needs no human-provided invariant yet covers arbitrary loops does not exist yet. The article on loops will unfold both.</p>
-<p>In the late 1980s, Bertrand Meyer, designing Eiffel, named this style Design by Contract, and the word <em>contract</em> entered the engineering vocabulary from there.</p>
-<h2>7. What Design by Contract Became in Engineering</h2>
-<p>Readers who know Design by Contract will naturally wonder: these two statements have been written in engineering for decades — what is this series adding?</p>
-<p>Eiffel turned the two positions into language keywords. <code>require</code> and <code>ensure</code> sit directly on routine signatures; checking levels are set at compile time, and by default each check runs at runtime, with a violation raising an exception on the spot. The very same contract text is harvested by documentation tools into the interface description. Humans and tools read one and the same text — that is the precondition for Design by Contract to work in Eiffel. Contracts are also inherited: when a subclass redefines a routine, it may only weaken the precondition and strengthen the postcondition.</p>
-<p>Other mainstream languages never made these clauses syntax. Their landing points differ, but every one of them stops at checking and never reaches deciding.</p>
-<p>.NET shipped code contracts in Framework 4.0 (2010): <code>Contract.Requires</code> and <code>Contract.Ensures</code> written at the top of a method, paired with a static checker, cccheck, that turns part of the contracts into compile-time warnings; contract code is excluded from the build by default and must be switched on in project settings. The facility did not survive: official documentation states it is unsupported from .NET 5 on, with nullable reference types as the replacement.</p>
-<p>Java says the most about the situation. The language still has no contract keyword, and engineering practice splits across three paths.</p>
-<p>The first is library calls: <code>Objects.requireNonNull</code>, Guava&rsquo;s <code>Preconditions</code>, Spring&rsquo;s <code>Assert</code> — all argument checks at the top of the function, throwing on violation. The second is annotations plus static analysis: JSR-305&rsquo;s <code>@Nonnull</code> and the newer JSpecify describe nullability conventions, and analyzers such as Checker Framework and NullAway report violations at compile time. The third is the <code>assert</code> statement, off by default — the article on assertions already described its standing in release builds.</p>
-<p>All three paths land only at function entry, governing arguments that must be non-null, indices that must be in range, enum values that must be legal — in other words, what this article calls the precondition. For what a return value should satisfy, Java has neither a place to write it nor a tool to read it; a property like <code>result == x + 1</code> can only live as an assertion inside a unit test. Contracts for Java, open-sourced by Google in 2011, tried to fill the gap: <code>@Requires</code> and <code>@Ensures</code> annotations state contracts, bytecode rewriting enforces them at runtime — the style already close to Eiffel&rsquo;s — and it never caught on.</p>
-<p>The line that actually moved toward proof is JML. From 1999 it gave Java an annotation-style specification language whose <code>requires</code>, <code>ensures</code>, and <code>invariant</code> read almost exactly like this article&rsquo;s; OpenJML turns the specifications into proof obligations handed to an SMT solver, KeY does semi-automated proof over a similar specification language, and the earlier ESC/Java followed the same idea. This line never became mainstream engineering, and the main reason lies not in tool capability but in the burden of the language itself: Java&rsquo;s aliasing, exceptions, and inheritance make a specification that passes checking often longer than the implementation, and the maintenance cost then outweighs the gain.</p>
-<table>
-<thead>
-<tr>
-<th>Practice</th>
-<th>Where the contract is written</th>
-<th>Who checks it</th>
-<th>Conclusion available</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Eiffel</td>
-<td>language keywords</td>
-<td>checked at each call at runtime</td>
-<td>this call did not violate the contract</td>
-</tr>
-<tr>
-<td>.NET code contracts</td>
-<td>method calls at the top of methods</td>
-<td>runtime checks plus a static checker</td>
-<td>the static checker reports the violations its coverage catches</td>
-</tr>
-<tr>
-<td>Java library calls and <code>assert</code></td>
-<td>argument checks at function entry</td>
-<td>runtime</td>
-<td>the entry condition held for this call</td>
-</tr>
-<tr>
-<td>Java annotations plus static analysis</td>
-<td>type annotations</td>
-<td>compile-time analysis</td>
-<td>nullness and type properties hold on all paths</td>
-</tr>
-<tr>
-<td>Contracts for Java</td>
-<td>expressions in annotations</td>
-<td>runtime, bytecode rewriting</td>
-<td>this call did not violate the contract</td>
-</tr>
-<tr>
-<td>JML with OpenJML, KeY</td>
-<td>annotation-style specifications</td>
-<td>proof obligations handed to solvers or provers</td>
-<td>holds for all legal inputs within the modeled scope</td>
-</tr>
-<tr>
-<td>This article and the ones after</td>
-<td><code>requires</code>, <code>ensures</code></td>
-<td>the solver</td>
-<td>holds for all legal inputs within the modeled scope, plus declared frame conditions</td>
-</tr>
-</tbody>
-</table>
-<p>So this series is not Design by Contract repackaged. The notation is the same and the positions are the same; what differs is the role the two statements play. Under Design by Contract they are runtime checkpoints and documentation for humans, covering the calls that actually happen. Under verification they are universal propositions for a solver to decide, covering every legal input — including the ones never executed. Change the role and the demands on how to write them change with it. The statements must be decidable logical formulas; prose and calls to external functions are unreadable to the solver. The footprint of side effects must be declared separately, or a callee that mutates global state invalidates proofs the caller already made. The standard of strength is different too: a loose runtime check merely misses violations, while a loose proof yields no conclusion and a tight one risks a vacuous pass. Each of these appeared earlier in this article, and engineering contracts mostly never require them.</p>
-<p>Once the contract is written, the question falls to the tools. On what grounds does a tool decide a universal proposition that must hold for all legal inputs? The next article describes what the tools do: they do not directly prove an implementation correct; they prove that no counterexample can be found.</p>
+<p>Telling a contract gap from a code error hinges on whether the first call can really return 255. For input 100 the contract allows that result while the code only ever returns 101. Put the plus-one guarantee into the contract and the original <code>twice</code> is proved correct for every legal input. Widen the input range to include 254 and the code does produce 255 — then the range or the implementation must change.</p>
+<p>The next article covers how verification tools turn these proof obligations into a search for counterexamples.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Floyd, <a href="https://doi.org/10.1090/psapm/019/0235771"><em>Assigning Meanings to Programs</em></a> (1967) and Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a> (1969) — the origin of the precondition/postcondition notation.</li>
-<li>Meyer, <a href="https://bertrandmeyer.com/OOSC2/"><em>Object-Oriented Software Construction</em></a> — the full account of Design by Contract: preconditions, postconditions, invariants, and class invariants.</li>
-<li>Microsoft, <a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts"><em>Code Contracts (.NET Framework)</em></a> — the rare engineering facility pairing contracts with a static checker; the same documentation states the support ends with .NET 5.</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-03-where-preconditions-go/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</title><link>https://dliting.github.io/articles/verification-02-is-assert-enough/</link><![CDATA[<p>The question this article answers is concrete: since tests cannot cover every input, is it enough to write a few more assertions inside the function? It is not. A runtime assertion certifies one execution, a static assertion certifies one piece of code, and a contract promises a universal relation between input and output. Of the three, only the contract travels between functions as a reusable proof step. Below, first how far each kind of assertion reaches and why neither can state a relation between functions; then what a constraint gains when moved onto the signature, how build configuration changes an assertion&rsquo;s effect, and where assertions still earn their place.</p>
-<p>The usual story goes like this. During review someone notes &ldquo;this function&rsquo;s length field could exceed the cap, add an assertion,&rdquo; and the author adds one line at the top of the function. Tests pass, review passes. Six months later the same out-of-bounds shows up in production. That assertion does not exist in the deployed binary — the release build stripped it entirely; and even where it is kept, the path on which the violation happens never reaches it.</p>
-<h2>1. A runtime assertion only covers the execution that reaches it</h2>
-<p>Back to the question, the first layer to look at is the runtime assertion. It answers for a single execution, and the range it covers is set by the path that execution actually took.</p>
-<p>A runtime assertion is evaluated every time execution reaches it, and it answers for that execution alone. If an input never walks to that line — a branch not taken, an early return — it performs no check at all. C&rsquo;s <code>assert</code> and Java&rsquo;s <code>assert</code> are both of this kind.</p>
-<p>So the scale of testing never changes its coverage. Passing every sample only says these inputs did not trigger the problem; the defect sits in the inputs never executed. Coverage cannot patch this either, because it measures statements and branches, not the input space.</p>
-<h2>2. A compile-time assertion sees code, not data</h2>
-<p>Since runtime assertions are hostage to the execution path, moving the check to compile time looks like a natural idea. The road is real, its reach is narrow, and the travelers are static assertions: C11&rsquo;s <code>_Static_assert</code>, C++11&rsquo;s <code>static_assert</code>, D&rsquo;s <code>static assert</code>, Rust&rsquo;s <code>assert!</code> in a constant-evaluation context, and Zig&rsquo;s checks with <code>@compileError</code> inside <code>comptime</code> blocks all belong here. The condition must be a constant expression; if it fails, compilation fails; if it holds, no code is generated at all.</p>
-<p>Constant expressions draw the line around what is decidable: the size and layout of a type, relations between constants, properties of template arguments. For example, <code>static_assert(sizeof(Header) == 16)</code> catches someone changing the struct&rsquo;s size, but cannot catch a runtime length field over its cap.</p>
-<h2>3. Neither kind can state a relation</h2>
-<p>The real limit of assertions is composition. To see it, first introduce a notation <code>{P} f {Q}</code>, read &ldquo;if precondition <code>P</code> holds before the call, then postcondition <code>Q</code> holds after function <code>f</code> executes.&rdquo; This is a Hoare triple, the standard form for describing function behavior. It states partial correctness only; whether <code>f</code> terminates is argued separately.</p>
-<p>With this form, the verification results of two functions merge. If <code>{P} f {Q}</code> and <code>{Q} g {R}</code> both hold, then <code>{P} f; g {R}</code> holds, where <code>f; g</code> means running <code>f</code> and then <code>g</code>. The inference is the sequencing rule, and compositional verification rests on it.</p>
-<p>In real composition, one function&rsquo;s postcondition rarely matches the next function&rsquo;s precondition verbatim, and the consequence rule closes the gap: preconditions may be strengthened, postconditions weakened. Weaken a postcondition and the next function cannot use it; strengthen it and it becomes hard to verify. That trade-off is the core of contract design.</p>
-<p>An assertion cannot state such a <code>Q</code>. The difference is not the form but what appears in the proposition. An assertion can be written as a triple, say <code>{true} assert(P) {P}</code>, but it is a statement about a single execution: a runtime assertion can only take the values of the current run, has no notion of prior state, and cannot relate a return value to an argument; a static assertion evaluates at compile time, with no input data to look at. A hundred functions each run once with every assertion passing says only that those hundred executions triggered no problem; no conclusion about the composition of calls follows.</p>
-<p>A contract can serve as <code>Q</code> because its clauses are relational statements. <code>requires x &lt; 255</code> constrains the argument; <code>ensures result &gt; x</code> relates the return value to the argument, where <code>x</code> here means the argument&rsquo;s value at the moment of the call; if the function rewrites heap state, the postcondition uses <code>old(expression)</code> to refer to the value from before entry. The formal parameters appear in the clauses as free variables, bound to no particular execution. Taking all legal inputs as the range of that free variable, a clause is itself a universal proposition, which is why it can be quantified, reused, and proved.</p>
-<p>Figure 1 sets the two situations side by side: on the left assertions are each true yet never chain together; on the right contract clauses serve as premises for the next step.</p>
-<p><img alt="Figure 1. True assertions that never form a chain; only contract clauses with free variables pass results on" src="/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png" /></p>
-<p><em>Figure 1. Runtime assertions can each be true and still never form a complete proof chain. A contract clause, carrying its free variables, hands one function&rsquo;s promise to the next function as its premise.</em></p>
-<p>There is a second class of interface constraint that an assertion can at best check once for one execution, never turn into a promise to the caller. A function commits to &ldquo;modify only these locations; everything else passed in stays unchanged.&rdquo; Such constraints are frame conditions, and they state what does <em>not</em> happen. A runtime assertion can snapshot memory and diff the other objects, but that holds for this execution and these objects only; it does not generalize to all legal inputs and cannot be reused by callers. A static assertion cannot see runtime state changes at all. Without a frame condition, callers must assume every object may be modified, and no fact known between two calls survives.</p>
-<h2>4. Placement decides who can read it and who can use it</h2>
-<p>The first three sections were about force: how many inputs an assertion covers, whether its result can be reused. This section is about position: who can read the constraint. Together the two decide a constraint&rsquo;s real scope.</p>
-<p>An assertion inside a function body is invisible to callers. A caller reading only the header does not know the implementation contains <code>assert(x &lt; 255)</code>, and static checkers cannot judge the requirement at call sites. A static assertion can be written into a header where includers read it, but it states a property of this code, not a requirement on the caller.</p>
-<p>The same constraint placed in different positions buys different capability. <code>x &lt; 255</code> on the first line of a function is a debugging aid; written into the function&rsquo;s signature it becomes part of the interface. Callers can read it, call sites can check it automatically, and tools can verify it together with the implementation — and when static verification passes, its scope is all legal inputs instead of one execution. It also does not vanish with a build-configuration switch, while a runtime assertion can be switched off entirely in a release build.</p>
-<p>Position also decides what the constraint is on each side of the call. The same precondition is an obligation to prove at the call site, and a fact to use directly inside the called function&rsquo;s body. An assertion has no such double life; it acts only inside the body.</p>
+<li><a href="https://www.openjml.org/tutorial/MethodCalls">OpenJML: method calls and modular verification</a></li>
+<li><a href="https://www.openjml.org/tutorial/RACCompilation">OpenJML: runtime assertion checking</a></li>
+<li><a href="https://www.openjml.org/tutorial/FrameConditions">OpenJML: frame conditions</a></li>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-03-where-preconditions-go/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 2): From Assertions to Proofs</title><link>https://dliting.github.io/articles/verification-02-is-assert-enough/</link><![CDATA[<p>If the assertions from the tests are moved inside the function, checking the return value on every call, is that enough to make the function correct for every legal input?</p>
+<p>A runtime check alone cannot manage it. It can catch that this call computed a wrong answer, but it cannot foresee what the next input will do. <strong>Hand the same assertion to a static verification tool, and you can ask it to prove that the assertion holds every time the program reaches that point.</strong></p>
+<p>This article first looks at what runtime assertions and compile-time assertions can each check, then uses three lines of code to show how a verification tool proves an assertion and reuses it in the reasoning that follows.</p>
+<h2>1. Putting the check inside the function</h2>
+<p>The paging function from the previous article has an error that is easy to miss. Computing <code>total + page_size - 1</code> in 32-bit unsigned arithmetic can wrap the intermediate result. Now write the condition that decides whether the page count is correct directly into the function.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="mh">0xFFFFFFFF</span> <span class="ow">and</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">page_size</span> <span class="o">&lt;=</span> <span class="mh">0xFFFFFFFF</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;invalid total or page size&quot;</span><span class="p">)</span>
+
+    <span class="n">pages</span> <span class="o">=</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mh">0xFFFFFFFF</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="k">assert</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+    <span class="k">return</span> <span class="n">pages</span>
+</code></pre></div>
+
+<p>Both arguments are assumed to be integers here. The page count is computed with 32-bit wraparound simulated, while the assertion checks with Python integers that the pages suffice and that one page fewer would not.</p>
+<p><code>page_count(10, 0)</code> is rejected by the entry <code>if</code>. A page size of 0 is an input error the caller can foresee, and the function reports it by raising an exception.</p>
+<p><code>page_count(0xFFFFFFFF, 2)</code> has perfectly legal input, yet the computed page count is 0. With assertions enabled, the program raises <code>AssertionError</code> before returning. Here the implementation violates a condition it is supposed to meet itself.</p>
+<p>Once these two kinds of check are mixed, the program&rsquo;s observable behavior can shift with build or startup options. Run under <code>python -O</code>, for instance, and the <code>if</code> still rejects illegal inputs while the <code>assert</code> never executes, so the wrong page count of 0 goes straight back to the caller.</p>
+<h2>2. Side effects of turning assertions off</h2>
+<p>With a runtime assertion enabled, every execution that reaches it evaluates the condition against the current values. Moving it into the function means every call that passes this point is checked, including inputs the tests never thought of. But until an input actually shows up, the program reports nothing early because of it.</p>
+<p>Languages do not treat assertions the same way by default.</p>
 <table>
 <thead>
 <tr>
-<th>Device</th>
-<th>Checked when</th>
-<th>What it covers</th>
-<th>Visible to callers</th>
-<th>Production cost</th>
-<th>Where problems surface</th>
+<th>Language</th>
+<th>When runtime assertions take effect</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>tests</td>
-<td>when tests run</td>
-<td>the selected samples</td>
-<td>no</td>
-<td>none</td>
-<td>CI</td>
+<td>C and C++</td>
+<td>With the assert header included, defining <code>NDEBUG</code> stops <code>assert</code> from evaluating</td>
 </tr>
 <tr>
-<td>runtime assertion</td>
-<td>when the line executes</td>
-<td>one execution</td>
-<td>no</td>
-<td>yes</td>
-<td>production</td>
+<td>Java</td>
+<td>Off by default; <code>-ea</code> at startup enables assertions in application code</td>
 </tr>
 <tr>
-<td>static assertion</td>
-<td>at compile time</td>
-<td>compile-time decidable conditions</td>
-<td>no, it constrains the code</td>
-<td>zero</td>
-<td>the build</td>
-</tr>
-<tr>
-<td>contract</td>
-<td>statically at write or build time, optionally also at runtime</td>
-<td>all legal inputs when verified statically</td>
-<td>yes</td>
-<td>can be zero</td>
-<td>before commit (with runtime checks, same as assertions)</td>
+<td>Rust</td>
+<td><code>assert!</code> stays active in optimized builds; <code>debug_assert!</code> depends on the debug-assertions flag</td>
 </tr>
 </tbody>
 </table>
-<p>The last row is the one that matters most in this table. However capable the first three are, their conclusions cover only one execution or one piece of code; only the contract row covers all legal inputs. That coverage is not free: whoever writes a contract must first write out the specification.</p>
-<h2>5. Build configuration, side effects, and stated assumptions</h2>
-<p>A runtime assertion&rsquo;s fate follows the build configuration. C&rsquo;s <code>assert</code> disappears entirely once <code>NDEBUG</code> is defined; Java&rsquo;s <code>assert</code> is off by default and needs <code>-ea</code>, and when off the expression is not even evaluated; Go has no built-in assertion, which the official FAQ says is a deliberate trade-off; Rust splits the idea into two macros, <code>assert!</code> always live and <code>debug_assert!</code> inactive in builds that disable debug assertions. Static assertions ignore those switches, at the price of never constraining runtime data.</p>
-<p>Runtime assertions are not free, least of all inside hot loops. Harder to trace than the cost is the side effect. If the assertion expression contains a call or an assignment — <code>assert(next_offset() &gt; 0)</code> — disabling assertions cancels that call too, and program behavior changes in a way that looks unrelated to the original problem.</p>
-<p>Turning assertions off costs more than a lost check. The same bad data enters two builds: the one with assertions aborts immediately; the one without carries on in an illegal state, and by the time it fails, the scene and the root cause are far apart. The trouble with using assertions for input validation is exactly this: an input the interface should have rejected is deferred to failure deep inside the implementation.</p>
-<p><code>assume</code> in verification tools is often lumped together with assertions, but the two take opposite attitudes toward premises. <code>assume</code> states a premise without checking it; if the premise is false, the conclusions after it are void, and the built-ins compilers provide carry the same risk. An assertion checks the premise and aborts on failure. Treating an assertion as an optimization hint confuses precisely these two things.</p>
-<h2>6. Where assertions still belong</h2>
-<p>Runtime assertions are cheap, immediate, and tool-free, and remain the right tool for local properties of the form &ldquo;the intermediate state here must hold.&rdquo; Static assertions answer at build time and suit &ldquo;this kind of code shape should not appear.&rdquo; Both share the same limitation: each acts at a single program point, and neither can become an agreement on the interface.</p>
-<p>To make a constraint hold for all legal inputs, it has to move onto the interface. What belongs in the two positions on the signature is left to the article on preconditions and postconditions.</p>
-<h2>Further reading</h2>
-<ul>
-<li>Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a> (1969) — the axiomatic treatment of assertions, eight pages in full; the triple and the sequencing rule in section 3 both come from it.</li>
-<li>Reynolds, <a href="https://doi.org/10.1109/lics.2002.1029817"><em>Separation Logic: A Logic for Shared Data Structures</em></a> (2002) — the frame rule of separation logic is the inference basis for frame conditions, explaining why parts disjoint from the modified region keep holding; specifications usually write such constraints as <code>modifies</code> or <code>assigns</code> lists.</li>
-<li>The language standards show the line directly: in the <a href="http://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11 standard draft</a>, <code>_Static_assert</code> and <code>assert</code> live in separate parts, one evaluated at compile time, the other at run time.</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-02-is-assert-enough/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim</title><link>https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/</link><![CDATA[<p>All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete function to show where that gap comes from, why adding more test samples cannot close it, and why the question becomes answerable once &ldquo;holds for all inputs&rdquo; is posed as a proposition and handed to a solver to decide.</p>
-<p>Start with an error pattern that really happened. A function computing a page count had hundreds of unit test cases, a million random runs, all passing. After release it returned a negative page count on some customer&rsquo;s data.</p>
-<p>The function that broke is a single line, the common way to round a total up into a page count.</p>
-<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
+<p>Turning assertions off can make the condition expression itself disappear. Suppose the C++ below reads one byte from an input stream, and everything looks fine during testing.</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="n">ch</span><span class="p">;</span>
+<span class="n">assert</span><span class="p">((</span><span class="n">ch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fgetc</span><span class="p">(</span><span class="n">stream</span><span class="p">))</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">EOF</span><span class="p">);</span>
+</code></pre></div>
+
+<p>With <code>NDEBUG</code> defined, the program reads not a single byte and <code>ch</code> is never assigned. If the function should return <code>false</code> at end of file or on a read failure, write it plainly instead.</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="n">ch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fgetc</span><span class="p">(</span><span class="n">stream</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ch</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">EOF</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nb">false</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
 
-<p>Some variant of it sits in almost every backend project. The addition is where it breaks: <code>total + page_size - 1</code> overflows when the arguments approach the limit. Take 32-bit signed integers: with <code>total</code> at 2147483647 and <code>page_size</code> at 2, the intermediate result 2147483648 is out of range, and common implementations wrap it in two&rsquo;s complement to -2147483648; dividing by 2 then yields a negative number. The standard calls this overflow undefined behavior — the compiler is free to produce something else, and what happens depends on the implementation.</p>
-<p>Errors like this share one trait. They sit outside the &ldquo;reasonable range&rdquo; the tests covered. The overflow is only the symptom; the harder part is that the failure cannot be reached at all inside the range those tests sampled. Below: first where a test&rsquo;s input range comes from, then why the checking condition goes wrong together with the implementation, and finally how another family of methods sidesteps &ldquo;picking samples&rdquo; altogether.</p>
-<h2>1. People choose the input range</h2>
-<p>In the test code below, <code>page_count</code> is an equivalent Python version of the C function above, and the input bounds are the two upper limits estimated from the business scale.</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<p>Even when some errors are checked only in debug builds, operations like reading data or advancing a cursor should run on their own. Otherwise, while hunting a fault, enabling assertions can make the fault vanish.</p>
+<h2>3. What compile time can check</h2>
+<p>If some inputs are so hard to reach in tests, can the compiler catch problems earlier? C++&rsquo;s <code>static_assert</code> really does deliver a verdict at compile time, provided the condition can be evaluated there.</p>
+<p>Say a file format stores the page size in a 16-bit unsigned field. If the size is a configuration constant fixed at compile time, the code can check directly whether it fits the field.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">constexpr</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span><span class="p">;</span>
+<span class="k">static_assert</span><span class="p">(</span><span class="n">page_size</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">65535</span><span class="p">,</span>
+<span class="w">              </span><span class="s">&quot;page size out of range&quot;</span><span class="p">);</span>
+</code></pre></div>
 
+<p>Change 1000 to 70000 and the build fails. Replace <code>page_size</code> with a runtime variable read from a request, and putting it in <code>static_assert</code> also fails the build. The two failures mean different things. The first says the condition is false; the second says the expression does not qualify as a constant expression at all.</p>
+<p>That is the line between a <strong>static assertion</strong> and the static verification that comes next. The former evaluates a known constant; the latter must derive its conclusion from known conditions while the arguments&rsquo; concrete values are still undetermined.</p>
+<h2>4. How an assertion becomes a proof step</h2>
+<p>Below is verification pseudocode. <code>x</code> and <code>y</code> are interpreted as mathematical integers, with machine-integer overflow set aside for now. <code>assume</code> marks a hypothesis accepted in the reasoning; <code>assert</code> marks a condition to be proved.</p>
+<div class="codehilite"><pre><span></span><code>assume x &gt;= 0
+y = x + 1
+assert y &gt; 0
+</code></pre></div>
+
+<p>Run it with <code>x = 2</code>, get <code>y = 3</code>, and the check ends there. A verification tool instead keeps <code>x</code> symbolic. It knows <code>x ≥ 0</code> and <code>y = x + 1</code>, so the goal <code>y &gt; 0</code> reduces to a simple question.</p>
+<blockquote>
+<p>Whenever <code>x ≥ 0</code>, is <code>x + 1 &gt; 0</code> certain?</p>
+</blockquote>
+<p>The reasoning used the meaning of the assignment without ever picking a value for <code>x</code>. Change the last line to <code>assert y &gt; 1</code> and the run with <code>x = 2</code> still passes, while <code>x = 0</code> makes the assertion fail.</p>
+<p><img alt="Figure 1. For the same increment code, the left runs input 2 while the right derives y positive from x nonnegative. With the assertion changed to y greater than 1, the left still passes and the right finds the counterexample x equals 0." src="/assets/img/verification-02-is-assert-enough/fig-02-composability-en.png" /></p>
+<p><em>Figure 1. What one and the same assertion means in a single run versus static verification; the last row contrasts the strengthened assertion.</em></p>
+<p>In 1969, C. A. R. Hoare gave a rule of inference for assignment while discussing program proofs. In the notation now called the <strong>Hoare triple</strong>, the reasoning above is written</p>
+<div class="codehilite"><pre><span></span><code>{ x &gt;= 0 }  y := x + 1  { y &gt; 0 }
+</code></pre></div>
+
+<p>The assignment sits in the middle, with the condition to hold beforehand on the left and the condition to guarantee after normal termination on the right. Reading with the code, <code>x ≥ 0</code> establishes <code>y &gt; 0</code>. Reading backwards shows what the assignment rule is for. To make <code>y &gt; 0</code> hold after the assignment, substitute the right-hand side of the assignment for <code>y</code>, and the obligation before the assignment is <code>x + 1 &gt; 0</code>.</p>
+<p>The same rule applies to the paging function. Only, substituting for <code>pages</code> must carry the low-32-bit masking along. Skip that step and the proof is about a different program.</p>
+<h2>5. Assertion versus assumption</h2>
+<p>Now suppose one more line follows the increment, computing <code>100 / y</code>. The tool must also rule out division by zero. The <code>y &gt; 0</code> just proved comes in handy: as long as <code>y</code> has not changed, <code>y ≠ 0</code> follows from it.</p>
+<p>That is one reason to place assertions in the middle of a function. When verifying a Java method with OpenJML, for example, a complex computation can be split into steps, each with an intermediate condition written down as a JML <code>assert</code>. The tool proves the assertion, then uses it to derive the next step.</p>
+<p>What if an assertion is hard to prove — does swapping <code>assert</code> for <code>assume</code> work? Drop the opening bound on <code>x</code> and look at the case that keeps the assertion.</p>
+<div class="codehilite"><pre><span></span><code>y = x + 1
+assert y != 0
+z = 100 / y
+</code></pre></div>
+
+<p>With <code>x = -1</code>, <code>y</code> is exactly 0, and the tool cannot prove the assertion. Change it to <code>assume y != 0</code>, and the tool only keeps considering the cases where <code>y</code> is nonzero. The division check passes, but the input <code>x = -1</code> has quietly left the reasoning.</p>
+<p>The difference: <strong>an assertion demands a reason; an assumption uses the condition as the reason directly.</strong> The <code>assume</code> here is the logical hypothesis of verification languages. C++23 has a same-named <a href="https://eel.is/c++draft/dcl.attr.assume">optimization hint</a>; the two serve different purposes, and neither is a runtime input check.</p>
+<h2>6. From internal assertions to interface contracts</h2>
+<p>Split the opening paging function into two layers. The outer layer keeps the <code>if</code> and checks both argument ranges; the inner layer only computes the page count. Take one requirement alone: the caller must guarantee <code>page_size &gt; 0</code>. When verifying the inner function, should that condition be written as <code>assert</code> or as <code>assume</code>?</p>
+<p>As an internal assertion, the tool must prove it at the entry, and an integer type alone cannot rule out 0. As an assumption, the tool never checks whether any caller passed 0.</p>
+<p>Written as the interface precondition <code>requires page_size &gt; 0</code>, the two duties connect. The function body may use it when being verified, and every call site must prove it. The <code>if</code> in the outer function supplies exactly the evidence. The next article turns to the other direction, how a caller uses what a function promises about its return value.</p>
+<h2>Further reading</h2>
+<ul>
+<li>Hoare, <a href="https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf">An Axiomatic Basis for Computer Programming</a>, 1969.</li>
+<li>OpenJML, <a href="https://www.openjml.org/tutorial/AssertStatement">assertions</a> and <a href="https://www.openjml.org/tutorial/AssumeStatement">assumptions</a>.</li>
+<li>Python documentation, <a href="https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement">the assert statement</a>.</li>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-02-is-assert-enough/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim</title><link>https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/</link><![CDATA[<p>A paging function of a single line of code passed a million random runs without a hitch. Given a different set of inputs, it computed forty-something billion records into zero pages. What kind of test case finds that?</p>
+<p>For tests to catch an error, two problems have to be solved at once. <strong>Which inputs trigger the error, and once the result is in hand, what do you rely on to call it wrong?</strong> This article uses the paging computation to show how to distill, from the business requirement, a correctness condition that serves both testing and proving.</p>
+<h2>1. One more record, two billion fewer pages</h2>
+<p>Let <code>total</code> be the number of records and <code>page_size</code> the maximum records per page. A final partially filled page still counts as one page, and an empty result returns 0. The common formulation adds <code>page_size - 1</code> to the total and then does integer division.</p>
+<p>Assume both arguments are 32-bit unsigned integers, with page size at least 1. Python&rsquo;s own integers do not overflow at 32 bits, so the code below keeps only the low 32 bits with <code>&amp; MASK</code>, simulating unsigned wraparound.</p>
+<div class="codehilite"><pre><span></span><code><span class="n">MASK</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>The interface accepts any total in the whole 32-bit unsigned range. When writing the test, we narrowed the total to ten thousand and the page size to at most one thousand, matching everyday business scale, and generated one million random input pairs inside that box. To compute the expected value independently, the test uses <code>divmod</code> to find how many full pages fit and whether a remainder is left over.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">random</span><span class="w"> </span><span class="kn">import</span> <span class="n">Random</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">Random</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1_000_000</span><span class="p">):</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10000</span><span class="p">)</span>
-    <span class="n">page_size</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10_000</span><span class="p">)</span>
+    <span class="n">page_size</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1_000</span><span class="p">)</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 
-<p>A million cases, all passing. But what they checked was <code>total</code> at most ten thousand and <code>page_size</code> at most one thousand. Those two bounds were not read off the function; the test author estimated them from the business — a thousand rows per page, fewer than ten thousand rows in total, comfortably inside range.</p>
-<p>The function&rsquo;s real domain is the pair of 32-bit integers, about 1.8×10¹⁹ combinations. Every input that test could possibly draw falls inside ten million of them, less than one part in a trillion. The error lives on the uncovered side.</p>
-<p>Widen the bounds to <code>INT_MAX</code> and the odds rise sharply: sampling both arguments independently and uniformly over <code>[1, INT_MAX)</code>, the probability that their sum exceeds the limit approaches one half. But even a hit leaves a second problem to solve.</p>
-<h2>2. A hit is useless without an independent check</h2>
-<p>Random testing needs a checking condition, an assertion that decides whether the result is right. The condition the test above uses is:</p>
-<div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
-</code></pre></div>
-
-<p>Left and right are the same formula. The implementation and the checking condition use the same arithmetic; when the implementation is wrong, the condition is wrong with it, and the two mistakes corroborate each other while the test still passes.</p>
-<p>Testing has a name for this, the test oracle problem, meaning the ground for deciding &ldquo;is this result right&rdquo; may itself be unreliable. It is not limited to random testing. Any scheme that uses the same formula as both implementation and baseline is exposed, such as checking code against data the code itself processed.</p>
-<p>To actually catch this error, the checking condition has to come from outside the function: &ldquo;the page count cannot be negative,&rdquo; or &ldquo;pages times page size is at least the total.&rdquo; Such statements are independent of the implementation, which is what lets them detect an implementation error at all.</p>
-<p>So testing has to get two things right at once, first picking inputs that fail, then writing a condition that recognizes the failure. Both depend on human judgment, and human judgment misses exactly the same spot.</p>
-<h2>3. Once parameters multiply, combinations stop working</h2>
-<p>With one or two parameters, enumerating boundary values is still feasible. The technique of taking boundary values and combining them is called <strong>boundary value analysis</strong>, and it works only when there are few parameters and each has clear boundaries. Every added parameter multiplies the cost exponentially, a phenomenon called <strong>combinatorial explosion</strong>. Suppose each parameter takes just five representative values, namely zero, one, the maximum, the maximum minus one, and a typical business value. Then:</p>
+<p>All one million checks passed. Now fix the page size at 2 and compare two calls whose totals differ by one.</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">Parameters</th>
-<th style="text-align: right;">Combinations</th>
-<th>Feasibility</th>
+<th style="text-align: right;">Total records</th>
+<th style="text-align: right;">Correct pages</th>
+<th style="text-align: right;">Actual return</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">25</td>
-<td>by hand</td>
+<td style="text-align: right;">4,294,967,294</td>
+<td style="text-align: right;">2,147,483,647</td>
+<td style="text-align: right;">2,147,483,647</td>
 </tr>
 <tr>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">3125</td>
-<td>needs a script</td>
-</tr>
-<tr>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">9765625</td>
-<td>runs, but no one can read the results</td>
-</tr>
-<tr>
-<td style="text-align: right;">20</td>
-<td style="text-align: right;">9.5×10¹³</td>
-<td>not feasible</td>
+<td style="text-align: right;">4,294,967,295</td>
+<td style="text-align: right;">2,147,483,648</td>
+<td style="text-align: right;">0</td>
 </tr>
 </tbody>
 </table>
-<p>The numbers are illustrative; different parameters have different numbers of boundary values.</p>
-<p>And that only covers &ldquo;each parameter at its own boundary.&rdquo; Real errors often live in combinations. The overflow fires when the two arguments&rsquo; sum crosses the limit, so with <code>total</code> at the ceiling even <code>page_size</code> = 2 triggers it, while inside the estimated business range no pairing comes close. What triggers the error is not any single parameter&rsquo;s boundary but the line two parameters draw together. Covering such combinations means taking the actual Cartesian product — every value of every parameter paired with every value of the others — so the table above is already optimistic.</p>
-<p>&ldquo;Widening the range a bit&rdquo; therefore eases the symptom without changing the nature of the problem. Testing always judges on a finite sample, and how the sample was picked decides what the test can see.</p>
-<p><img alt="Figure 1. Two ways of asking: run finitely many inputs one at a time, or ask once whether a counterexample exists" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png" /></p>
-<p><em>Figure 1. Two ways of asking. The left runs a finite set of inputs one by one; the right asks in one shot whether a counterexample exists. The red region is where the overflow actually happens, and sampling usually never reaches it.</em></p>
-<h2>4. Change the question</h2>
-<p>Testing asks: <strong>is the result right for this input?</strong> Each question eliminates one input. Covering the whole input space means asking about every input.</p>
-<p>Dijkstra&rsquo;s 1972 Turing Award lecture, <em>The Humble Programmer</em>, contains a line that has been quoted for fifty years: program testing can be a very effective way to show the presence of bugs, but is hopelessly inadequate for showing their absence. His remedy was proofs written by people. Between 1972 and the writing of this article (2026) more than half a century has passed, and the sentence still holds; only now the second half has tools that can take over.</p>
-<p>The other question is: <strong>does there exist an input for which the result is wrong?</strong> This is a question about the whole, and it has only three answers, namely find such an input, prove none exists, or fail to answer at all (the tool neither finds a counterexample nor proves absence). This way of asking is not new; critical modules in compilers, cloud infrastructure, and chip design have relied on it for years.</p>
-<p>The first two answers are both stronger than any conclusion testing can produce:</p>
+<p>On the second call the numerator before the division is exactly 2³², and its low 32 bits are all zero. The correct page count fits comfortably in a 32-bit unsigned integer; it is the intermediate result that fails.</p>
+<h2>2. Which inputs the random test missed</h2>
+<p>Write <code>M = 2³² - 1</code> for the largest 32-bit unsigned integer. The largest numerator the test ever produces is <code>10,000 + 1,000 - 1 = 10,999</code>. As long as the generator&rsquo;s range stays the same, another hundred million runs will never touch the wraparound.</p>
+<p>Is it then enough to test 0, 1, and the maximum value? Write down the condition under which the numerator leaves the representable range, and the boundary becomes plain.</p>
+<div class="codehilite"><pre><span></span><code>total + page_size - 1 &gt; M
+</code></pre></div>
+
+<p>The comparison here is over mathematical integers. Equivalently, once the page size is fixed, the last total that still computes correctly is <code>M - (page_size - 1)</code>. Change the page size from 2 to 100 and the first wrong input moves from <code>M</code> earlier to <code>M - 98</code>.</p>
+<p><img alt="Figure 1. A diagonal in the input plane splits the correct region from the wraparound region. Fixing the page size, take adjacent totals on either side of the line to build a test pair." src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png" /></p>
+<p><em>Figure 1. The wraparound boundary of the paging formula depends on both parameters; the right side zooms in on the two adjacent inputs at a page size of 100.</em></p>
+<p>If each argument is sampled independently and uniformly over its full legal range, the probability of landing in the wraparound region approaches one half, and this error is easy for such a random test to find. The earlier million runs all passed only because the generator covered a tiny patch in the bottom-left corner.</p>
+<p>In practice the relation itself suggests the inputs. With page size 1 the numerator is just the record total and cannot wrap. With page size above 1, compute the boundary first, then test the boundary value and the next legal value after it. At 100 records per page, that means testing <code>M - 99</code> and <code>M - 98</code>. In boundary value analysis, besides the upper and lower limits of a single parameter, <strong>relations between parameters also form boundaries.</strong></p>
+<h2>3. How to tell a correct page count from a wrong one</h2>
+<p>The error-triggering input is now at hand. What happens if a test checks the result with the assertion below?</p>
+<div class="codehilite"><pre><span></span><code><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span> <span class="o">=</span> <span class="n">MASK</span><span class="p">,</span> <span class="mi">2</span>
+<span class="n">pages</span> <span class="o">=</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">pages</span> <span class="o">==</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>The assertion passes. Both sides of the equals sign truncated the numerator to 0. Testing calls the basis for judging a result right or wrong the <strong>test oracle</strong>. The <code>divmod</code> from the opening test recognizes this error precisely because it does not repeat the possibly wrapping addition that lives in the code under test.</p>
+<p>What if you would rather not rewrite the paging algorithm to check it? Go straight from the requirement.</p>
+<p>Take 10 records with 3 per page. Require only that &ldquo;all pages hold all the records,&rdquo; and 4, 5, even 100 pages all pass. One condition is missing, that one page fewer would not hold them. The two conditions together pin down the correct page count uniquely.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">valid_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">,</span> <span class="n">pages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>The right-hand side guarantees the records fit; the left guarantees the page count is minimal. When the total is 0, plugging in <code>pages = 0</code> gives <code>-page_size &lt; 0 &lt;= 0</code>, which holds as well.</p>
+<p>Python&rsquo;s full integer precision is kept here on purpose. If the check also used 32-bit unsigned arithmetic, zero minus one would wrap, and pages multiplied by page size could overflow too.</p>
+<h2>4. From test cases to a universal statement</h2>
+<p>With <code>valid_count</code> in hand, drop it into the earlier random loop and check each return value. Now the test only states what property a correct result must satisfy, instead of precomputing an answer for every input.</p>
+<p>In 2000, Koen Claessen and John Hughes showed, in the paper introducing the Haskell testing tool QuickCheck, how to write properties as programs and let the tool generate inputs and check them. The approach is now known as <strong>property-based testing</strong>. The input generator and the property improve independently. Keep the same <code>valid_count</code> and you can alternate between everyday inputs and inputs near the boundary.</p>
+<p>The same property can also be the target of a program proof. You only have to state its range explicitly.</p>
+<blockquote>
+<p>For every integer with <code>0 ≤ total ≤ M</code> and <code>1 ≤ page_size ≤ M</code>, let <code>pages = page_count(total, page_size)</code>; then <code>valid_count(total, page_size, pages)</code> holds.</p>
+</blockquote>
+<p>A statement that asserts something of every value in a range is a <strong>universal statement</strong>. To refute it, the first input from the opening table, the one returning 0, is enough. To prove it, however many spot checks pass, as long as unchecked inputs remain you need a reason they satisfy the requirement too.</p>
+<h2>5. A different algorithm, and how to be sure it is right</h2>
+<p>Since the addition is where things break, divide first.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count_fixed</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>This is exactly the algorithm the opening test used as its oracle. To decide whether it works for all legal inputs, start from the definition of integer division. Write <code>q</code> for the quotient, <code>r</code> for the remainder, and <code>s</code> for the page size; then <code>total = q × s + r</code> with <code>0 ≤ r &lt; s</code>.</p>
 <ul>
-<li>finding such an input yields a reproducible counterexample, far more precise than &ldquo;some case failed&rdquo;;</li>
-<li>proving none exists means the function holds on all legal inputs, with respect to the properties the checking condition states. That is a conclusion testing cannot reach.</li>
+<li>If <code>r = 0</code>, the returned <code>q</code> pages fill exactly, and one page less holds less than the total.</li>
+<li>If <code>r &gt; 0</code>, <code>q</code> pages cannot hold the remaining <code>r</code> records, and since <code>r &lt; s</code>, one more page suffices.</li>
 </ul>
-<p>Proving absence sounds unrealistic, and it does have a precondition. What the function should do must first be written as a precise, machine-readable statement. Only then does &ldquo;wrong result&rdquo; have a definition, and &ldquo;does such an input exist&rdquo; become a question that can be answered.</p>
-<p>This path has costs:</p>
-<ul>
-<li>you must write a specification, one precise statement of what the function should do. For boundary-sensitive code this usually costs less than investigating one production incident; for a throwaway script it obviously does not pay;</li>
-<li>it covers only properties expressible as logic formulas. Numeric ranges, structural constraints, state invariants (properties that must hold in every legal state) are in scope; performance, availability, and user experience are not;</li>
-<li>the tool can fail to answer. It may time out, or declare the formulation unsupported, and then a person decomposes the problem or supplies an intermediate fact.</li>
-</ul>
-<p>So it complements testing rather than replacing it. Tests confirm the common paths actually run, and specifications cover the parts that &ldquo;cannot be reached by running but must still be right.&rdquo;</p>
-<h2>5. Which code is worth the investment</h2>
-<p>Not every function deserves a specification. A rough rule, consider it when at least two of these hold:</p>
-<ul>
-<li><strong>you can state a checking condition independent of the implementation, and the interaction between parameters is too rich to enumerate in cases</strong>. With only the first half, more cases will do; with only the second, there is no specification to write anyway;</li>
-<li><strong>the cost of being wrong is high</strong>. Money arithmetic, permission checks, index computation, protocol parsing — one mistake is an incident;</li>
-<li><strong>it is called in many places, or reused by others</strong>. A specification written once pays off in proportion to the number of callers.</li>
-</ul>
-<p>Conversely, one-off data scripts and pure forwarding glue fail the first test outright.</p>
-<h2>6. What comes next</h2>
-<p>This article argued only why sampling is not enough; it did not yet say how to stop sampling. The next few articles follow one thread: write &ldquo;what the function should do&rdquo; in machine-readable form, see how questions like &ldquo;is there a counterexample&rdquo; get answered, and then run a first example through an off-the-shelf tool. By then <code>page_count</code> will have become a question you can hand to a tool directly.</p>
-<p>One exercise to leave open: complete one sentence about what <code>page_count</code> should do, starting from &ldquo;the returned page count must satisfy ____.&rdquo; Most people&rsquo;s first instinct is &ldquo;pages times page size is at least the total.&rdquo; That is not wrong, but it is too weak: with total 10 and page size 3, returning 4 pages is right, and returning 5 or 100 satisfies the sentence just as well; illegal inputs like <code>page_size</code> = 0 slip through too. A first specification almost always fails right here, not because it is wrong but because it is not tight enough. How to tighten that sentence is what the contract articles develop, step by step.</p>
+<p>Could that plus one wrap around again? The one is added only when a remainder exists. In that case <code>q + 1 ≤ q × s + r = total ≤ M</code>, so even storing the page count in a 32-bit unsigned integer cannot overflow.</p>
+<p>In his 1972 Turing Award lecture, <em>The Humble Programmer</em>, Dijkstra observed that testing is good at revealing bugs but cannot confirm their absence by sampling. The paging function&rsquo;s inputs are finite, and brute force could in principle check every combination, but there are close to 2⁶⁴ of them. Splitting on whether the remainder is zero explains why the new algorithm works for every single one.</p>
+<p>In Python, <code>assert valid_count(total, page_size, pages)</code> can check the return value directly. But if that assertion were written into the function itself, would it deliver the same guarantee? The next article starts there.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Dijkstra, <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a> (1972 Turing Award lecture) — the origin of &ldquo;testing cannot show the absence of bugs,&rdquo; and why he thought programmers should reach for proofs.</li>
-<li>Myers, <a href="https://doi.org/10.1002/9781119202486"><em>The Art of Software Testing</em></a> (first edition 1979, 3rd edition 2012) — the classic text on test design; reading it makes the boundary of the sampling idea visible.</li>
+<li>Dijkstra, <a href="https://www.cs.utexas.edu/~EWD/ewd03xx/EWD340.PDF">The Humble Programmer</a>, 1972 Turing Award lecture.</li>
+<li>Claessen and Hughes, <a href="https://doi.org/10.1145/357766.351266">QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs</a>, 2000.</li>
 </ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/</guid></item><item><pubDate>Sat, 26 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Guide): From Running to Proving</title><link>https://dliting.github.io/articles/verification-00-why-believe-it-is-right/</link><![CDATA[<p>Program verification rests on formal reasoning rather than dynamic execution: it shows that a program satisfies an explicitly given specification for every input in its domain. &ldquo;Every input&rdquo; is meant in the strict universal sense; it cannot be approximated by sampling a sufficiently large set of tests.</p>
 <p>This series lays out the foundations of program verification. It depends on no particular programming language or verification tool, and it assumes no prior knowledge of mathematical logic. The series is organized around a set of core questions: how to construct checkable properties, the reasoning foundation behind automatic decision procedures, what to do when a decision procedure cannot answer, and the engineering constraints that decide where formal verification actually lands.</p>
 <h2>The verification pressure created by AI-generated code</h2>
@@ -435,7 +421,7 @@
 <h2>What the series does not cover</h2>
 <p>The series has clear boundaries. It binds to no specific language or verification tool; examples use Python calling Z3 purely for reproducibility, not as an endorsement of Python as a verification platform. It is not a tool API tutorial: interfaces churn, while the reasoning machinery underneath stays comparatively stable. It also does not cover how a verifier is engineered. Building verification infrastructure takes contract parsing, incremental proof caching, trusted-base design, and a great deal of other engineering, none of it in scope here. For concurrency we only explain why verification is intrinsically harder than for sequential programs; rely-guarantee reasoning, linearizability, and the rest of the concurrent verification frameworks are not developed here.</p>
 <h2>What you can do after reading</h2>
-<p>The series runs to twenty-one articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:</p>
+<p>The series is currently planned to run to twenty-two articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:</p>
 <p><img alt="Figure 1. The three capability layers and the topics behind each" src="/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map-en.png" /></p>
 <p><em>Figure 1. The three layers and the topics behind each. The layers demand no particular order; judging does not require first being able to read proofs.</em></p>
 <table>
@@ -450,12 +436,12 @@
 <tr>
 <td>Judge</td>
 <td>Decide whether formal verification is worth adopting, whether a tool fits the scenario, and where a &ldquo;passed&rdquo; report is trustworthy</td>
-<td>The limits of testing, assertion scope, contract placement, the solver&rsquo;s three answers, causes of unknown, the capability boundaries of solver families, the dependent-type trade-off</td>
+<td>The limits of testing, assertion scope, contract placement, the solver&rsquo;s three answers, causes of unknown, the capability boundaries of solver families, the applicability limits of static analysis, the dependent-type trade-off</td>
 </tr>
 <tr>
 <td>Read</td>
 <td>Read other people&rsquo;s proofs and verification reports and spot holes in the argument</td>
-<td>Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, aliasing, separation logic</td>
+<td>Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, abstract interpretation and widening, aliasing, separation logic</td>
 </tr>
 <tr>
 <td>Build</td>
@@ -468,7 +454,7 @@
 <h2>Three reading routes</h2>
 <ul>
 <li>
-<p><strong>Judgment track (for architects and tech leads)</strong>: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver&rsquo;s three answers, the boundaries of solver families, and finally the dependent-type route. At the end you understand the tool landscape and can grade how much to trust a verification verdict.</p>
+<p><strong>Judgment track (for architects and tech leads)</strong>: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver&rsquo;s three answers, the boundaries of solver families, and finally the dependent-type route and what static analysis is good and bad at. At the end you understand the tool landscape and can grade how much to trust a verification verdict.</p>
 </li>
 <li>
 <p><strong>Hands-on track (for developers who want to practice)</strong>: read in publishing order. The articles build on each other: problem first, then machinery, then engineering. Skipping ahead tends to leave you with conclusions and no derivations.</p>
@@ -481,7 +467,7 @@
 <h3>Part 1 · Mindset (6 articles)</h3>
 <ul>
 <li>(1) Test boundaries and the universal claim</li>
-<li>(2) Where assertions sit and what they prove</li>
+<li>(2) From assertions to proofs</li>
 <li>(3) Preconditions and postconditions</li>
 <li>(4) Negating the claim and searching for a counterexample</li>
 <li>(5) What a minimal verification script can and cannot do</li>
@@ -506,10 +492,11 @@
 <li>(18) Dependency summaries and incremental caching</li>
 <li>(19) Modeling aliasing, global state, and environment effects</li>
 </ul>
-<h3>Part 4 · The Other Route (2 articles)</h3>
+<h3>Part 4 · Other Routes and Wrap-up (3 articles)</h3>
 <ul>
 <li>(20) Writing specifications into types</li>
-<li>(21) Splitting the work between proofs and tests</li>
+<li>(21) What kind of conclusion static analysis gives</li>
+<li>(22) Splitting the work between proofs and tests</li>
 </ul>
 <h2>What you need before starting</h2>
 <p>Readers need only basic Boolean logic (conjunction, disjunction, negation, implication), the ability to read C-style code, and the knowledge that machine integers have a range. No calculus, and no prior course in discrete mathematics. Wherever a formal construction appears, a runnable example and an intuitive explanation come with it, and no reader is asked to carry out a complex derivation alone. Every symbol and abbreviation is introduced with its full name and a short note.</p>
@@ -568,6 +555,22 @@
 <tr>
 <td>metalanguage</td>
 <td>the layer used to talk about a programming language</td>
+</tr>
+<tr>
+<td>abstract domain</td>
+<td>a representation that compresses value sets into shapes like intervals or polyhedra</td>
+</tr>
+<tr>
+<td>widening</td>
+<td>when the endpoints keep moving outward, push them to infinity; precision traded for termination</td>
+</tr>
+<tr>
+<td>narrowing</td>
+<td>pull the widened result back down along the program&rsquo;s own constraints, recovering some precision</td>
+</tr>
+<tr>
+<td>fixpoint</td>
+<td>the iteration step where nothing changes anymore; the analysis result is exactly that</td>
 </tr>
 </tbody>
 </table>

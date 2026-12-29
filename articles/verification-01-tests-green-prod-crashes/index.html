@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim · DLite's Blog</title>
-<meta name="description" content="All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete functi">
+<meta name="description" content="A paging function of a single line of code passed a million random runs without a hitch. Given a different set of inputs, it computed forty-something ">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:site_name" content="DLite's Blog">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim · DLite's Blog">
-<meta property="og:description" content="All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete functi">
+<meta property="og:description" content="A paging function of a single line of code passed a million random runs without a hitch. Given a different set of inputs, it computed forty-something ">
 <meta property="og:url" content="https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png">
 <meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png">
@@ -31,7 +31,7 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2026-12-28 ·
-        8 min read <a class="langpill on" href="/zh/articles/verification-01-tests-green-prod-crashes/">中文版</a></p>
+        6 min read <a class="langpill on" href="/zh/articles/verification-01-tests-green-prod-crashes/">中文版</a></p>
       <h1>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim</h1>
     </header>
     
@@ -39,111 +39,108 @@
       <p>First published on <a href="https://blog.csdn.net/DLite/article/details/173204630" target="_blank" rel="noopener">CSDN</a>
       on 2026-12-28. <a href="https://blog.csdn.net/DLite/article/details/173204630" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
-    <p>All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete function to show where that gap comes from, why adding more test samples cannot close it, and why the question becomes answerable once &ldquo;holds for all inputs&rdquo; is posed as a proposition and handed to a solver to decide.</p>
-<p>Start with an error pattern that really happened. A function computing a page count had hundreds of unit test cases, a million random runs, all passing. After release it returned a negative page count on some customer&rsquo;s data.</p>
-<p>The function that broke is a single line, the common way to round a total up into a page count.</p>
-<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
-<span class="p">}</span>
+    <p>A paging function of a single line of code passed a million random runs without a hitch. Given a different set of inputs, it computed forty-something billion records into zero pages. What kind of test case finds that?</p>
+<p>For tests to catch an error, two problems have to be solved at once. <strong>Which inputs trigger the error, and once the result is in hand, what do you rely on to call it wrong?</strong> This article uses the paging computation to show how to distill, from the business requirement, a correctness condition that serves both testing and proving.</p>
+<h2>1. One more record, two billion fewer pages</h2>
+<p>Let <code>total</code> be the number of records and <code>page_size</code> the maximum records per page. A final partially filled page still counts as one page, and an empty result returns 0. The common formulation adds <code>page_size - 1</code> to the total and then does integer division.</p>
+<p>Assume both arguments are 32-bit unsigned integers, with page size at least 1. Python&rsquo;s own integers do not overflow at 32 bits, so the code below keeps only the low 32 bits with <code>&amp; MASK</code>, simulating unsigned wraparound.</p>
+<div class="codehilite"><pre><span></span><code><span class="n">MASK</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
 </code></pre></div>
 
-<p>Some variant of it sits in almost every backend project. The addition is where it breaks: <code>total + page_size - 1</code> overflows when the arguments approach the limit. Take 32-bit signed integers: with <code>total</code> at 2147483647 and <code>page_size</code> at 2, the intermediate result 2147483648 is out of range, and common implementations wrap it in two&rsquo;s complement to -2147483648; dividing by 2 then yields a negative number. The standard calls this overflow undefined behavior — the compiler is free to produce something else, and what happens depends on the implementation.</p>
-<p>Errors like this share one trait. They sit outside the &ldquo;reasonable range&rdquo; the tests covered. The overflow is only the symptom; the harder part is that the failure cannot be reached at all inside the range those tests sampled. Below: first where a test&rsquo;s input range comes from, then why the checking condition goes wrong together with the implementation, and finally how another family of methods sidesteps &ldquo;picking samples&rdquo; altogether.</p>
-<h2>1. People choose the input range</h2>
-<p>In the test code below, <code>page_count</code> is an equivalent Python version of the C function above, and the input bounds are the two upper limits estimated from the business scale.</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<p>The interface accepts any total in the whole 32-bit unsigned range. When writing the test, we narrowed the total to ten thousand and the page size to at most one thousand, matching everyday business scale, and generated one million random input pairs inside that box. To compute the expected value independently, the test uses <code>divmod</code> to find how many full pages fit and whether a remainder is left over.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">random</span><span class="w"> </span><span class="kn">import</span> <span class="n">Random</span>
 
+<span class="n">rng</span> <span class="o">=</span> <span class="n">Random</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1_000_000</span><span class="p">):</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10000</span><span class="p">)</span>
-    <span class="n">page_size</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10_000</span><span class="p">)</span>
+    <span class="n">page_size</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1_000</span><span class="p">)</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 
-<p>A million cases, all passing. But what they checked was <code>total</code> at most ten thousand and <code>page_size</code> at most one thousand. Those two bounds were not read off the function; the test author estimated them from the business — a thousand rows per page, fewer than ten thousand rows in total, comfortably inside range.</p>
-<p>The function&rsquo;s real domain is the pair of 32-bit integers, about 1.8×10¹⁹ combinations. Every input that test could possibly draw falls inside ten million of them, less than one part in a trillion. The error lives on the uncovered side.</p>
-<p>Widen the bounds to <code>INT_MAX</code> and the odds rise sharply: sampling both arguments independently and uniformly over <code>[1, INT_MAX)</code>, the probability that their sum exceeds the limit approaches one half. But even a hit leaves a second problem to solve.</p>
-<h2>2. A hit is useless without an independent check</h2>
-<p>Random testing needs a checking condition, an assertion that decides whether the result is right. The condition the test above uses is:</p>
-<div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
-</code></pre></div>
-
-<p>Left and right are the same formula. The implementation and the checking condition use the same arithmetic; when the implementation is wrong, the condition is wrong with it, and the two mistakes corroborate each other while the test still passes.</p>
-<p>Testing has a name for this, the test oracle problem, meaning the ground for deciding &ldquo;is this result right&rdquo; may itself be unreliable. It is not limited to random testing. Any scheme that uses the same formula as both implementation and baseline is exposed, such as checking code against data the code itself processed.</p>
-<p>To actually catch this error, the checking condition has to come from outside the function: &ldquo;the page count cannot be negative,&rdquo; or &ldquo;pages times page size is at least the total.&rdquo; Such statements are independent of the implementation, which is what lets them detect an implementation error at all.</p>
-<p>So testing has to get two things right at once, first picking inputs that fail, then writing a condition that recognizes the failure. Both depend on human judgment, and human judgment misses exactly the same spot.</p>
-<h2>3. Once parameters multiply, combinations stop working</h2>
-<p>With one or two parameters, enumerating boundary values is still feasible. The technique of taking boundary values and combining them is called <strong>boundary value analysis</strong>, and it works only when there are few parameters and each has clear boundaries. Every added parameter multiplies the cost exponentially, a phenomenon called <strong>combinatorial explosion</strong>. Suppose each parameter takes just five representative values, namely zero, one, the maximum, the maximum minus one, and a typical business value. Then:</p>
+<p>All one million checks passed. Now fix the page size at 2 and compare two calls whose totals differ by one.</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">Parameters</th>
-<th style="text-align: right;">Combinations</th>
-<th>Feasibility</th>
+<th style="text-align: right;">Total records</th>
+<th style="text-align: right;">Correct pages</th>
+<th style="text-align: right;">Actual return</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">25</td>
-<td>by hand</td>
+<td style="text-align: right;">4,294,967,294</td>
+<td style="text-align: right;">2,147,483,647</td>
+<td style="text-align: right;">2,147,483,647</td>
 </tr>
 <tr>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">3125</td>
-<td>needs a script</td>
-</tr>
-<tr>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">9765625</td>
-<td>runs, but no one can read the results</td>
-</tr>
-<tr>
-<td style="text-align: right;">20</td>
-<td style="text-align: right;">9.5×10¹³</td>
-<td>not feasible</td>
+<td style="text-align: right;">4,294,967,295</td>
+<td style="text-align: right;">2,147,483,648</td>
+<td style="text-align: right;">0</td>
 </tr>
 </tbody>
 </table>
-<p>The numbers are illustrative; different parameters have different numbers of boundary values.</p>
-<p>And that only covers &ldquo;each parameter at its own boundary.&rdquo; Real errors often live in combinations. The overflow fires when the two arguments&rsquo; sum crosses the limit, so with <code>total</code> at the ceiling even <code>page_size</code> = 2 triggers it, while inside the estimated business range no pairing comes close. What triggers the error is not any single parameter&rsquo;s boundary but the line two parameters draw together. Covering such combinations means taking the actual Cartesian product — every value of every parameter paired with every value of the others — so the table above is already optimistic.</p>
-<p>&ldquo;Widening the range a bit&rdquo; therefore eases the symptom without changing the nature of the problem. Testing always judges on a finite sample, and how the sample was picked decides what the test can see.</p>
-<p><img alt="Figure 1. Two ways of asking: run finitely many inputs one at a time, or ask once whether a counterexample exists" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png" /></p>
-<p><em>Figure 1. Two ways of asking. The left runs a finite set of inputs one by one; the right asks in one shot whether a counterexample exists. The red region is where the overflow actually happens, and sampling usually never reaches it.</em></p>
-<h2>4. Change the question</h2>
-<p>Testing asks: <strong>is the result right for this input?</strong> Each question eliminates one input. Covering the whole input space means asking about every input.</p>
-<p>Dijkstra&rsquo;s 1972 Turing Award lecture, <em>The Humble Programmer</em>, contains a line that has been quoted for fifty years: program testing can be a very effective way to show the presence of bugs, but is hopelessly inadequate for showing their absence. His remedy was proofs written by people. Between 1972 and the writing of this article (2026) more than half a century has passed, and the sentence still holds; only now the second half has tools that can take over.</p>
-<p>The other question is: <strong>does there exist an input for which the result is wrong?</strong> This is a question about the whole, and it has only three answers, namely find such an input, prove none exists, or fail to answer at all (the tool neither finds a counterexample nor proves absence). This way of asking is not new; critical modules in compilers, cloud infrastructure, and chip design have relied on it for years.</p>
-<p>The first two answers are both stronger than any conclusion testing can produce:</p>
+<p>On the second call the numerator before the division is exactly 2³², and its low 32 bits are all zero. The correct page count fits comfortably in a 32-bit unsigned integer; it is the intermediate result that fails.</p>
+<h2>2. Which inputs the random test missed</h2>
+<p>Write <code>M = 2³² - 1</code> for the largest 32-bit unsigned integer. The largest numerator the test ever produces is <code>10,000 + 1,000 - 1 = 10,999</code>. As long as the generator&rsquo;s range stays the same, another hundred million runs will never touch the wraparound.</p>
+<p>Is it then enough to test 0, 1, and the maximum value? Write down the condition under which the numerator leaves the representable range, and the boundary becomes plain.</p>
+<div class="codehilite"><pre><span></span><code>total + page_size - 1 &gt; M
+</code></pre></div>
+
+<p>The comparison here is over mathematical integers. Equivalently, once the page size is fixed, the last total that still computes correctly is <code>M - (page_size - 1)</code>. Change the page size from 2 to 100 and the first wrong input moves from <code>M</code> earlier to <code>M - 98</code>.</p>
+<p><img alt="Figure 1. A diagonal in the input plane splits the correct region from the wraparound region. Fixing the page size, take adjacent totals on either side of the line to build a test pair." src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png" /></p>
+<p><em>Figure 1. The wraparound boundary of the paging formula depends on both parameters; the right side zooms in on the two adjacent inputs at a page size of 100.</em></p>
+<p>If each argument is sampled independently and uniformly over its full legal range, the probability of landing in the wraparound region approaches one half, and this error is easy for such a random test to find. The earlier million runs all passed only because the generator covered a tiny patch in the bottom-left corner.</p>
+<p>In practice the relation itself suggests the inputs. With page size 1 the numerator is just the record total and cannot wrap. With page size above 1, compute the boundary first, then test the boundary value and the next legal value after it. At 100 records per page, that means testing <code>M - 99</code> and <code>M - 98</code>. In boundary value analysis, besides the upper and lower limits of a single parameter, <strong>relations between parameters also form boundaries.</strong></p>
+<h2>3. How to tell a correct page count from a wrong one</h2>
+<p>The error-triggering input is now at hand. What happens if a test checks the result with the assertion below?</p>
+<div class="codehilite"><pre><span></span><code><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span> <span class="o">=</span> <span class="n">MASK</span><span class="p">,</span> <span class="mi">2</span>
+<span class="n">pages</span> <span class="o">=</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">pages</span> <span class="o">==</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>The assertion passes. Both sides of the equals sign truncated the numerator to 0. Testing calls the basis for judging a result right or wrong the <strong>test oracle</strong>. The <code>divmod</code> from the opening test recognizes this error precisely because it does not repeat the possibly wrapping addition that lives in the code under test.</p>
+<p>What if you would rather not rewrite the paging algorithm to check it? Go straight from the requirement.</p>
+<p>Take 10 records with 3 per page. Require only that &ldquo;all pages hold all the records,&rdquo; and 4, 5, even 100 pages all pass. One condition is missing, that one page fewer would not hold them. The two conditions together pin down the correct page count uniquely.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">valid_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">,</span> <span class="n">pages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>The right-hand side guarantees the records fit; the left guarantees the page count is minimal. When the total is 0, plugging in <code>pages = 0</code> gives <code>-page_size &lt; 0 &lt;= 0</code>, which holds as well.</p>
+<p>Python&rsquo;s full integer precision is kept here on purpose. If the check also used 32-bit unsigned arithmetic, zero minus one would wrap, and pages multiplied by page size could overflow too.</p>
+<h2>4. From test cases to a universal statement</h2>
+<p>With <code>valid_count</code> in hand, drop it into the earlier random loop and check each return value. Now the test only states what property a correct result must satisfy, instead of precomputing an answer for every input.</p>
+<p>In 2000, Koen Claessen and John Hughes showed, in the paper introducing the Haskell testing tool QuickCheck, how to write properties as programs and let the tool generate inputs and check them. The approach is now known as <strong>property-based testing</strong>. The input generator and the property improve independently. Keep the same <code>valid_count</code> and you can alternate between everyday inputs and inputs near the boundary.</p>
+<p>The same property can also be the target of a program proof. You only have to state its range explicitly.</p>
+<blockquote>
+<p>For every integer with <code>0 ≤ total ≤ M</code> and <code>1 ≤ page_size ≤ M</code>, let <code>pages = page_count(total, page_size)</code>; then <code>valid_count(total, page_size, pages)</code> holds.</p>
+</blockquote>
+<p>A statement that asserts something of every value in a range is a <strong>universal statement</strong>. To refute it, the first input from the opening table, the one returning 0, is enough. To prove it, however many spot checks pass, as long as unchecked inputs remain you need a reason they satisfy the requirement too.</p>
+<h2>5. A different algorithm, and how to be sure it is right</h2>
+<p>Since the addition is where things break, divide first.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count_fixed</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>This is exactly the algorithm the opening test used as its oracle. To decide whether it works for all legal inputs, start from the definition of integer division. Write <code>q</code> for the quotient, <code>r</code> for the remainder, and <code>s</code> for the page size; then <code>total = q × s + r</code> with <code>0 ≤ r &lt; s</code>.</p>
 <ul>
-<li>finding such an input yields a reproducible counterexample, far more precise than &ldquo;some case failed&rdquo;;</li>
-<li>proving none exists means the function holds on all legal inputs, with respect to the properties the checking condition states. That is a conclusion testing cannot reach.</li>
+<li>If <code>r = 0</code>, the returned <code>q</code> pages fill exactly, and one page less holds less than the total.</li>
+<li>If <code>r &gt; 0</code>, <code>q</code> pages cannot hold the remaining <code>r</code> records, and since <code>r &lt; s</code>, one more page suffices.</li>
 </ul>
-<p>Proving absence sounds unrealistic, and it does have a precondition. What the function should do must first be written as a precise, machine-readable statement. Only then does &ldquo;wrong result&rdquo; have a definition, and &ldquo;does such an input exist&rdquo; become a question that can be answered.</p>
-<p>This path has costs:</p>
-<ul>
-<li>you must write a specification, one precise statement of what the function should do. For boundary-sensitive code this usually costs less than investigating one production incident; for a throwaway script it obviously does not pay;</li>
-<li>it covers only properties expressible as logic formulas. Numeric ranges, structural constraints, state invariants (properties that must hold in every legal state) are in scope; performance, availability, and user experience are not;</li>
-<li>the tool can fail to answer. It may time out, or declare the formulation unsupported, and then a person decomposes the problem or supplies an intermediate fact.</li>
-</ul>
-<p>So it complements testing rather than replacing it. Tests confirm the common paths actually run, and specifications cover the parts that &ldquo;cannot be reached by running but must still be right.&rdquo;</p>
-<h2>5. Which code is worth the investment</h2>
-<p>Not every function deserves a specification. A rough rule, consider it when at least two of these hold:</p>
-<ul>
-<li><strong>you can state a checking condition independent of the implementation, and the interaction between parameters is too rich to enumerate in cases</strong>. With only the first half, more cases will do; with only the second, there is no specification to write anyway;</li>
-<li><strong>the cost of being wrong is high</strong>. Money arithmetic, permission checks, index computation, protocol parsing — one mistake is an incident;</li>
-<li><strong>it is called in many places, or reused by others</strong>. A specification written once pays off in proportion to the number of callers.</li>
-</ul>
-<p>Conversely, one-off data scripts and pure forwarding glue fail the first test outright.</p>
-<h2>6. What comes next</h2>
-<p>This article argued only why sampling is not enough; it did not yet say how to stop sampling. The next few articles follow one thread: write &ldquo;what the function should do&rdquo; in machine-readable form, see how questions like &ldquo;is there a counterexample&rdquo; get answered, and then run a first example through an off-the-shelf tool. By then <code>page_count</code> will have become a question you can hand to a tool directly.</p>
-<p>One exercise to leave open: complete one sentence about what <code>page_count</code> should do, starting from &ldquo;the returned page count must satisfy ____.&rdquo; Most people&rsquo;s first instinct is &ldquo;pages times page size is at least the total.&rdquo; That is not wrong, but it is too weak: with total 10 and page size 3, returning 4 pages is right, and returning 5 or 100 satisfies the sentence just as well; illegal inputs like <code>page_size</code> = 0 slip through too. A first specification almost always fails right here, not because it is wrong but because it is not tight enough. How to tighten that sentence is what the contract articles develop, step by step.</p>
+<p>Could that plus one wrap around again? The one is added only when a remainder exists. In that case <code>q + 1 ≤ q × s + r = total ≤ M</code>, so even storing the page count in a 32-bit unsigned integer cannot overflow.</p>
+<p>In his 1972 Turing Award lecture, <em>The Humble Programmer</em>, Dijkstra observed that testing is good at revealing bugs but cannot confirm their absence by sampling. The paging function&rsquo;s inputs are finite, and brute force could in principle check every combination, but there are close to 2⁶⁴ of them. Splitting on whether the remainder is zero explains why the new algorithm works for every single one.</p>
+<p>In Python, <code>assert valid_count(total, page_size, pages)</code> can check the return value directly. But if that assertion were written into the function itself, would it deliver the same guarantee? The next article starts there.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Dijkstra, <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a> (1972 Turing Award lecture) — the origin of &ldquo;testing cannot show the absence of bugs,&rdquo; and why he thought programmers should reach for proofs.</li>
-<li>Myers, <a href="https://doi.org/10.1002/9781119202486"><em>The Art of Software Testing</em></a> (first edition 1979, 3rd edition 2012) — the classic text on test design; reading it makes the boundary of the sampling idea visible.</li>
+<li>Dijkstra, <a href="https://www.cs.utexas.edu/~EWD/ewd03xx/EWD340.PDF">The Humble Programmer</a>, 1972 Turing Award lecture.</li>
+<li>Claessen and Hughes, <a href="https://doi.org/10.1145/357766.351266">QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs</a>, 2000.</li>
 </ul>
     <p class="post-end">&#8212; the end &#8212;</p>
-    <nav class="post-nav"><a class="prev" href="/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Guide): From Running to Proving</a><a class="next" href="/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</a></nav>
+    <nav class="post-nav"><a class="prev" href="/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Guide): From Running to Proving</a><a class="next" href="/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>Foundations of Program Verification (Part 2): From Assertions to Proofs</a></nav>
   </article>
 </main>
 <footer class="site-foot">

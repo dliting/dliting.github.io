@@ -31,7 +31,7 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2026-12-26 ·
-        14 min read <a class="langpill on" href="/zh/articles/verification-00-why-believe-it-is-right/">中文版</a></p>
+        15 min read <a class="langpill on" href="/zh/articles/verification-00-why-believe-it-is-right/">中文版</a></p>
       <h1>Foundations of Program Verification (Guide): From Running to Proving</h1>
     </header>
     
@@ -135,7 +135,7 @@
 <h2>What the series does not cover</h2>
 <p>The series has clear boundaries. It binds to no specific language or verification tool; examples use Python calling Z3 purely for reproducibility, not as an endorsement of Python as a verification platform. It is not a tool API tutorial: interfaces churn, while the reasoning machinery underneath stays comparatively stable. It also does not cover how a verifier is engineered. Building verification infrastructure takes contract parsing, incremental proof caching, trusted-base design, and a great deal of other engineering, none of it in scope here. For concurrency we only explain why verification is intrinsically harder than for sequential programs; rely-guarantee reasoning, linearizability, and the rest of the concurrent verification frameworks are not developed here.</p>
 <h2>What you can do after reading</h2>
-<p>The series runs to twenty-one articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:</p>
+<p>The series is currently planned to run to twenty-two articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:</p>
 <p><img alt="Figure 1. The three capability layers and the topics behind each" src="/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map-en.png" /></p>
 <p><em>Figure 1. The three layers and the topics behind each. The layers demand no particular order; judging does not require first being able to read proofs.</em></p>
 <table>
@@ -150,12 +150,12 @@
 <tr>
 <td>Judge</td>
 <td>Decide whether formal verification is worth adopting, whether a tool fits the scenario, and where a &ldquo;passed&rdquo; report is trustworthy</td>
-<td>The limits of testing, assertion scope, contract placement, the solver&rsquo;s three answers, causes of unknown, the capability boundaries of solver families, the dependent-type trade-off</td>
+<td>The limits of testing, assertion scope, contract placement, the solver&rsquo;s three answers, causes of unknown, the capability boundaries of solver families, the applicability limits of static analysis, the dependent-type trade-off</td>
 </tr>
 <tr>
 <td>Read</td>
 <td>Read other people&rsquo;s proofs and verification reports and spot holes in the argument</td>
-<td>Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, aliasing, separation logic</td>
+<td>Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, abstract interpretation and widening, aliasing, separation logic</td>
 </tr>
 <tr>
 <td>Build</td>
@@ -168,7 +168,7 @@
 <h2>Three reading routes</h2>
 <ul>
 <li>
-<p><strong>Judgment track (for architects and tech leads)</strong>: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver&rsquo;s three answers, the boundaries of solver families, and finally the dependent-type route. At the end you understand the tool landscape and can grade how much to trust a verification verdict.</p>
+<p><strong>Judgment track (for architects and tech leads)</strong>: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver&rsquo;s three answers, the boundaries of solver families, and finally the dependent-type route and what static analysis is good and bad at. At the end you understand the tool landscape and can grade how much to trust a verification verdict.</p>
 </li>
 <li>
 <p><strong>Hands-on track (for developers who want to practice)</strong>: read in publishing order. The articles build on each other: problem first, then machinery, then engineering. Skipping ahead tends to leave you with conclusions and no derivations.</p>
@@ -181,7 +181,7 @@
 <h3>Part 1 · Mindset (6 articles)</h3>
 <ul>
 <li>(1) Test boundaries and the universal claim</li>
-<li>(2) Where assertions sit and what they prove</li>
+<li>(2) From assertions to proofs</li>
 <li>(3) Preconditions and postconditions</li>
 <li>(4) Negating the claim and searching for a counterexample</li>
 <li>(5) What a minimal verification script can and cannot do</li>
@@ -206,10 +206,11 @@
 <li>(18) Dependency summaries and incremental caching</li>
 <li>(19) Modeling aliasing, global state, and environment effects</li>
 </ul>
-<h3>Part 4 · The Other Route (2 articles)</h3>
+<h3>Part 4 · Other Routes and Wrap-up (3 articles)</h3>
 <ul>
 <li>(20) Writing specifications into types</li>
-<li>(21) Splitting the work between proofs and tests</li>
+<li>(21) What kind of conclusion static analysis gives</li>
+<li>(22) Splitting the work between proofs and tests</li>
 </ul>
 <h2>What you need before starting</h2>
 <p>Readers need only basic Boolean logic (conjunction, disjunction, negation, implication), the ability to read C-style code, and the knowledge that machine integers have a range. No calculus, and no prior course in discrete mathematics. Wherever a formal construction appears, a runnable example and an intuitive explanation come with it, and no reader is asked to carry out a complex derivation alone. Every symbol and abbreviation is introduced with its full name and a short note.</p>
@@ -268,6 +269,22 @@
 <tr>
 <td>metalanguage</td>
 <td>the layer used to talk about a programming language</td>
+</tr>
+<tr>
+<td>abstract domain</td>
+<td>a representation that compresses value sets into shapes like intervals or polyhedra</td>
+</tr>
+<tr>
+<td>widening</td>
+<td>when the endpoints keep moving outward, push them to infinity; precision traded for termination</td>
+</tr>
+<tr>
+<td>narrowing</td>
+<td>pull the widened result back down along the program&rsquo;s own constraints, recovering some precision</td>
+</tr>
+<tr>
+<td>fixpoint</td>
+<td>the iteration step where nothing changes anymore; the analysis result is exactly that</td>
 </tr>
 </tbody>
 </table>

@@ -101,7 +101,7 @@ The series has clear boundaries. It binds to no specific language or verificatio
 
 ## What you can do after reading
 
-The series runs to twenty-one articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:
+The series is currently planned to run to twenty-two articles, and the content is not a simple linear climb. A better cut is three capability layers, and readers can pick routes according to their own goal:
 
 ![Figure 1. The three capability layers and the topics behind each](/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map-en.png)
 
@@ -109,15 +109,15 @@ The series runs to twenty-one articles, and the content is not a simple linear c
 
 | Layer | What you can do afterwards | Supporting topics |
 |---|---|---|
-| Judge | Decide whether formal verification is worth adopting, whether a tool fits the scenario, and where a "passed" report is trustworthy | The limits of testing, assertion scope, contract placement, the solver's three answers, causes of unknown, the capability boundaries of solver families, the dependent-type trade-off |
-| Read | Read other people's proofs and verification reports and spot holes in the argument | Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, aliasing, separation logic |
+| Judge | Decide whether formal verification is worth adopting, whether a tool fits the scenario, and where a "passed" report is trustworthy | The limits of testing, assertion scope, contract placement, the solver's three answers, causes of unknown, the capability boundaries of solver families, the applicability limits of static analysis, the dependent-type trade-off |
+| Read | Read other people's proofs and verification reports and spot holes in the argument | Negating and flipping quantifiers, elimination and projection, conjunctive normal form and search, the two-layer split and its prohibitions, bit-vectors and two arithmetic semantics, symbolic execution, SSA, loop invariants, abstract interpretation and widening, aliasing, separation logic |
 | Build | Write a minimal runnable verification script and know why each step is there | Z3 example scripts, elimination code, DPLL (Davis–Putnam–Logemann–Loveland), path condition generation, proof cache strategy design |
 
 The first layer's value is routinely underestimated. For most engineering teams, building a verifier is not a requirement; the common need is judging how far to trust a verification report and whether formal methods fit the problem domain at hand. That is the first layer, and it has the lowest entry cost.
 
 ## Three reading routes
 
-- **Judgment track (for architects and tech leads)**: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver's three answers, the boundaries of solver families, and finally the dependent-type route. At the end you understand the tool landscape and can grade how much to trust a verification verdict.
+- **Judgment track (for architects and tech leads)**: start with the limits of testing, then move through what assertions cannot say, where to place contracts, the solver's three answers, the boundaries of solver families, and finally the dependent-type route and what static analysis is good and bad at. At the end you understand the tool landscape and can grade how much to trust a verification verdict.
 
 - **Hands-on track (for developers who want to practice)**: read in publishing order. The articles build on each other: problem first, then machinery, then engineering. Skipping ahead tends to leave you with conclusions and no derivations.
 
@@ -128,7 +128,7 @@ The first layer's value is routinely underestimated. For most engineering teams,
 ### Part 1 · Mindset (6 articles)
 
 - (1) Test boundaries and the universal claim
-- (2) Where assertions sit and what they prove
+- (2) From assertions to proofs
 - (3) Preconditions and postconditions
 - (4) Negating the claim and searching for a counterexample
 - (5) What a minimal verification script can and cannot do
@@ -153,10 +153,11 @@ The first layer's value is routinely underestimated. For most engineering teams,
 - (18) Dependency summaries and incremental caching
 - (19) Modeling aliasing, global state, and environment effects
 
-### Part 4 · The Other Route (2 articles)
+### Part 4 · Other Routes and Wrap-up (3 articles)
 
 - (20) Writing specifications into types
-- (21) Splitting the work between proofs and tests
+- (21) What kind of conclusion static analysis gives
+- (22) Splitting the work between proofs and tests
 
 ## What you need before starting
 
@@ -185,5 +186,9 @@ Finishing the series does not hand us the unconditional confidence that "the pro
 | frame condition | which locations a call is allowed to modify |
 | trusted base | the part whose bugs sink every verification verdict |
 | metalanguage | the layer used to talk about a programming language |
+| abstract domain | a representation that compresses value sets into shapes like intervals or polyhedra |
+| widening | when the endpoints keep moving outward, push them to infinity; precision traded for termination |
+| narrowing | pull the widened result back down along the program's own constraints, recovering some precision |
+| fixpoint | the iteration step where nothing changes anymore; the analysis result is exactly that |
 
 The terms above are used consistently across the articles.

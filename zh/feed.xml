@@ -1,344 +1,330 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Tue, 29 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（三）：前置条件与后置条件</title><link>https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/</link><![CDATA[<p>在霍尔逻辑（Hoare logic）的框架里，函数契约（function contract）通常由两条规范语句构成。一条规定调用方在调用之前必须保证的输入性质，称为前置条件（precondition）；另一条规定实现在返回时必须保证的结果性质，称为后置条件（postcondition）。两条语句都写在函数签名上。</p>
-<p>完整的契约还可能包含其他条款，例如框架条件（说明函数允许改动哪些状态），以及不变量与终止性要求。前置条件与后置条件之所以单列，是因为它们划定了调用方与实现之间最基本的义务边界。</p>
-<p>上一篇讲过，同一条条件写在函数体里只是调试期的运行时断言，写在签名上才是调用方可见、可被工具检查的接口条款，内容一字不差，效力完全不同。本篇接着说明这两条语句如何分工，各自能引用哪些名字，条件写强或写弱分别会引出什么问题，以及为什么两者的强弱必须放在一起考虑。</p>
-<h2>两个位置，两种责任</h2>
-<p>只看输入与输出性质时，签名上挂的是两条语句，调用前必须成立的是前置条件，返回时必须成立的是后置条件。</p>
-<p>下面用一个示意片段说明，写法借用Rattle的<code>requires</code>与<code>ensures</code>，标在签名上。片段不可编译，只为对照位置。<code>u8</code>指0到255的定宽整数，在255上加一会回绕成0。</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Tue, 29 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（三）：前置条件与后置条件</title><link>https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/</link><![CDATA[<p>函数的参数和返回值都做了运行时检查，程序证明还能多告诉我们什么？</p>
+<p>运行时检查能告诉我们这次调用是否符合契约。通过程序证明，可以进一步确认函数对所有合法输入都能履行契约。借助函数契约，验证工具可以把调用方和被调用函数分开验证，无须在每个调用点重新分析函数体。这种方法称为<strong>模块化验证</strong>（modular verification）。</p>
+<p>本篇以连续两次调用加一函数为例。第一次的返回值就是第二次的参数。如果工具无法证明这个参数合法，怎么判断是代码有边界错误，还是契约少写了一个条件？</p>
+<h2>一、函数契约</h2>
+<p>下面的函数<code>inc</code>把输入加一后返回。伪代码中的<code>u8</code>表示8位无符号整数，取值范围是0到255。</p>
 <div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
   requires x &lt; 255
-  ensures  result == x + 1
+  ensures  result &gt; x
 {
-  x + 1
+  return x + 1
 }
 </code></pre></div>
 
-<p><code>requires</code>一句约束调用方，要使用这个函数，就先把<code>x</code>限制在255以下。<code>ensures</code>一句约束实现，无论怎么写，返回值都必须是入参加一。<code>result</code>是返回值在后置条件里的名字。</p>
-<h2>前置条件转移义务，不取消义务</h2>
-<p>看到<code>requires x &lt; 255</code>，容易产生一种误解，以为把难的部分推给调用方，实现就不用管了。</p>
-<p>实际发生的是义务转移，义务没有消失，只是换了承担者。函数内部只需要对合法输入负责，这是省下来的部分。作为交换，每一个调用点都多出一条义务，即证明自己传进来的<code>x</code>确实小于255。原来一个对所有输入成立的大命题，变成一个对所有合法输入成立的命题，外加每个调用点各自的小命题。</p>
-<p>义务怎么传到调用方，写一个两次调用<code>inc</code>的函数就看得出。</p>
+<p>函数签名下的两行构成了这份<strong>函数契约</strong>（function contract），规定了调用双方各自的责任。</p>
+<ul>
+<li><code>requires</code>给出<strong>前置条件</strong>（precondition）。调用方要保证传入的<code>x</code>小于255。</li>
+<li><code>ensures</code>给出<strong>后置条件</strong>（postcondition）。只要前置条件成立，<code>inc</code>就要保证正常返回时，返回值<code>result</code>大于输入<code>x</code>。</li>
+</ul>
+<p>为什么排除255？1969年，C. A. R. Hoare在<a href="https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf">提出霍尔逻辑的论文</a>里就讨论过，最大的整数再加一会怎样。换成本例的<code>255 + 1</code>，按他列举的三种规则，运算可能没有结果，也可能饱和到255，或是回绕到0。</p>
+<p>本例的<code>u8</code>加法采用回绕规则，契约里的算术表达式则按数学整数计算。前置条件排除了唯一会发生回绕的输入，所以对所有合法输入，<code>inc</code>都能保证<code>result &gt; x</code>。</p>
+<h2>二、调用双方如何使用契约</h2>
+<p>早在1967年，Robert Floyd就提出了一个<a href="https://userweb.cs.txstate.edu/~rp31/papers/Floyd.pdf">验证程序的办法</a>。他在流程图的连线上标注断言，说明程序执行到那里时，哪些条件应该成立。这样就能逐段推理，检查每一步能否从入口处的断言推出出口处的断言。</p>
+<p>在函数调用处，<strong>一方要证明的条件，恰好是另一方可以使用的假设。</strong></p>
+<table>
+<thead>
+<tr>
+<th>契约条款</th>
+<th>验证<code>inc</code>的实现时</th>
+<th>验证调用方时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前置条件</td>
+<td>进入函数时可以假定成立</td>
+<td>调用前必须证明</td>
+</tr>
+<tr>
+<td>后置条件</td>
+<td>正常返回时必须证明</td>
+<td>正常返回后可以作为已知条件使用</td>
+</tr>
+</tbody>
+</table>
+<p>例如，验证<code>inc</code>时可以假定<code>x &lt; 255</code>，因为每个调用方都要证明传入的参数满足这个条件。若删掉前置条件，只在函数体开头写<code>assert x &lt; 255</code>，验证工具就得在这里证明这条断言。单凭<code>u8</code>类型无法排除255。</p>
+<p>再看调用方如何使用后置条件。下面的<code>twice</code>连续调用两次<code>inc</code>。</p>
 <div class="codehilite"><pre><span></span><code>fn twice(x: u8) -&gt; u8
   requires x &lt; 254
   ensures  result &gt; x
 {
-  inc(inc(x))
+  let y = inc(x)
+  let z = inc(y)
+  return z
 }
 </code></pre></div>
 
-<p><code>twice</code>要通过，得在调用的地方交两份证明。内层那次要求<code>x &lt; 255</code>，由它自己的前置条件<code>x &lt; 254</code>推出来。外层那次要求<code>inc(x) &lt; 255</code>，这一份光靠&rdquo;返回值比入参大&rdquo;推不出来，因为比<code>x</code>大并没有封顶。把<code>inc</code>的后置条件写足，写成<code>ensures result == x + 1</code>，外层那份就是<code>x + 1 &lt; 255</code>，同样由<code>x &lt; 254</code>推出来。两份都成立，<code>twice</code>才通过。哪一份推不出来，报错落在那一行调用上，不会落在<code>inc</code>里面。</p>
-<p>所以前置条件不是注释，而是每个调用点都必须履行的义务。</p>
-<p>这样转移义务是否值得，取决于调用点的数量。一个只在两处被调用、两处都已在边界处检查的函数，这样交换是值得的。一个被上百处调用、各处自己都未必清楚数值范围的函数，前置条件就成了新的负担。</p>
-<p>前置条件写错有两个方向。</p>
-<ul>
-<li><strong>太强</strong>。写成<code>requires x &lt; 10</code>，实现极容易验证，但绝大多数调用点证不出自己的前置条件，函数事实上不可用。极端的情形是合法输入为空，那时&rdquo;所有合法输入都满足后置条件&rdquo;自动成立，证明通过而函数毫无意义。这种通过是假的，叫空泛通过，后面专门讲。</li>
-<li><strong>太弱</strong>。完全不写，实现就得自己处理255，也就是前面说过的255加一回绕成0的情形。</li>
-</ul>
-<h2>前置条件只能引用调用方看得见的名字</h2>
-<p>前置条件写在签名上，因此它只能引用调用方看得见的名字，包括形参、类型、全局常量，以及调用方同样读得到的纯函数。函数体内的局部变量、实现算到一半的中间结果，都写不进去。</p>
-<p>这条限制不只是风格问题。前置条件是调用方要在自己的代码里证明的命题，凡是调用方看不到的名字，都写不进这条命题，因为这些名字没有对应的值可以代入。</p>
-<p>反过来也成立，而且更常用。如果某条要求写不进前置条件，只能写在函数体里，那它就不是对调用方提的要求，而是内部的中间状态断言。两者的归属不同，义务承担者也不同，一个在调用方，一个在实现。</p>
-<h2>后置条件要恰好刻画</h2>
-<p><code>ensures result &gt;= 0</code>对无符号返回值恒真，没有表达任何性质。这类后置条件属于太弱的一种，证明能通过，却不足以说明实现做了什么。</p>
-<p>判断后置条件够不够强，有一个可操作的办法，把实现换成明显错误的版本，看后置条件能否识别出来。把<code>x + 1</code>改成<code>x</code>，<code>result == x + 1</code>立刻不成立，错误被识别出来。如果当初写的是<code>result &gt;= x</code>，这个错误就识别不出来。</p>
-<p>把实现故意改坏、看契约能否发现的检验方法叫变异测试（mutation testing），后面专门讲。</p>
-<h2>三个名字</h2>
-<p>后置条件里能用的名字只有三类，形参、<code>result</code>、<code>old(表达式)</code>。<code>old</code>取进入函数之前的值，只有函数会改写状态时才用得上，讲对象与别名时再展开。这里只用到<code>result</code>。</p>
-<p>至此契约最基本的三个部分都已出现，形参、前置条件、后置条件。函数体不需要为契约写任何额外内容，能通过检查即可。</p>
-<p><img alt="图1 契约把责任分成两段，调用方保证前置条件，被调方保证后置条件" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract.png" /></p>
-<p><em>图1　契约把责任分成两段，调用方保证前置条件成立，被调方保证后置条件成立。后置条件能用的三个名字，分别对应入口值、出口值和入口那一刻的旧值。</em></p>
-<h2>汇总与来历</h2>
+<p>执行<code>twice(100)</code>时，第一次调用实际返回101。但依据<code>inc</code>的契约，验证工具只能推出<code>y &gt; 100</code>。在<code>u8</code>的取值范围内，101到255都有可能，其中的255恰好违反了第二次调用的前置条件。</p>
+<p>假如把<code>inc</code>的函数体改成<code>return 255</code>，对每个小于255的输入，它仍然满足<code>result &gt; x</code>，第二次调用却一定会违约。仅凭这份契约，验证工具无法区分这两种实现。</p>
+<p>如果<code>inc</code>承诺的就是加一，可以把后置条件加强为<code>ensures result == x + 1</code>。原来的加法实现满足这条条件，恒返回255的实现则不再满足。</p>
+<p>有了这条等式，验证工具就能把两次调用联系起来。图中标出验证<code>twice</code>时必须证明的三个命题，称为<strong>证明义务</strong>（proof obligations）。</p>
+<p><img alt="验证twice时，先证明x小于255，再由y等于x加一证明y小于255，最后由z等于x加二证明z大于x。" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract.png" /></p>
+<p><em>图1　两次调用的证明过程，右栏以最大的合法输入253为例</em></p>
+<p>由<code>x &lt; 254</code>可知<code>x</code>最大为253，满足第一次调用的前置条件。第一次返回的<code>y = x + 1</code>最大为254，仍满足第二次调用的前置条件。第二次返回的<code>z = y + 1</code>最大为255。<strong>255可以是最后的返回值，却不能再作为<code>inc</code>的输入。</strong></p>
+<p>合并两条等式得到<code>z = x + 2</code>，因此<code>z &gt; x</code>，<code>twice</code>的后置条件也就得到了证明。</p>
+<h2>三、契约的强弱</h2>
+<p>既然已经证明<code>twice</code>返回<code>x + 2</code>，为什么它的后置条件还可以只写<code>result &gt; x</code>？</p>
+<p>这取决于调用方需要什么。如果调用方只关心结果是否变大，这条较弱的保证就够了。如果还要用返回值调用<code>inc</code>，就需要知道结果是否小于255。写明<code>result == x + 2</code>后，调用方就能推算出，只有<code>x &lt; 253</code>时才能再调用一次。代价是今后替换<code>twice</code>的实现时，也必须保证结果恰好增加2。</p>
+<p>前置条件的强弱则直接影响哪些输入可以传进来。假如把<code>twice</code>的前置条件从<code>x &lt; 254</code>放宽到<code>x &lt; 255</code>，哪些输入能通过第一次调用的检查，却通不过第二次？下面用Python 3.13枚举全部256个输入，用<code>% 256</code>模拟8位回绕。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">inc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">256</span>
+
+<span class="nb">print</span><span class="p">([</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">255</span> <span class="ow">and</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">255</span><span class="p">])</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[254]
+</code></pre></div>
+
+<p>当<code>x = 254</code>时，第一次调用确实返回255。这次即使完整地分析<code>inc</code>的实现，也无法证明第二次调用合法。</p>
+<p>反过来，把前置条件收紧到<code>x &lt; 10</code>，证明依然成立，却排除了10到253这些本来可以处理的输入。极端一点，写成<code>x &lt; 0</code>，就连一个合法的<code>u8</code>输入也没有了。此时无论函数返回什么，&rdquo;对所有合法输入，结果都比输入大&rdquo;都成立。逻辑上称这种情形为<strong>空真</strong>（vacuous truth）。</p>
+<h2>四、对象状态与副作用</h2>
+<p>如果函数直接修改对象，没有返回值，后置条件还能描述什么？</p>
+<p>1992年，Bertrand Meyer在<a href="https://www.kth.se/social/files/59526bfb56be5b4f17000807/meyer-92-contracts.pdf">介绍契约式设计（Design by Contract）的文章</a>里，用Eiffel写了一个给树节点添加子节点的例程<code>put_child</code>。它的<code>require</code>子句要求传入的节点引用非空，<code>ensure</code>子句则列出两条后置条件。</p>
+<div class="codehilite"><pre><span></span><code><span class="kr">ensure</span>
+<span class="w">    </span><span class="n">new</span><span class="p">.</span><span class="n">parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">Current</span><span class="p">;</span>
+<span class="w">    </span><span class="n">child_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kr">old</span><span class="w"> </span><span class="n">child_count</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+</code></pre></div>
+
+<p><code>new</code>是传入的节点，<code>Current</code>是当前节点。第一条要求<code>new</code>的父节点指向<code>Current</code>。第二条比较两个时刻的子节点数，<code>old child_count</code>取调用前的值，等号左边的<code>child_count</code>取正常返回时的值。</p>
+<p>只检查数量，插错了节点也可能通过检查。反过来，如果实现单独维护了一个计数器，即使忘了更新它，父节点这一项也能通过检查。</p>
+<p>假设每个节点还有一个名称。即便这两条后置条件都成立，调用方也无法断定节点没有被改名。契约还可以用<strong>框架条件</strong>（frame condition）列出函数允许修改的存储位置。若名称字段不在其中，调用方就能断定该字段保持不变。</p>
+<h2>五、从契约检查到程序证明</h2>
+<p>契约式设计规定调用双方各自承担什么责任。同一份契约既可以在程序运行时检查，也可以用来做静态验证。</p>
+<p>Eiffel把<code>require</code>和<code>ensure</code>做成了语言的一部分，开发者可以<a href="https://www.eiffel.org/doc/eiffelstudio/Setting_the_assertion_level">选择启用哪些运行时检查</a>。</p>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts">.NET Framework的Code Contracts</a>用方法调用表达契约，配套工具既有运行时检查器，也有静态分析器。</p>
+<p>Java程序员可以用Java建模语言（Java Modeling Language，JML）把契约写在源码注释里，再由OpenJML生成运行时检查代码，或静态验证方法实现和调用点。</p>
+<p>回到最初的例子。<code>inc</code>的实现是加一，契约只保证<code>result &gt; x</code>。两种检查对第二次调用会得出什么结论？</p>
 <table>
 <thead>
 <tr>
-<th>问题</th>
-<th>前置条件</th>
-<th>后置条件</th>
+<th>检查方式</th>
+<th>能否确认<code>y &lt; 255</code></th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>回答什么</td>
-<td>调用方必须保证什么</td>
-<td>函数保证什么</td>
+<td>运行时检查<code>twice(100)</code></td>
+<td>能。这次实际得到的<code>y</code>是101</td>
 </tr>
 <tr>
-<td>写在哪</td>
-<td>签名上，调用前</td>
-<td>签名上，返回后</td>
-</tr>
-<tr>
-<td>义务归谁</td>
-<td>调用方</td>
-<td>被调函数</td>
-</tr>
-<tr>
-<td>出错的方向</td>
-<td>太强，调用方证不出；太弱，实现自己承担</td>
-<td>太弱，证明等于没做；太强，实现证不出</td>
+<td>依据契约静态验证<code>twice</code></td>
+<td>无法证明。即使输入是100，契约也允许<code>y</code>等于255</td>
 </tr>
 </tbody>
 </table>
-<p>前置条件的作用不是减轻实现的负担，而是把义务明确交给调用方。每个调用点都要承担自己那一份，不能省略。</p>
-<p>这套记号的来源是数学，不是工程实践中的经验总结。1967年Floyd提出用断言给流程图赋予意义，1969年Hoare把它整理成一套可以机械推导的规则，这套规则后来称为霍尔逻辑，也称Floyd-Hoare逻辑。调用前与返回后这对位置，从这两篇论文开始固定下来。Hoare论文里的规则只有寥寥几条，其中处理循环的那一条要求作者事先写出不变量，即循环每轮开始时都成立的性质。这个需要人来提供不变量的缺口，1969年就存在，到本篇写作时（2026年）五十多年过去仍未补上。</p>
-<p>目前的办法分两条路线。一条把推断不变量的工作交给工具，起点是1977年Cousot的抽象解释，程序可以从代码里自己推出一批不变量，形式限于区间、线性关系、凸多面体这几类，推得出来的部分不必由人写，这条路线在嵌入式静态分析里已经成熟。另一条把不变量写进语言，要求作者必须交代，Dafny、Why3、SPARK这些工具至今仍要求作者给出循环不变量，工具负责检查它是否足够强。两条路线目前都在用，能够完全免去人工提供不变量、又足以覆盖任意循环的通用办法，至今没有出现。循环那一篇会把两条路线都展开。</p>
-<p>1980年代末，Bertrand Meyer在设计Eiffel时把这套写法命名为契约式设计（Design by Contract），契约一词由此进入工程语境。</p>
-<h2>契约式设计在工程里落成了什么样</h2>
-<p>熟悉契约式设计的读者会自然生出一个疑问：这两条语句在工程里已经写了几十年，多出来的部分是什么？</p>
-<p>Eiffel把两个位置做成了语言关键字。<code>require</code>与<code>ensure</code>直接写在例程签名上，编译时可以设定检查级别，默认在运行时逐次检查，违约当场抛异常；同一条契约还会被文档工具采集，成为接口说明的一部分。人与工具读的是同一份文本，这是契约式设计在Eiffel里能落地的前提。契约还可以被继承，子类重定义例程时只允许放松前置条件、收紧后置条件。</p>
-<p>其他主流语言没有把这些条款做成语法，落点各不相同，但都停在检查这一层，没有走到判定。</p>
-<p>.NET在Framework 4.0（2010）里提供过代码契约，<code>Contract.Requires</code>与<code>Contract.Ensures</code>写在方法开头，配一个静态检查器cccheck，能把一部分契约转成编译期警告；契约代码默认不参与编译，要在项目设置里显式打开。这套设施没有延续下来，官方文档写明.NET 5起不再支持，替代方案是可空引用类型。</p>
-<p>Java的情况更能说明问题。语言本身至今没有契约关键字，工程实践由三条路径分担。</p>
-<p>第一条是库调用，<code>Objects.requireNonNull</code>、Guava的<code>Preconditions</code>、Spring的<code>Assert</code>都在函数开头做参数校验，违约抛异常。第二条是注解加静态分析，JSR-305的<code>@Nonnull</code>与较新的JSpecify描述空值约定，Checker Framework、NullAway这类分析器在编译期报出违约。第三条是<code>assert</code>语句，默认关闭，前面讲断言的那一篇说过它在发布构建里的处境。</p>
-<p>三条路径都只落在函数入口，管的是参数不为空、下标在范围内、枚举取值合法，也就是本篇说的前置条件。返回值该满足什么，Java里既没有位置写，也没有工具读，<code>result == x + 1</code>这种性质只能写成单元测试里的断言。2011年Google开源的Contracts for Java试过填补这一块，用<code>@Requires</code>、<code>@Ensures</code>注解写契约，运行时用字节码改写检查，写法已经接近Eiffel，最终没有推广开。</p>
-<p>真正朝证明走的是另一条线。JML从1999年起给Java加了一套注释式规范，<code>requires</code>、<code>ensures</code>、<code>invariant</code>的写法与本篇几乎一致；OpenJML把规范翻成证明义务交给SMT求解器，KeY用相近的规范语言做半自动证明，更早的ESC/Java也是同一思路。这条线没有成为工程主流，主要原因不在工具能力，而在语言本身的负担。Java的别名、异常与继承会让一份能通过检查的规范往往比实现还长，维护成本随之压过收益。</p>
-<table>
-<thead>
-<tr>
-<th>做法</th>
-<th>契约写在哪</th>
-<th>谁检查</th>
-<th>能得出的结论</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Eiffel</td>
-<td>语言关键字</td>
-<td>运行时逐次检查</td>
-<td>这一次调用没有违约</td>
-</tr>
-<tr>
-<td>.NET代码契约</td>
-<td>方法开头的方法调用</td>
-<td>运行期检查，加静态检查器</td>
-<td>静态检查器报出它覆盖到的那部分违约</td>
-</tr>
-<tr>
-<td>Java库调用与<code>assert</code></td>
-<td>函数开头的参数校验</td>
-<td>运行时</td>
-<td>这一次调用的入口条件成立</td>
-</tr>
-<tr>
-<td>Java注解加静态分析</td>
-<td>类型注解</td>
-<td>编译期分析</td>
-<td>空值、类型一类性质在全部路径上成立</td>
-</tr>
-<tr>
-<td>Java的Contracts for Java</td>
-<td>注解里的表达式</td>
-<td>运行时，字节码改写</td>
-<td>这一次调用没有违约</td>
-</tr>
-<tr>
-<td>JML加OpenJML、KeY</td>
-<td>注释式规范</td>
-<td>生成证明义务，交给求解器或证明器</td>
-<td>在建模范围内对全部合法输入成立</td>
-</tr>
-<tr>
-<td>本篇与后面几篇</td>
-<td><code>requires</code>、<code>ensures</code></td>
-<td>求解器</td>
-<td>在建模范围内对全部合法输入成立，另外要求声明框架条件</td>
-</tr>
-</tbody>
-</table>
-<p>所以本篇讲的不是把契约式设计换个包装重新推出。记号相同，位置相同，差别在这两条语句承担的角色。在契约式设计里，它们是运行时可以执行的检查点，也是给人读的文档，覆盖的是实际发生的那批调用；在验证里，它们是要被求解器判定的全称命题，覆盖的是全部合法输入，包括从未被执行到的那一批。角色一变，对写法的要求跟着变。语句必须是可判定的逻辑式，自然语言和调用外部函数写进去，求解器读不了；副作用范围必须单独声明，否则被调方改了全局状态，调用方的证明不能复用；强度标准也不一样，运行时检查写松一点只是漏检，证明写松一点就得不出结论，写紧一点则会空泛通过。这几条在本篇前面分别出现过，而工程实践中的契约大多不要求它们。</p>
-<p>契约写完，问题就落到工具身上，一条对全部合法输入成立的全称命题，工具依据什么判定。下一篇说明工具的做法，它不直接证明实现正确，只证明找不到反例。</p>
+<p>区分契约遗漏和代码错误，关键在于第一次调用能否真的返回255。对输入100，契约允许这个结果，代码却只会返回101。把加一的保证写进契约，就能证明原来的<code>twice</code>对所有合法输入都满足要求。若把输入范围放宽到包含254，代码确实会算出255，这时就得调整输入范围或修改实现。</p>
+<p>下一篇讨论验证工具如何把这些证明义务转化为对反例的搜索。</p>
 <h2>延伸阅读</h2>
 <ul>
-<li>Floyd, <a href="https://doi.org/10.1090/psapm/019/0235771"><em>Assigning Meanings to Programs</em></a>（1967）与Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a>（1969），前置后置这套记号的来源。</li>
-<li>Meyer, <a href="https://bertrandmeyer.com/OOSC2/"><em>Object-Oriented Software Construction</em></a>，契约式设计的完整论述，前置后置、不变量、类不变量都在里面。</li>
-<li>Microsoft, <a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts"><em>代码契约（.NET Framework）</em></a>，工程上少见的带静态检查器的契约设施，文档同时写明它在.NET 5起不再支持。</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（二）：断言位置与效力</title><link>https://dliting.github.io/zh/articles/verification-02-is-assert-enough/</link><![CDATA[<p>本篇要回答的问题很具体，测试覆盖不了全部输入，那么在函数里多写几行断言是否足够。答案是否定的。运行期断言确认的是某一次执行，静态断言确认的是某一处代码，契约承诺的是输入与输出之间的全称关系。三项之中，只有契约能在函数之间传递，成为可复用的证明步骤。下面依次讨论两类断言各自能管到多大范围，以及它们为什么都写不出函数之间的关系。随后说明同一条约束移到函数签名上会多出什么，构建配置如何改变断言的作用，以及断言在什么场合仍然适用。</p>
-<p>这类事常见的经过是这样：评审时有人提了一句&rdquo;这个函数的长度字段可能超出上限，加个断言吧&rdquo;，作者在函数开头补上一行，测试通过，评审通过。半年之后，同一处越界出现在生产环境。那行断言在线上并不存在，发布构建已经把它整体去掉；即便保留，越界发生的那条路径也从未走到它。</p>
-<h2>一、运行期断言只管被执行到的那一次</h2>
-<p>回到这个问题，第一层要看的是运行期断言。它只对一次执行负责，能管到的范围由这次执行实际走过的路径决定。</p>
-<p>运行期断言（runtime assertion）在每次执行到它时求值，只对这一次执行负责。只要输入没有走到这一行，例如分支未进入或函数提前返回，它就不产生任何检查。C的<code>assert</code>与Java的<code>assert</code>都属于这一类。</p>
-<p>因此测试规模再大也改变不了它的覆盖面。样本内全部通过，只说明这些输入没有触发问题，缺陷落在从未被执行过的那一类输入上。覆盖率也无法补足，它以语句和分支为计量单位，不以输入空间为计量单位。</p>
-<h2>二、编译期断言看得见代码，看不见数据</h2>
-<p>既然运行期断言受执行路径限制，把检查移到编译期是一个自然的想法。这条路真实存在，能覆盖的范围有限，走这条路的是静态断言（static assertion）：C11的<code>_Static_assert</code>、C++11的<code>static_assert</code>、D的<code>static assert</code>、Rust在常量求值上下文中的<code>assert!</code>、Zig在<code>comptime</code>块里用<code>@compileError</code>做的检查，都属此类。它的条件必须是常量表达式，不成立则编译失败，成立则不生成任何代码。</p>
-<p>可判定的对象由常量表达式划定：类型的大小与布局、常量之间的关系、模板实参的性质。例如<code>static_assert(sizeof(Header) == 16)</code>可以检出结构体大小被人改动，却无法检出运行期的长度字段超出上限。</p>
-<h2>三、两类断言都写不出关系</h2>
-<p>断言的真正局限在组合。要说明这一点，先引入一种写法<code>{P} f {Q}</code>，读作&rdquo;若前置条件<code>P</code>在调用前成立，则函数<code>f</code>执行后后置条件<code>Q</code>成立&rdquo;。这是Hoare三元组，描述函数行为的标准形式。它只涉及部分正确性，<code>f</code>是否终止要另外论证。</p>
-<p>有了这个形式，两个函数的验证结果可以合并。若<code>{P} f {Q}</code>与<code>{Q} g {R}</code>都成立，则<code>{P} f; g {R}</code>成立，其中<code>f; g</code>表示先执行<code>f</code>再执行<code>g</code>。这条推理称为顺序组合规则，组合式证明（compositional verification）依赖的就是它。</p>
-<p>实际组合时，前一个函数的后置条件与后一个函数的前置条件很少字面相同，靠蕴含规则对接：前置条件可以强化，后置条件可以弱化。后置条件写弱了，后一个函数用不上；写强了，又难以验证。这条取舍是契约设计的核心。</p>
-<p>断言写不出这样的<code>Q</code>。断言与契约的差别不在形式，而在命题里出现的是什么。断言也可以写成一个三元组，例如<code>{true} assert(P) {P}</code>，但它是针对单次执行的陈述：运行期断言只能取到当次执行的取值，没有历史状态的概念，写不出返回值与入参之间的关系；静态断言在编译期求值，根本没有输入数据可看。一百个函数各跑过一次、断言全部通过，也只能说明这一百次执行没有触发问题，无法据此推出任何关于调用组合的结论。</p>
-<p>契约可以充当<code>Q</code>，因为它的条款是关系陈述。<code>requires x &lt; 255</code>约束入参，<code>ensures result &gt; x</code>约束返回值与入参的关系，这里的<code>x</code>指调用那一刻的入参取值；函数若改写了堆上的状态，后置条件里要用<code>old(表达式)</code>引用进入函数之前的值。条款中的形参作为自由变元（free variable）出现，即不绑定到任何一次具体执行。把全体合法输入看作该自由变元的取值范围，条款本身就是一个全称命题，因此可以被量化、被复用，也才可以被证明。</p>
-<p>图1把两种情形并排列出：左边是断言各自为真却不成链，右边是契约条款可以充当下一段的前提。</p>
-<p><img alt="图1 断言各自为真推不出推理链；契约带自由变量才能接力" src="/assets/img/verification-02-is-assert-enough/fig-02-composability.png" /></p>
-<p><em>图1　运行时断言各自为真，却推不出一条完整的推理链；契约条款带着自由变元，才能把前一个函数的承诺交给下一个函数，当作它的前提。</em></p>
-<p>还有一类接口约束，断言至多能就地检查一次执行，写不成对调用方的承诺。函数承诺&rdquo;只修改这几个位置，传入的其余对象保持不变&rdquo;，这类约束称为框架条件（frame condition），陈述的是&rdquo;没有发生什么&rdquo;。运行期断言能保存快照、比对其余对象有没有变化，但那只对这一次执行、这些对象成立，不能推广到全部合法输入，也不能被调用方复用；静态断言则看不见运行期的状态变化。缺少框架条件，调用方只能假设所有对象都可能被改动，两次调用之间保不住任何已知事实。</p>
-<h2>四、位置决定谁读得到、谁能用</h2>
-<p>前三节讲的是效力：断言能管多少输入、能不能被复用。这一节讲位置，也就是谁读得到这条约束。两者合起来，决定一条约束的实际作用范围。</p>
-<p>断言写在函数体里，调用方读不到。只读头文件的调用方不知道实现里还有<code>assert(x &lt; 255)</code>，静态检查工具也无法在调用点判断这个要求是否满足。静态断言可以写进头文件供包含方读到，但它陈述的是这份代码的性质，不是调用方需要满足的要求。</p>
-<p>同一条约束放在不同位置，能力不同。<code>x &lt; 255</code>写在函数第一行，只是调试辅助；写进函数签名，就成为接口的一部分。调用方读得到它，调用点可以自动检查，工具也可以把它与实现放在一起验证，若静态验证通过，覆盖范围由这一次执行扩至全部合法输入。它也不随构建配置开关而消失，而运行期断言可以在发布构建里被整体关掉。</p>
-<p>位置还决定这条约束在两边各是什么身份。同一条前置条件，在调用点是必须证明的义务（obligation），在被调用函数的体内是可以直接使用的事实（assumption）。断言不具备这种双重身份，它只在函数体内部生效。</p>
+<li><a href="https://www.openjml.org/tutorial/MethodCalls">OpenJML：方法调用与模块化验证</a></li>
+<li><a href="https://www.openjml.org/tutorial/RACCompilation">OpenJML：运行时断言检查</a></li>
+<li><a href="https://www.openjml.org/tutorial/FrameConditions">OpenJML：框架条件</a></li>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（二）：从断言到证明</title><link>https://dliting.github.io/zh/articles/verification-02-is-assert-enough/</link><![CDATA[<p>把测试里的断言移进函数，每次调用都检查返回值，能保证这个函数对所有合法输入都正确吗？</p>
+<p>单靠运行时检查做不到。它能发现这次调用算错了，却无法预知下一组输入会怎样。<strong>把同一条断言交给静态验证工具，就可以要求它证明，程序每次执行到这里时，断言都成立。</strong></p>
+<p>本篇先看运行时断言和编译期断言各自能检查什么，再用三行代码说明，验证工具怎样证明一条断言，又怎样把它用在后续推理中。</p>
+<h2>一、把检查放进函数</h2>
+<p>上一篇的分页函数有一个容易忽略的错误。用32位无符号整数计算<code>total + page_size - 1</code>时，中间结果可能回绕。现在把判断页数是否正确的条件直接写进函数。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="mh">0xFFFFFFFF</span> <span class="ow">and</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">page_size</span> <span class="o">&lt;=</span> <span class="mh">0xFFFFFFFF</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;invalid total or page size&quot;</span><span class="p">)</span>
+
+    <span class="n">pages</span> <span class="o">=</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mh">0xFFFFFFFF</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="k">assert</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+    <span class="k">return</span> <span class="n">pages</span>
+</code></pre></div>
+
+<p>这里假定两个参数都是整数。计算页数时模拟32位回绕，断言则用Python整数检查页面是否够用，并且少一页就不够用。</p>
+<p><code>page_count(10, 0)</code>被入口的<code>if</code>拒绝。每页容量不能为0，这是调用方可以预见的输入错误，函数通过抛出异常报告给它。</p>
+<p><code>page_count(0xFFFFFFFF, 2)</code>的输入完全合法，计算出的页数却是0。启用断言时，程序会在返回前抛出<code>AssertionError</code>。这是实现违反了自身应当满足的条件。</p>
+<p>这两种检查一旦混用，程序的对外行为就可能随构建或启动选项改变。例如用<code>python -O</code>运行时，上面的<code>if</code>仍会拒绝非法输入，<code>assert</code>却不会执行，错误的0页会直接返回给调用方。</p>
+<h2>二、关闭断言的副作用</h2>
+<p>运行时断言（runtime assertion）启用后，每次执行到它，程序都会用当前的值计算条件。移入函数的好处是，所有经过这里的调用都能接受检查，包括测试从未想到的输入。但只要那组输入还没出现，程序就不会因此提前报告错误。</p>
+<p>不同语言对断言的默认处理并不相同。</p>
 <table>
 <thead>
 <tr>
-<th>手段</th>
-<th>什么时候检查</th>
-<th>检查多少</th>
-<th>调用方可见</th>
-<th>线上开销</th>
-<th>问题暴露在</th>
+<th>语言</th>
+<th>运行时断言何时生效</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>测试</td>
-<td>跑测试时</td>
-<td>选取的样本</td>
-<td>否</td>
-<td>无</td>
-<td>CI</td>
+<td>C和C++</td>
+<td>包含断言头文件时若定义了<code>NDEBUG</code>，<code>assert</code>就不求值</td>
 </tr>
 <tr>
-<td>运行期断言</td>
-<td>这一行被执行时</td>
-<td>这一次执行</td>
-<td>否</td>
-<td>有</td>
-<td>生产</td>
+<td>Java</td>
+<td>默认关闭，启动时可用<code>-ea</code>启用应用程序中的断言</td>
 </tr>
 <tr>
-<td>静态断言</td>
-<td>编译时</td>
-<td>编译期可判定的条件</td>
-<td>否，约束的是代码</td>
-<td>零</td>
-<td>构建</td>
-</tr>
-<tr>
-<td>契约</td>
-<td>写代码或构建时静态验证，也可以运行时检查</td>
-<td>静态验证时覆盖全部合法输入</td>
-<td>是</td>
-<td>可以为零</td>
-<td>提交之前（运行时检查则同运行期断言）</td>
+<td>Rust</td>
+<td><code>assert!</code>在优化构建中仍生效，<code>debug_assert!</code>取决于调试断言开关</td>
 </tr>
 </tbody>
 </table>
-<p>表里最要紧的是最后一行。前三行无论能力多强，结论都只覆盖某一次执行或某一处代码；只有契约这一行覆盖全部合法输入。这份覆盖不是免费的，写契约的人必须先把规格写出来。</p>
-<h2>五、构建配置、副作用与前提声明</h2>
-<p>运行期断言的处境随构建配置变化。C的<code>assert</code>在定义<code>NDEBUG</code>后整个消失；Java的<code>assert</code>默认关闭，需要<code>-ea</code>才生效，关闭时连表达式都不求值；Go没有内建断言，官方FAQ说明这是有意的取舍；Rust把断言拆成两个宏，<code>assert!</code>始终生效，<code>debug_assert!</code>在关闭调试断言的构建里不生效。静态断言不受这些开关影响，代价是它无法约束运行期数据。</p>
-<p>运行期断言不是零成本的，放在热点循环里尤其明显。比开销更难排查的是副作用。断言表达式若包含函数调用或赋值，例如<code>assert(next_offset() &gt; 0)</code>，关闭断言会连带取消那次调用，程序行为随之改变，而故障现象与原问题看起来无关。</p>
-<p>关掉断言之后，后果不止是少一次检查。同一份错误数据送进两份构建：开启断言的那份立即中止，关闭的那份带着非法状态继续执行，故障暴露时现场与根本原因相距很远。用断言做入参校验的问题在于，本应在接口上拒绝的输入，被推迟到实现内部才失败。</p>
-<p>工具里的<code>assume</code>与断言常被当作同一件事，两者对前提的态度其实相反。<code>assume</code>只声明前提、不做检查，前提为假时其后的结论无效，编译器提供的内建也有同样的风险；断言检查前提，失败即中止。把断言当成优化提示，混淆的正是这两件事。</p>
-<h2>六、断言仍然适用的场合</h2>
-<p>运行期断言成本低、即时生效、不依赖工具，用来检查&rdquo;执行到此处时中间状态必须成立&rdquo;这类局部性质，仍然合适；静态断言在构建时就给出结论，用来检查&rdquo;这类代码结构不该出现&rdquo;。两者受制于同一条局限，都只在一个程序点上生效，都不能成为接口上的约定。</p>
-<p>若要让一条约束对全部合法输入成立，就必须把它移到接口上。签名上的两个位置分别写什么，留到讲前置条件与后置条件的那一篇。</p>
-<h2>延伸阅读</h2>
-<ul>
-<li>Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a>（1969），断言的公理化处理，全文只有八页；本篇第三节的三元组与组合规则都出自这篇。</li>
-<li>Reynolds, <a href="https://doi.org/10.1109/lics.2002.1029817"><em>Separation Logic: A Logic for Shared Data Structures</em></a>（2002），分离逻辑的<code>frame rule</code>是框架条件推理的依据，说明与改动区域不相交的部分为何可以保持成立；规范里的这类约束通常写成<code>modifies</code>或<code>assigns</code>列表。</li>
-<li>语言标准里能直接读到这条分界，<a href="http://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf">C11标准草案</a>中的<code>_Static_assert</code>与<code>assert</code>分属两处，一处编译期求值、一处运行期求值。</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-02-is-assert-enough/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（一）：测试边界与全称命题</title><link>https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/</link><![CDATA[<p>单元测试全部通过，上线之后仍然出错，这是工程中反复出现的现象。本篇用一个具体函数说明这种差距来自哪里，为什么继续增加测试样本消除不了它，以及把&rdquo;对所有输入成立&rdquo;当作一个命题交给求解器判定之后，问题为什么变得可以回答。</p>
-<p>先看一个真实发生过的错误模式。一个计算分页条数的函数，单元测试跑了几百条用例，随机生成又跑了上百万次，全部通过。上线之后，它在某个客户的数据上返回了负数页数。</p>
-<p>出错的函数只有一行，是把总数向上取整成页数的常见写法。</p>
-<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
+<p>关闭断言时，连条件表达式本身也可能消失。假设下面的C++代码要从输入流读入一个字节，测试时一直正常。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="n">ch</span><span class="p">;</span>
+<span class="n">assert</span><span class="p">((</span><span class="n">ch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fgetc</span><span class="p">(</span><span class="n">stream</span><span class="p">))</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">EOF</span><span class="p">);</span>
+</code></pre></div>
+
+<p>定义<code>NDEBUG</code>后，程序连一个字节也没读，<code>ch</code>也没有被赋值。如果读到文件末尾或读取失败时函数应返回<code>false</code>，可以直接写成下面这样。</p>
+<div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="n">ch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fgetc</span><span class="p">(</span><span class="n">stream</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ch</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">EOF</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nb">false</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
 
-<p>几乎每个后端项目里都能找到它的变体。问题出在加法：<code>total + page_size - 1</code>在参数接近上限时会溢出。以32位有符号整数为例，<code>total</code>取2147483647、<code>page_size</code>取2，中间结果2147483648超出范围，常见实现按补码绕回成-2147483648，再除以2得到负数。标准里这种溢出属于未定义行为，编译器有权给出别的结果，具体表现取决于实现。</p>
-<p>这类错误有个共同点，它不在测试覆盖的&rdquo;合理范围&rdquo;里。溢出只是症状，更难办的是它在测试所选的那段范围里根本碰不到。下面先看测试的范围是怎么来的，再看判定条件为什么会跟着实现一起错，最后说明另一类方法如何绕开&rdquo;选取样本&rdquo;这件事。</p>
-<h2>测试的输入范围由人选定</h2>
-<p>下面这段测试代码里，<code>page_count</code>取的是上面那个C函数的等价Python写法，输入范围用的就是按业务规模估出来的那两个上界。</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<p>即使有些错误只在调试时检查，读取数据、推进游标这样的操作也应独立执行。否则排查故障时，开启断言反而可能让故障消失。</p>
+<h2>三、编译期能检查什么</h2>
+<p>既然有些输入很难在测试中遇到，能不能让编译器提前发现问题？C++的<code>static_assert</code>确实能在编译时给出结论，前提是条件能在编译时求值。</p>
+<p>例如，某个文件格式用16位无符号整数保存每页容量。若容量是编译时确定的配置常量，就能直接检查它能否放进这个字段。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">constexpr</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span><span class="p">;</span>
+<span class="k">static_assert</span><span class="p">(</span><span class="n">page_size</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">65535</span><span class="p">,</span>
+<span class="w">              </span><span class="s">&quot;page size out of range&quot;</span><span class="p">);</span>
+</code></pre></div>
 
+<p>将1000改成70000，编译就会失败。若把<code>page_size</code>换成从请求中读取的运行时变量，直接把它写进<code>static_assert</code>也会编译失败。两次失败的含义不同，前一次是条件为假，后一次是它根本不符合常量表达式的要求。</p>
+<p>这就是<strong>编译期断言</strong>（static assertion）与接下来要讲的静态验证的区别。前者可以对一个已知常量求值，后者要在参数的具体值尚未确定时，根据已知条件推导出结论。</p>
+<h2>四、断言如何成为证明步骤</h2>
+<p>下面是验证用的伪代码，<code>x</code>和<code>y</code>都按数学整数解释，暂不考虑机器整数溢出。<code>assume</code>表示推理时接受的假设，<code>assert</code>表示需要证明的条件。</p>
+<div class="codehilite"><pre><span></span><code>assume x &gt;= 0
+y = x + 1
+assert y &gt; 0
+</code></pre></div>
+
+<p>如果拿<code>x = 2</code>试运行，算出<code>y = 3</code>，检查到这里就结束了。验证工具可以保留<code>x</code>这个符号。它知道<code>x ≥ 0</code>，也知道<code>y = x + 1</code>，所以要证明的<code>y &gt; 0</code>就化成了一个简单的问题。</p>
+<blockquote>
+<p>只要<code>x ≥ 0</code>，是否一定有<code>x + 1 &gt; 0</code>？</p>
+</blockquote>
+<p>这个推理用到了赋值语句的含义，却没有给<code>x</code>选定具体数值。如果把最后一行改成<code>assert y &gt; 1</code>，那么<code>x = 2</code>这次运行仍然能通过，<code>x = 0</code>却使断言失败。</p>
+<p><img alt="对同一段加一代码，左侧用输入2运行，右侧从x非负推导y为正。将断言改成y大于1时，左侧仍通过，右侧能找到x等于0的反例。" src="/assets/img/verification-02-is-assert-enough/fig-02-composability.png" /></p>
+<p><em>图1　同一条断言在一次运行和静态验证中的含义，最后一行对照了加强断言后的结果</em></p>
+<p>1969年，C. A. R. Hoare在讨论程序证明时给出了赋值的推理规则。用今天常见的<strong>霍尔三元组</strong>（Hoare triple）记法，上面的推理可以写成下面的形式。</p>
+<div class="codehilite"><pre><span></span><code>{ x &gt;= 0 }  y := x + 1  { y &gt; 0 }
+</code></pre></div>
+
+<p>中间是赋值，左右分别写执行前的条件和正常执行结束后要保证的条件。顺着代码读，是由<code>x ≥ 0</code>推出<code>y &gt; 0</code>。反过来读更能看出赋值规则的用处。为了让赋值后的<code>y &gt; 0</code>成立，把其中的<code>y</code>换成赋值右侧的表达式，就得到了赋值前需要满足的<code>x + 1 &gt; 0</code>。</p>
+<p>回到分页函数，这条推理规则同样适用。只不过把<code>pages</code>换成右侧表达式时，必须连截取低32位的运算一起代入。漏掉这一步，证明的就成了另一个程序。</p>
+<h2>五、断言与假设</h2>
+<p>假如加一之后还有一行代码，计算<code>100 / y</code>，验证工具还得排除除数为0的情况。刚刚证明的<code>y &gt; 0</code>就能派上用场。只要<code>y</code>没有改变，便可以据此推出<code>y ≠ 0</code>。</p>
+<p>这也是在函数中间写断言的一个理由。例如用OpenJML验证Java方法时，可以把复杂计算分成几步，先用JML的<code>assert</code>写下中间结果应当满足的条件。验证工具需要证明这条断言，随后便可以用它推导下一步。</p>
+<p>如果一条断言很难证明，直接把<code>assert</code>改成<code>assume</code>会怎样？不妨去掉开头对<code>x</code>的限制，先看保留断言的情形。</p>
+<div class="codehilite"><pre><span></span><code>y = x + 1
+assert y != 0
+z = 100 / y
+</code></pre></div>
+
+<p>当<code>x = -1</code>时，<code>y</code>恰好为0，验证工具无法证明这条断言。若改成<code>assume y != 0</code>，验证工具只需继续考虑<code>y</code>非零的情况。除法的检查可以通过，<code>x = -1</code>这个输入却从推理中消失了。</p>
+<p>两者的区别在于，<strong>断言要求给出理由，假设直接把条件当作理由使用。</strong> 这里的<code>assume</code>是验证语言里的逻辑假设。C++23也有同名的<a href="https://eel.is/c++draft/dcl.attr.assume">优化提示</a>，两者用途不同，都不能当作运行时输入校验。</p>
+<h2>六、从内部断言到接口契约</h2>
+<p>假设把开头的分页函数拆成两层。外层保留<code>if</code>，负责检查两个参数的范围。内层只计算页数。先单看其中一项要求，调用方必须保证<code>page_size &gt; 0</code>。验证内层函数时，这条条件应该写成<code>assert</code>还是<code>assume</code>？</p>
+<p>写成内部断言，工具需要在入口处证明它，但仅凭整数类型无法排除0。直接当作假设，工具又不会因此检查各个调用方有没有传入0。</p>
+<p>把它写成接口的前置条件<code>requires page_size &gt; 0</code>，就可以把这两件事联系起来。验证函数体时允许使用它，验证每个调用点时则要证明它。外层函数里那条<code>if</code>恰好提供了证明所需的依据。下一篇再看反方向的问题，调用方怎样使用函数对返回值的保证。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Hoare，<a href="https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf">An Axiomatic Basis for Computer Programming</a>，1969年。</li>
+<li>OpenJML，<a href="https://www.openjml.org/tutorial/AssertStatement">断言</a>与<a href="https://www.openjml.org/tutorial/AssumeStatement">假设</a>。</li>
+<li>Python文档，<a href="https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement">assert语句</a>。</li>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-02-is-assert-enough/</guid></item><item><pubDate>Mon, 28 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（一）：测试边界与全称命题</title><link>https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/</link><![CDATA[<p>一个只有一行代码的分页函数，跑了一百万次随机测试都没出错。换一组输入，它却把四十多亿条记录算成了零页。这样的用例该怎么找？</p>
+<p>要让测试发现错误，得同时解决两个问题。<strong>哪些输入会触发错误？拿到结果以后，又凭什么判断它错了？</strong> 本篇用分页计算说明，怎样从业务需求中提炼出一条既能用来测试、也能用来证明的正确性条件。</p>
+<h2>一、多一条记录，少了二十多亿页</h2>
+<p>总记录数为<code>total</code>，每页最多放<code>page_size</code>条。最后一页即使没装满也算一页，没有记录时返回0。常见的写法是先给总数加上<code>page_size - 1</code>，再做整数除法。</p>
+<p>假设两个参数都是32位无符号整数，每页容量至少为1。Python整数本身不会在32位处溢出，下面用<code>&amp; MASK</code>只保留低32位，模拟无符号整数的回绕。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">MASK</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>接口允许传入整个32位无符号整数范围内的总数。写测试时，我们按日常业务规模，把总数限定在一万以内，每页最多一千条，在这个范围内随机生成一百万组输入。为了独立计算期望值，测试用<code>divmod</code>求出能装满多少页，再看有没有剩余记录。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">random</span><span class="w"> </span><span class="kn">import</span> <span class="n">Random</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">Random</span><span class="p">(</span><span class="mi">42</span><span class="p">)</span>
 <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1_000_000</span><span class="p">):</span>
-    <span class="n">total</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10000</span><span class="p">)</span>
-    <span class="n">page_size</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
-    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10_000</span><span class="p">)</span>
+    <span class="n">page_size</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1_000</span><span class="p">)</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 
-<p>一百万个用例全部通过。但它测的是<code>total</code>不超过一万、<code>page_size</code>不超过一千的情形。这两个上界不是从函数里读出来的，是写测试的人按业务规模估的：一页一千条、总数据不到一万条，看起来绰绰有余。</p>
-<p>函数的实际定义域是两个32位整数，约1.8×10¹⁹种组合。上面那段测试可能取到的输入，全部落在其中一千万种组合里，占比不到万亿分之一。错误落在没被覆盖的那一侧。</p>
-<p>把上界放大到<code>INT_MAX</code>，碰到它的机会大得多：两个参数独立均匀取样、范围都取<code>[1, INT_MAX)</code>时，两者之和超过上限的概率接近二分之一。但就算撞上了，还有第二个问题要解决。</p>
-<h2>撞上了，也未必知道它错了</h2>
-<p>随机测试需要一条判定条件，也就是一句用来判断结果对不对的断言。上面那段测试的判定条件是：</p>
-<div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
-</code></pre></div>
-
-<p>左边和右边是同一个公式。函数实现和判定条件用同一套算术，实现错了，判定条件跟着一起错，两个错误互相印证，测试照样通过。</p>
-<p>这个现象在测试领域有个名字，叫测试预言问题（test oracle problem），指判断&rdquo;结果对不对&rdquo;的依据本身可能不可靠。它不只出现在随机测试里。凡是拿同一个公式既做实现又做基准的做法都受它影响，比如用被测代码处理过的数据反过来校验被测代码。</p>
-<p>真要发现这个错误，判定条件必须来自函数外部，比如&rdquo;页数不能为负&rdquo;或&rdquo;页数乘以每页条数不小于总数&rdquo;。这些说法与实现无关，才能独立地发现实现出错。</p>
-<p>于是测试要同时做对两件事，一是选取会出错的输入，二是写出能识别出错的判定条件。两件事都依赖人的判断，而人的判断恰好会漏掉同一处。</p>
-<h2>参数变多之后，组合这条路走不通</h2>
-<p>单个参数、两个参数，穷举边界值还算可行；这种按边界取值再组合的做法叫<strong>边界值分析</strong>（boundary value analysis），只在参数少、每个参数边界明确时好用。每加一个参数，成本呈指数增长，这一现象叫<strong>组合爆炸</strong>（combinatorial explosion）。假设每个参数只取五个有代表性的值，即零、一、最大值、最大值减一、一个典型业务值，那么：</p>
+<p>一百万次检查全部通过。现在把每页容量固定为2，比较总记录数相差1的两次调用。</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">参数个数</th>
-<th style="text-align: right;">组合数</th>
-<th>可行性</th>
+<th style="text-align: right;">总记录数</th>
+<th style="text-align: right;">正确页数</th>
+<th style="text-align: right;">实际返回值</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">25</td>
-<td>手工可测</td>
+<td style="text-align: right;">4,294,967,294</td>
+<td style="text-align: right;">2,147,483,647</td>
+<td style="text-align: right;">2,147,483,647</td>
 </tr>
 <tr>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">3125</td>
-<td>需要脚本</td>
-</tr>
-<tr>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">9765625</td>
-<td>跑得动，结果看不过来</td>
-</tr>
-<tr>
-<td style="text-align: right;">20</td>
-<td style="text-align: right;">9.5×10¹³</td>
-<td>不可行</td>
+<td style="text-align: right;">4,294,967,295</td>
+<td style="text-align: right;">2,147,483,648</td>
+<td style="text-align: right;">0</td>
 </tr>
 </tbody>
 </table>
-<p>表里的数字仅作示意，不同参数的边界值个数并不相同。</p>
-<p>这还只是&rdquo;每个参数单看边界&rdquo;的情形。真实错误常常出在参数的组合上。溢出的条件是两者之和越界，<code>total</code>顶到上限时，<code>page_size</code>哪怕取2也会触发；而在按业务规模估出的范围里，无论怎么搭配都碰不到这条线。触发错误的不是哪个参数自己的边界，是两个参数合起来的那条线。要覆盖这类组合，只能取真正的笛卡尔积，也就是把每个参数的取值两两搭配、取全所有组合，上表的估计已经偏乐观。</p>
-<p>所以&rdquo;把范围扩大一点&rdquo;能缓解症状，改变不了本质。测试始终在有限的样本上作出判断，样本怎么选取，决定了它能看见什么。</p>
-<p><img alt="图1 两种问法：左边逐个跑有限输入，右边一次追问有没有反例" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png" /></p>
-<p><em>图1　两种问法：左边是把有限个输入逐个跑一遍，右边是一次性追问&rdquo;有没有反例&rdquo;。红色区域是溢出真正发生的地方，采样往往碰不到它。</em></p>
-<h2>换一个问题</h2>
-<p>测试问的是：<strong>这个输入，结果对不对？</strong> 每问一次，只能排除一个输入。要覆盖整个输入空间，就得问完所有输入。</p>
-<p>Dijkstra在1972年的图灵奖演讲《谦卑的程序员》里说过一句话，后来被引用了五十多年：程序测试可以非常有效地显示缺陷的存在，却完全无力显示缺陷的不存在。他给出的办法是靠人写出证明。从1972年到本篇写作时间（2026年）已经半个多世纪，这句话仍然成立，只是后半句现在有工具可以接手。</p>
-<p>另一种问法是：<strong>有没有一个输入，结果不对？</strong> 这是关于整体的提问，答案只有三种，分别是找到这样一个输入、证明它不存在、答不上来（工具既找不出反例，也证明不了不存在）。这种提问方式并不新鲜，编译器、云服务基础设施和芯片设计中的关键模块已经使用了多年。</p>
-<p>前两种答案都比测试能给出的结论更强：</p>
+<p>第二次调用时，除法前的分子恰好是2³²。它的低32位全是0。正确页数完全可以用32位无符号整数表示，出错的是中间结果。</p>
+<h2>二、随机测试遗漏了哪些输入</h2>
+<p>把32位无符号整数的最大值记为<code>M = 2³² - 1</code>。测试中分子的最大值只有<code>10,000 + 1,000 - 1 = 10,999</code>。只要生成器的范围不变，再跑一亿次也碰不到回绕。</p>
+<p>那么，专门测一下0、1和最大值就够了吗？把分子超出表示范围的条件写下来，边界就清楚了。</p>
+<div class="codehilite"><pre><span></span><code>total + page_size - 1 &gt; M
+</code></pre></div>
+
+<p>这里按数学整数计算。等价地说，给定每页容量后，最后一个能算对的总数是<code>M - (page_size - 1)</code>。容量从2改成100，出错的起点就从<code>M</code>提前到了<code>M - 98</code>。</p>
+<p><img alt="输入平面中的斜线把正确区和回绕区分开。固定每页容量，沿水平方向取边界两侧相邻的总数，就能构造一对测试用例。" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions.png" /></p>
+<p><em>图1　分页公式的回绕边界取决于两个参数，右侧放大了每页100条时的两个相邻输入</em></p>
+<p>如果两个参数各自在完整的合法范围内独立均匀取样，落入图中回绕区的概率接近一半。这个错误很容易被这样的随机测试发现。先前的一百万次测试之所以全部通过，原因就在于生成器只覆盖了左下角极小的一块区域。</p>
+<p>实际测试时，可以根据这个关系构造输入。每页容量为1时，分子就是总记录数，不会回绕。容量大于1时，先算出边界，再测试边界本身和紧邻的下一个合法值。例如每页100条，就测<code>M - 99</code>与<code>M - 98</code>。做边界值分析（boundary value analysis）时，除了单个参数的上下限，<strong>参数之间的关系也会形成边界。</strong></p>
+<h2>三、怎样判断页数正确</h2>
+<p>现在有了能触发错误的输入。如果测试用下面这条断言检查结果，会发生什么？</p>
+<div class="codehilite"><pre><span></span><code><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span> <span class="o">=</span> <span class="n">MASK</span><span class="p">,</span> <span class="mi">2</span>
+<span class="n">pages</span> <span class="o">=</span> <span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">pages</span> <span class="o">==</span> <span class="p">((</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">MASK</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>断言通过了。等号两边都把分子截成了0。测试领域把判定结果对错的依据称为<strong>测试预言</strong>（test oracle）。开头的<code>divmod</code>能识别这个错误，关键就在于它没有重复被测代码中那次可能回绕的加法。</p>
+<p>如果不想再写一遍分页算法，还能怎样判断？可以直接从分页的需求出发。</p>
+<p>假设有10条记录，每页3条。只要求&rdquo;所有页面能装下全部记录&rdquo;，4页、5页甚至100页都能通过。还缺一个条件，少一页就装不下了。两条合在一起，就能唯一确定正确页数。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">valid_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">,</span> <span class="n">pages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">pages</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">page_size</span> <span class="o">&lt;</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">pages</span> <span class="o">*</span> <span class="n">page_size</span>
+</code></pre></div>
+
+<p>右边保证装得下，左边保证页数最少。总数为0时，代入<code>pages = 0</code>得到<code>-page_size &lt; 0 &lt;= 0</code>，同样成立。</p>
+<p>这里特意保留了Python的整数精度。若校验时也用32位无符号运算，零页减一会回绕，页数与容量相乘也可能溢出。</p>
+<h2>四、从测试用例到全称命题</h2>
+<p>有了<code>valid_count</code>，就可以把它放进前面的随机测试循环，逐组检查返回值。这样只需说明正确结果应当满足什么性质，不必为每组输入预先列出答案。</p>
+<p>2000年，Koen Claessen和John Hughes在介绍Haskell测试工具QuickCheck的论文中，展示了如何用程序写出性质，再由工具生成输入、检查性质。这种方法通常称为<strong>基于性质的测试</strong>（property-based testing）。输入生成器和性质可以分别改进，例如保留同一个<code>valid_count</code>，就能交替测试常用输入和边界附近的输入。</p>
+<p>同一条性质也能作为程序证明的目标。只需把它适用的范围明确写出来。</p>
+<blockquote>
+<p>对所有满足<code>0 ≤ total ≤ M</code>、<code>1 ≤ page_size ≤ M</code>的整数，令<code>pages = page_count(total, page_size)</code>，都有<code>valid_count(total, page_size, pages)</code>成立。</p>
+</blockquote>
+<p>这种对范围内每个取值都作出断言的陈述，称为<strong>全称命题</strong>（universal statement）。要推翻它，开头那一组返回0的输入就够了。要证明它，抽查再多用例，只要还有未经检查的输入，就得有理由说明那些输入也满足要求。</p>
+<h2>五、换一种算法，怎样确信它正确</h2>
+<p>既然问题出在加法，不妨先做除法。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">page_count_fixed</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">):</span>
+    <span class="n">full</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">full</span> <span class="o">+</span> <span class="p">(</span><span class="n">rest</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<p>这正是开头测试采用的算法。要判断它是否适用于全部合法输入，可以从整数除法的定义出发。把商记为<code>q</code>，余数记为<code>r</code>，每页容量记为<code>s</code>，那么<code>total = q × s + r</code>，并且<code>0 ≤ r &lt; s</code>。</p>
 <ul>
-<li>找到那么一个输入，就是一个可复现的反例，比&rdquo;某个用例失败&rdquo;精确得多；</li>
-<li>证明它不存在，在判定条件描述的那些性质上，等于说这个函数在所有合法输入上都成立。这是测试给不出的结论。</li>
+<li>若<code>r = 0</code>，返回<code>q</code>页恰好装满，少一页的容量就小于总数。</li>
+<li>若<code>r &gt; 0</code>，<code>q</code>页装不下剩余的<code>r</code>条记录，而<code>r &lt; s</code>，所以再加一页就够了。</li>
 </ul>
-<p>证明不存在听起来不现实，它确实有前提，函数要做什么，必须先写成一句精确的、机器能读的陈述。有了这句话，&rdquo;结果不对&rdquo;才有定义，&rdquo;有没有这样的输入&rdquo;才成为一个可以回答的问题。</p>
-<p>这条路有成本：</p>
-<ul>
-<li>要额外写规格，也就是用一句精确的话说明函数应该做什么。对边界敏感的代码，这份成本通常小于排查一次线上问题的时间；对一次性的脚本，显然不值得；</li>
-<li>只覆盖能写成逻辑公式的性质。数值范围、结构约束、状态不变量（程序在每个合法状态下都必须成立的性质）都可以；性能、可用性、用户体验这类性质，这套工具管不了。</li>
-<li>工具会算不出来。它可能超时，可能直接说这个写法不支持，这时候需要人拆解问题或者补一句中间结论。</li>
-</ul>
-<p>所以它是测试的补充，而不是替代，测试保证常见路径确实跑得通，规格负责那些&rdquo;跑不到但必须正确&rdquo;的部分。</p>
-<h2>什么样的代码值得投入</h2>
-<p>不是所有函数都值得写规格。粗略的判断依据有三条，满足两条以上就可以考虑：</p>
-<ul>
-<li><strong>能写出一条独立于实现的判定条件，而参数之间的交互又难以靠用例列举</strong>。只有前者，多写几个用例就够；只有后者，写不出规格也无从下手；</li>
-<li><strong>出错代价高</strong>。比如金额计算、权限判定、下标计算、协议解析，错一次就是事故；</li>
-<li><strong>被大量调用，或者会被别人复用</strong>。规格写一次，收益随调用方数量放大。</li>
-</ul>
-<p>反过来，一次性的数据处理脚本、纯转发的胶水代码，第一条就过不了。</p>
-<h2>后面要讲什么</h2>
-<p>本篇只讲了&rdquo;为什么采样不够&rdquo;，没有说&rdquo;如何不采样&rdquo;。接下来的几篇沿着一条线索走：先把&rdquo;函数该做什么&rdquo;写成机器能读的形式，再看&rdquo;有没有反例&rdquo;这类问题是怎么被回答的，然后动手用一个现成的工具跑通第一个例子。到那时候，<code>page_count</code>会变成一个可以直接交给工具去问的问题。</p>
-<p>先留一个问题：给<code>page_count</code>补一句话说明它该做什么，可以这样起头，&rdquo;函数返回的页数应当满足____&rdquo;。多数人第一反应是填&rdquo;页数乘每页条数不小于总数&rdquo;。这句话没有错，但它太松：总数10、每页3条时，返回4页是对的，返回5页、100页也同样满足它；<code>page_size</code>取0这类非法输入，它也不管。第一版规格几乎总在这种地方失效，它不是错，是不够。怎么把这句话写严，讲契约的那几篇会逐步把这个问题讲清楚。</p>
+<p>加一会不会又回绕？只有存在余数时才会加一。这时<code>q + 1 ≤ q × s + r = total ≤ M</code>，所以即使用32位无符号整数保存页数也不会溢出。</p>
+<p>1972年，Dijkstra在图灵奖演讲《谦卑的程序员》中谈到，测试善于揭示缺陷，却不能靠抽样确认缺陷不存在。分页函数的输入虽然有限，穷举也能检查全部组合，但这里有近2⁶⁴组输入。按余数是否为零分成两种情况，就能解释为什么新算法对每一组都成立。</p>
+<p>在Python里，可以直接用<code>assert valid_count(total, page_size, pages)</code>检查返回值。如果直接把这条断言写进函数，是否就能获得同样的保证？下一篇从这里讲起。</p>
 <h2>延伸阅读</h2>
 <ul>
-<li>Dijkstra, <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a>（1972年图灵奖演讲），&rdquo;测试无法显示缺陷不存在&rdquo;这句话的出处，也讲了他为什么认为程序员该用证明。</li>
-<li>Myers, <a href="https://doi.org/10.1002/9781119202486"><em>The Art of Software Testing</em></a>（1979年初版，2012年第3版），测试方法的经典教材，读它可以看清&rdquo;抽样&rdquo;这个思路的边界在哪。</li>
+<li>Dijkstra，<a href="https://www.cs.utexas.edu/~EWD/ewd03xx/EWD340.PDF">The Humble Programmer</a>，1972年图灵奖演讲。</li>
+<li>Claessen与Hughes，<a href="https://doi.org/10.1145/357766.351266">QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs</a>，2000年。</li>
 </ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-01-tests-green-prod-crashes/</guid></item><item><pubDate>Sat, 26 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（导读）：从运行到证明</title><link>https://dliting.github.io/zh/articles/verification-00-why-believe-it-is-right/</link><![CDATA[<p>程序验证（program verification）依靠形式推理，而非动态执行，证明一段程序对其定义域内的全部输入，满足显式给出的规格（specification）。此处&rdquo;全部输入&rdquo;取严格全称含义，不能等同于对足够多样本的抽样测试。</p>
 <p>本系列梳理程序验证的基础思想，不依赖特定编程语言或验证工具，也不要求读者预先掌握数理逻辑。我们将围绕一组核心问题展开：如何构造可验证的性质、自动判定系统的推理基础、判定不可行时的应对策略，以及形式验证在工程体系中的落地约束。</p>
 <h2>AI生成代码带来的核验压力</h2>
@@ -435,7 +421,7 @@
 <h2>它不讲什么</h2>
 <p>本系列设有清晰的讨论边界。我们不绑定特定编程语言或验证工具；示例选用Python调用Z3，仅出于可复现性的考虑，并不代表推荐以Python作为验证实现载体。内容不以工具API教程为目标：接口会持续迭代，但形式推理的底层机制相对稳定。我们也不覆盖验证器的工程实现构造。实现一套验证基础设施，需要契约解析、增量证明缓存、可信基设计等大量工程工作，不在本篇讨论范围内。对于并发验证，本篇仅解释其相对于顺序程序的固有难点；依赖-保证推理、线性一致性等并发验证框架，不会在此完整展开。</p>
 <h2>读完之后有什么用</h2>
-<p>系列一共二十一篇，内容并非简单线性递进。更合理的划分是三层能力，读者可以依据自身目标选择性阅读：</p>
+<p>本系列目前计划共二十二篇，内容并非简单线性递进。更合理的划分是三层能力，读者可以依据自身目标选择性阅读：</p>
 <p><img alt="图1 三层能力与各自对应的主题" src="/assets/img/verification-00-why-believe-it-is-right/fig-00-capability-map.png" /></p>
 <p><em>图1　三层能力与各自对应的主题。三层之间没有先后要求，能判断不需要先读能读懂那一层。</em></p>
 <table>
@@ -450,12 +436,12 @@
 <tr>
 <td>能判断</td>
 <td>评估形式验证是否值得引入、工具是否适配场景、一份&rdquo;通过&rdquo;报告的可信边界</td>
-<td>测试的边界、断言的作用范围、契约位置、求解器的三类输出、unknown的成因、各类求解器能力边界、类型路线取舍</td>
+<td>测试的边界、断言的作用范围、契约位置、求解器的三类输出、unknown的成因、各类求解器能力边界、静态分析的适用边界、类型路线取舍</td>
 </tr>
 <tr>
 <td>能读懂</td>
 <td>阅读第三方证明与验证报告，识别论证中的漏洞</td>
-<td>量词取反与翻转、消元与投影、合取范式与搜索、两层分工与禁令、位向量与两种算术语义、符号执行、SSA、循环不变量、别名、分离逻辑</td>
+<td>量词取反与翻转、消元与投影、合取范式与搜索、两层分工与禁令、位向量与两种算术语义、符号执行、SSA、循环不变量、抽象解释与加宽、别名、分离逻辑</td>
 </tr>
 <tr>
 <td>能动手</td>
@@ -467,7 +453,7 @@
 <p>第一层的价值常常被低估。对于大多数工程团队而言，自主实现验证器并非刚需；更常见的需求是评估验证报告与工具结论的可信度，判断形式方法是否适合当前问题域，这一部分内容对应第一层，前置门槛最低。</p>
 <h2>三条阅读路线</h2>
 <ul>
-<li><strong>判断型（面向架构师、技术负责人）</strong>：从测试的局限性切入，依次阅读断言的语义局限、契约放置策略、求解器三类结果、各类求解器能力边界，最后考察依赖类型路线的取舍。读完可以理解工具方案，评估验证结论的可信层级。</li>
+<li><strong>判断型（面向架构师、技术负责人）</strong>：从测试的局限性切入，依次阅读断言的语义局限、契约放置策略、求解器三类结果、各类求解器能力边界，最后考察依赖类型路线与静态分析的取舍。读完可以理解工具方案，评估验证结论的可信层级。</li>
 <li><strong>动手型（面向希望实践验证的开发者）</strong>：按发布顺序通读。篇目之间存在依赖关系，先建立问题认知，再理解底层原理，最后进入工程落地。直接跳转阅读容易只接收结论，缺失推导过程。</li>
 <li><strong>边界型（面向关心形式方法局限性的读者）</strong>：优先阅读与unknown结果相关的内容，再延伸到自动化方法的边界，即自动求解在何处不再可行、需要转入人工证明。低成本自动化方案表达能力有限，这条取舍会在最后两篇集中讨论。</li>
 </ul>
@@ -475,7 +461,7 @@
 <h3>第一部分·认知（6篇）</h3>
 <ul>
 <li>（一）测试边界与全称命题</li>
-<li>（二）断言位置与效力</li>
+<li>（二）从断言到证明</li>
 <li>（三）前置条件与后置条件</li>
 <li>（四）命题取反与反例搜索</li>
 <li>（五）最小验证脚本能力与限度</li>
@@ -500,10 +486,11 @@
 <li>（十八）依赖摘要与增量缓存</li>
 <li>（十九）别名、全局状态与环境依赖建模</li>
 </ul>
-<h3>第四部分·另一条路线（2篇）</h3>
+<h3>第四部分·其他路线与收尾（3篇）</h3>
 <ul>
 <li>（二十）把规格写进类型</li>
-<li>（二十一）证明与测试分工</li>
+<li>（二十一）静态分析给出的是哪一种结论</li>
+<li>（二十二）证明与测试分工</li>
 </ul>
 <h2>阅读之前需要什么基础</h2>
 <p>读者只需掌握基础布尔逻辑（合取、析取、否定、蕴含），能够阅读C风格代码，并且了解机器整数存在取值范围即可。不需要微积分，也不要求预先学习离散数学。凡是涉及形式化构造的地方，都会配套可运行示例与直观解释，不要求读者独立完成复杂推导。首次出现的记号与缩写，均附带全称与简要说明。</p>
@@ -573,6 +560,26 @@
 <td>元语言</td>
 <td>metalanguage</td>
 <td>用来谈论程序语言的那层语言</td>
+</tr>
+<tr>
+<td>抽象域</td>
+<td>abstract domain</td>
+<td>把取值压成区间、多面体这类形状的表示</td>
+</tr>
+<tr>
+<td>加宽</td>
+<td>widening</td>
+<td>端点还在往外走就推到无穷，用精度换终止</td>
+</tr>
+<tr>
+<td>变窄</td>
+<td>narrowing</td>
+<td>在加宽后的结果上按程序约束往下收，收回一部分精度</td>
+</tr>
+<tr>
+<td>不动点</td>
+<td>fixpoint</td>
+<td>迭代到不再变化的那一步，分析的结果就是它</td>
 </tr>
 </tbody>
 </table>

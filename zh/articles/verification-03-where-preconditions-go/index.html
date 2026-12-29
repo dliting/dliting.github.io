@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>程序验证基础（三）：前置条件与后置条件 · DLite 的技术博客</title>
-<meta name="description" content="在霍尔逻辑（Hoare logic）的框架里，函数契约（function contract）通常由两条规范语句构成。一条规定调用方在调用之前必须保证的输入性质，称为前置条件（precondition）；另一条规定实现在返回时必须保证的结果性质，称为后置条件（postcondition）。两条语句都写">
+<meta name="description" content="函数的参数和返回值都做了运行时检查，程序证明还能多告诉我们什么？ 运行时检查能告诉我们这次调用是否符合契约。通过程序证明，可以进一步确认函数对所有合法输入都能履行契约。借助函数契约，验证工具可以把调用方和被调用函数分开验证，无须在每个调用点重新分析函数体。这种方法称为 模块化验证 （modular ">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/">
 <meta property="og:site_name" content="DLite 的技术博客">
 <meta property="og:type" content="article">
 <meta property="og:title" content="程序验证基础（三）：前置条件与后置条件 · DLite 的技术博客">
-<meta property="og:description" content="在霍尔逻辑（Hoare logic）的框架里，函数契约（function contract）通常由两条规范语句构成。一条规定调用方在调用之前必须保证的输入性质，称为前置条件（precondition）；另一条规定实现在返回时必须保证的结果性质，称为后置条件（postcondition）。两条语句都写">
+<meta property="og:description" content="函数的参数和返回值都做了运行时检查，程序证明还能多告诉我们什么？ 运行时检查能告诉我们这次调用是否符合契约。通过程序证明，可以进一步确认函数对所有合法输入都能履行契约。借助函数契约，验证工具可以把调用方和被调用函数分开验证，无须在每个调用点重新分析函数体。这种方法称为 模块化验证 （modular ">
 <meta property="og:url" content="https://dliting.github.io/zh/articles/verification-03-where-preconditions-go/">
 <meta property="og:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract.png">
 <meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract.png">
@@ -31,166 +31,133 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-29 ·
-        约 10 分钟 <a class="langpill on" href="/articles/verification-03-where-preconditions-go/">English</a></p>
+        约 6 分钟 <a class="langpill on" href="/articles/verification-03-where-preconditions-go/">English</a></p>
       <h1>程序验证基础（三）：前置条件与后置条件</h1>
     </header>
-    <p>在霍尔逻辑（Hoare logic）的框架里，函数契约（function contract）通常由两条规范语句构成。一条规定调用方在调用之前必须保证的输入性质，称为前置条件（precondition）；另一条规定实现在返回时必须保证的结果性质，称为后置条件（postcondition）。两条语句都写在函数签名上。</p>
-<p>完整的契约还可能包含其他条款，例如框架条件（说明函数允许改动哪些状态），以及不变量与终止性要求。前置条件与后置条件之所以单列，是因为它们划定了调用方与实现之间最基本的义务边界。</p>
-<p>上一篇讲过，同一条条件写在函数体里只是调试期的运行时断言，写在签名上才是调用方可见、可被工具检查的接口条款，内容一字不差，效力完全不同。本篇接着说明这两条语句如何分工，各自能引用哪些名字，条件写强或写弱分别会引出什么问题，以及为什么两者的强弱必须放在一起考虑。</p>
-<h2>两个位置，两种责任</h2>
-<p>只看输入与输出性质时，签名上挂的是两条语句，调用前必须成立的是前置条件，返回时必须成立的是后置条件。</p>
-<p>下面用一个示意片段说明，写法借用Rattle的<code>requires</code>与<code>ensures</code>，标在签名上。片段不可编译，只为对照位置。<code>u8</code>指0到255的定宽整数，在255上加一会回绕成0。</p>
+    <p>函数的参数和返回值都做了运行时检查，程序证明还能多告诉我们什么？</p>
+<p>运行时检查能告诉我们这次调用是否符合契约。通过程序证明，可以进一步确认函数对所有合法输入都能履行契约。借助函数契约，验证工具可以把调用方和被调用函数分开验证，无须在每个调用点重新分析函数体。这种方法称为<strong>模块化验证</strong>（modular verification）。</p>
+<p>本篇以连续两次调用加一函数为例。第一次的返回值就是第二次的参数。如果工具无法证明这个参数合法，怎么判断是代码有边界错误，还是契约少写了一个条件？</p>
+<h2>一、函数契约</h2>
+<p>下面的函数<code>inc</code>把输入加一后返回。伪代码中的<code>u8</code>表示8位无符号整数，取值范围是0到255。</p>
 <div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
   requires x &lt; 255
-  ensures  result == x + 1
+  ensures  result &gt; x
 {
-  x + 1
+  return x + 1
 }
 </code></pre></div>
 
-<p><code>requires</code>一句约束调用方，要使用这个函数，就先把<code>x</code>限制在255以下。<code>ensures</code>一句约束实现，无论怎么写，返回值都必须是入参加一。<code>result</code>是返回值在后置条件里的名字。</p>
-<h2>前置条件转移义务，不取消义务</h2>
-<p>看到<code>requires x &lt; 255</code>，容易产生一种误解，以为把难的部分推给调用方，实现就不用管了。</p>
-<p>实际发生的是义务转移，义务没有消失，只是换了承担者。函数内部只需要对合法输入负责，这是省下来的部分。作为交换，每一个调用点都多出一条义务，即证明自己传进来的<code>x</code>确实小于255。原来一个对所有输入成立的大命题，变成一个对所有合法输入成立的命题，外加每个调用点各自的小命题。</p>
-<p>义务怎么传到调用方，写一个两次调用<code>inc</code>的函数就看得出。</p>
+<p>函数签名下的两行构成了这份<strong>函数契约</strong>（function contract），规定了调用双方各自的责任。</p>
+<ul>
+<li><code>requires</code>给出<strong>前置条件</strong>（precondition）。调用方要保证传入的<code>x</code>小于255。</li>
+<li><code>ensures</code>给出<strong>后置条件</strong>（postcondition）。只要前置条件成立，<code>inc</code>就要保证正常返回时，返回值<code>result</code>大于输入<code>x</code>。</li>
+</ul>
+<p>为什么排除255？1969年，C. A. R. Hoare在<a href="https://sites.cs.ucsb.edu/~kemm/courses/cs266/acmhoare69.pdf">提出霍尔逻辑的论文</a>里就讨论过，最大的整数再加一会怎样。换成本例的<code>255 + 1</code>，按他列举的三种规则，运算可能没有结果，也可能饱和到255，或是回绕到0。</p>
+<p>本例的<code>u8</code>加法采用回绕规则，契约里的算术表达式则按数学整数计算。前置条件排除了唯一会发生回绕的输入，所以对所有合法输入，<code>inc</code>都能保证<code>result &gt; x</code>。</p>
+<h2>二、调用双方如何使用契约</h2>
+<p>早在1967年，Robert Floyd就提出了一个<a href="https://userweb.cs.txstate.edu/~rp31/papers/Floyd.pdf">验证程序的办法</a>。他在流程图的连线上标注断言，说明程序执行到那里时，哪些条件应该成立。这样就能逐段推理，检查每一步能否从入口处的断言推出出口处的断言。</p>
+<p>在函数调用处，<strong>一方要证明的条件，恰好是另一方可以使用的假设。</strong></p>
+<table>
+<thead>
+<tr>
+<th>契约条款</th>
+<th>验证<code>inc</code>的实现时</th>
+<th>验证调用方时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前置条件</td>
+<td>进入函数时可以假定成立</td>
+<td>调用前必须证明</td>
+</tr>
+<tr>
+<td>后置条件</td>
+<td>正常返回时必须证明</td>
+<td>正常返回后可以作为已知条件使用</td>
+</tr>
+</tbody>
+</table>
+<p>例如，验证<code>inc</code>时可以假定<code>x &lt; 255</code>，因为每个调用方都要证明传入的参数满足这个条件。若删掉前置条件，只在函数体开头写<code>assert x &lt; 255</code>，验证工具就得在这里证明这条断言。单凭<code>u8</code>类型无法排除255。</p>
+<p>再看调用方如何使用后置条件。下面的<code>twice</code>连续调用两次<code>inc</code>。</p>
 <div class="codehilite"><pre><span></span><code>fn twice(x: u8) -&gt; u8
   requires x &lt; 254
   ensures  result &gt; x
 {
-  inc(inc(x))
+  let y = inc(x)
+  let z = inc(y)
+  return z
 }
 </code></pre></div>
 
-<p><code>twice</code>要通过，得在调用的地方交两份证明。内层那次要求<code>x &lt; 255</code>，由它自己的前置条件<code>x &lt; 254</code>推出来。外层那次要求<code>inc(x) &lt; 255</code>，这一份光靠&rdquo;返回值比入参大&rdquo;推不出来，因为比<code>x</code>大并没有封顶。把<code>inc</code>的后置条件写足，写成<code>ensures result == x + 1</code>，外层那份就是<code>x + 1 &lt; 255</code>，同样由<code>x &lt; 254</code>推出来。两份都成立，<code>twice</code>才通过。哪一份推不出来，报错落在那一行调用上，不会落在<code>inc</code>里面。</p>
-<p>所以前置条件不是注释，而是每个调用点都必须履行的义务。</p>
-<p>这样转移义务是否值得，取决于调用点的数量。一个只在两处被调用、两处都已在边界处检查的函数，这样交换是值得的。一个被上百处调用、各处自己都未必清楚数值范围的函数，前置条件就成了新的负担。</p>
-<p>前置条件写错有两个方向。</p>
-<ul>
-<li><strong>太强</strong>。写成<code>requires x &lt; 10</code>，实现极容易验证，但绝大多数调用点证不出自己的前置条件，函数事实上不可用。极端的情形是合法输入为空，那时&rdquo;所有合法输入都满足后置条件&rdquo;自动成立，证明通过而函数毫无意义。这种通过是假的，叫空泛通过，后面专门讲。</li>
-<li><strong>太弱</strong>。完全不写，实现就得自己处理255，也就是前面说过的255加一回绕成0的情形。</li>
-</ul>
-<h2>前置条件只能引用调用方看得见的名字</h2>
-<p>前置条件写在签名上，因此它只能引用调用方看得见的名字，包括形参、类型、全局常量，以及调用方同样读得到的纯函数。函数体内的局部变量、实现算到一半的中间结果，都写不进去。</p>
-<p>这条限制不只是风格问题。前置条件是调用方要在自己的代码里证明的命题，凡是调用方看不到的名字，都写不进这条命题，因为这些名字没有对应的值可以代入。</p>
-<p>反过来也成立，而且更常用。如果某条要求写不进前置条件，只能写在函数体里，那它就不是对调用方提的要求，而是内部的中间状态断言。两者的归属不同，义务承担者也不同，一个在调用方，一个在实现。</p>
-<h2>后置条件要恰好刻画</h2>
-<p><code>ensures result &gt;= 0</code>对无符号返回值恒真，没有表达任何性质。这类后置条件属于太弱的一种，证明能通过，却不足以说明实现做了什么。</p>
-<p>判断后置条件够不够强，有一个可操作的办法，把实现换成明显错误的版本，看后置条件能否识别出来。把<code>x + 1</code>改成<code>x</code>，<code>result == x + 1</code>立刻不成立，错误被识别出来。如果当初写的是<code>result &gt;= x</code>，这个错误就识别不出来。</p>
-<p>把实现故意改坏、看契约能否发现的检验方法叫变异测试（mutation testing），后面专门讲。</p>
-<h2>三个名字</h2>
-<p>后置条件里能用的名字只有三类，形参、<code>result</code>、<code>old(表达式)</code>。<code>old</code>取进入函数之前的值，只有函数会改写状态时才用得上，讲对象与别名时再展开。这里只用到<code>result</code>。</p>
-<p>至此契约最基本的三个部分都已出现，形参、前置条件、后置条件。函数体不需要为契约写任何额外内容，能通过检查即可。</p>
-<p><img alt="图1 契约把责任分成两段，调用方保证前置条件，被调方保证后置条件" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract.png" /></p>
-<p><em>图1　契约把责任分成两段，调用方保证前置条件成立，被调方保证后置条件成立。后置条件能用的三个名字，分别对应入口值、出口值和入口那一刻的旧值。</em></p>
-<h2>汇总与来历</h2>
+<p>执行<code>twice(100)</code>时，第一次调用实际返回101。但依据<code>inc</code>的契约，验证工具只能推出<code>y &gt; 100</code>。在<code>u8</code>的取值范围内，101到255都有可能，其中的255恰好违反了第二次调用的前置条件。</p>
+<p>假如把<code>inc</code>的函数体改成<code>return 255</code>，对每个小于255的输入，它仍然满足<code>result &gt; x</code>，第二次调用却一定会违约。仅凭这份契约，验证工具无法区分这两种实现。</p>
+<p>如果<code>inc</code>承诺的就是加一，可以把后置条件加强为<code>ensures result == x + 1</code>。原来的加法实现满足这条条件，恒返回255的实现则不再满足。</p>
+<p>有了这条等式，验证工具就能把两次调用联系起来。图中标出验证<code>twice</code>时必须证明的三个命题，称为<strong>证明义务</strong>（proof obligations）。</p>
+<p><img alt="验证twice时，先证明x小于255，再由y等于x加一证明y小于255，最后由z等于x加二证明z大于x。" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract.png" /></p>
+<p><em>图1　两次调用的证明过程，右栏以最大的合法输入253为例</em></p>
+<p>由<code>x &lt; 254</code>可知<code>x</code>最大为253，满足第一次调用的前置条件。第一次返回的<code>y = x + 1</code>最大为254，仍满足第二次调用的前置条件。第二次返回的<code>z = y + 1</code>最大为255。<strong>255可以是最后的返回值，却不能再作为<code>inc</code>的输入。</strong></p>
+<p>合并两条等式得到<code>z = x + 2</code>，因此<code>z &gt; x</code>，<code>twice</code>的后置条件也就得到了证明。</p>
+<h2>三、契约的强弱</h2>
+<p>既然已经证明<code>twice</code>返回<code>x + 2</code>，为什么它的后置条件还可以只写<code>result &gt; x</code>？</p>
+<p>这取决于调用方需要什么。如果调用方只关心结果是否变大，这条较弱的保证就够了。如果还要用返回值调用<code>inc</code>，就需要知道结果是否小于255。写明<code>result == x + 2</code>后，调用方就能推算出，只有<code>x &lt; 253</code>时才能再调用一次。代价是今后替换<code>twice</code>的实现时，也必须保证结果恰好增加2。</p>
+<p>前置条件的强弱则直接影响哪些输入可以传进来。假如把<code>twice</code>的前置条件从<code>x &lt; 254</code>放宽到<code>x &lt; 255</code>，哪些输入能通过第一次调用的检查，却通不过第二次？下面用Python 3.13枚举全部256个输入，用<code>% 256</code>模拟8位回绕。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">inc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">256</span>
+
+<span class="nb">print</span><span class="p">([</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">255</span> <span class="ow">and</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">255</span><span class="p">])</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[254]
+</code></pre></div>
+
+<p>当<code>x = 254</code>时，第一次调用确实返回255。这次即使完整地分析<code>inc</code>的实现，也无法证明第二次调用合法。</p>
+<p>反过来，把前置条件收紧到<code>x &lt; 10</code>，证明依然成立，却排除了10到253这些本来可以处理的输入。极端一点，写成<code>x &lt; 0</code>，就连一个合法的<code>u8</code>输入也没有了。此时无论函数返回什么，&rdquo;对所有合法输入，结果都比输入大&rdquo;都成立。逻辑上称这种情形为<strong>空真</strong>（vacuous truth）。</p>
+<h2>四、对象状态与副作用</h2>
+<p>如果函数直接修改对象，没有返回值，后置条件还能描述什么？</p>
+<p>1992年，Bertrand Meyer在<a href="https://www.kth.se/social/files/59526bfb56be5b4f17000807/meyer-92-contracts.pdf">介绍契约式设计（Design by Contract）的文章</a>里，用Eiffel写了一个给树节点添加子节点的例程<code>put_child</code>。它的<code>require</code>子句要求传入的节点引用非空，<code>ensure</code>子句则列出两条后置条件。</p>
+<div class="codehilite"><pre><span></span><code><span class="kr">ensure</span>
+<span class="w">    </span><span class="n">new</span><span class="p">.</span><span class="n">parent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">Current</span><span class="p">;</span>
+<span class="w">    </span><span class="n">child_count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kr">old</span><span class="w"> </span><span class="n">child_count</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+</code></pre></div>
+
+<p><code>new</code>是传入的节点，<code>Current</code>是当前节点。第一条要求<code>new</code>的父节点指向<code>Current</code>。第二条比较两个时刻的子节点数，<code>old child_count</code>取调用前的值，等号左边的<code>child_count</code>取正常返回时的值。</p>
+<p>只检查数量，插错了节点也可能通过检查。反过来，如果实现单独维护了一个计数器，即使忘了更新它，父节点这一项也能通过检查。</p>
+<p>假设每个节点还有一个名称。即便这两条后置条件都成立，调用方也无法断定节点没有被改名。契约还可以用<strong>框架条件</strong>（frame condition）列出函数允许修改的存储位置。若名称字段不在其中，调用方就能断定该字段保持不变。</p>
+<h2>五、从契约检查到程序证明</h2>
+<p>契约式设计规定调用双方各自承担什么责任。同一份契约既可以在程序运行时检查，也可以用来做静态验证。</p>
+<p>Eiffel把<code>require</code>和<code>ensure</code>做成了语言的一部分，开发者可以<a href="https://www.eiffel.org/doc/eiffelstudio/Setting_the_assertion_level">选择启用哪些运行时检查</a>。</p>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts">.NET Framework的Code Contracts</a>用方法调用表达契约，配套工具既有运行时检查器，也有静态分析器。</p>
+<p>Java程序员可以用Java建模语言（Java Modeling Language，JML）把契约写在源码注释里，再由OpenJML生成运行时检查代码，或静态验证方法实现和调用点。</p>
+<p>回到最初的例子。<code>inc</code>的实现是加一，契约只保证<code>result &gt; x</code>。两种检查对第二次调用会得出什么结论？</p>
 <table>
 <thead>
 <tr>
-<th>问题</th>
-<th>前置条件</th>
-<th>后置条件</th>
+<th>检查方式</th>
+<th>能否确认<code>y &lt; 255</code></th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>回答什么</td>
-<td>调用方必须保证什么</td>
-<td>函数保证什么</td>
+<td>运行时检查<code>twice(100)</code></td>
+<td>能。这次实际得到的<code>y</code>是101</td>
 </tr>
 <tr>
-<td>写在哪</td>
-<td>签名上，调用前</td>
-<td>签名上，返回后</td>
-</tr>
-<tr>
-<td>义务归谁</td>
-<td>调用方</td>
-<td>被调函数</td>
-</tr>
-<tr>
-<td>出错的方向</td>
-<td>太强，调用方证不出；太弱，实现自己承担</td>
-<td>太弱，证明等于没做；太强，实现证不出</td>
+<td>依据契约静态验证<code>twice</code></td>
+<td>无法证明。即使输入是100，契约也允许<code>y</code>等于255</td>
 </tr>
 </tbody>
 </table>
-<p>前置条件的作用不是减轻实现的负担，而是把义务明确交给调用方。每个调用点都要承担自己那一份，不能省略。</p>
-<p>这套记号的来源是数学，不是工程实践中的经验总结。1967年Floyd提出用断言给流程图赋予意义，1969年Hoare把它整理成一套可以机械推导的规则，这套规则后来称为霍尔逻辑，也称Floyd-Hoare逻辑。调用前与返回后这对位置，从这两篇论文开始固定下来。Hoare论文里的规则只有寥寥几条，其中处理循环的那一条要求作者事先写出不变量，即循环每轮开始时都成立的性质。这个需要人来提供不变量的缺口，1969年就存在，到本篇写作时（2026年）五十多年过去仍未补上。</p>
-<p>目前的办法分两条路线。一条把推断不变量的工作交给工具，起点是1977年Cousot的抽象解释，程序可以从代码里自己推出一批不变量，形式限于区间、线性关系、凸多面体这几类，推得出来的部分不必由人写，这条路线在嵌入式静态分析里已经成熟。另一条把不变量写进语言，要求作者必须交代，Dafny、Why3、SPARK这些工具至今仍要求作者给出循环不变量，工具负责检查它是否足够强。两条路线目前都在用，能够完全免去人工提供不变量、又足以覆盖任意循环的通用办法，至今没有出现。循环那一篇会把两条路线都展开。</p>
-<p>1980年代末，Bertrand Meyer在设计Eiffel时把这套写法命名为契约式设计（Design by Contract），契约一词由此进入工程语境。</p>
-<h2>契约式设计在工程里落成了什么样</h2>
-<p>熟悉契约式设计的读者会自然生出一个疑问：这两条语句在工程里已经写了几十年，多出来的部分是什么？</p>
-<p>Eiffel把两个位置做成了语言关键字。<code>require</code>与<code>ensure</code>直接写在例程签名上，编译时可以设定检查级别，默认在运行时逐次检查，违约当场抛异常；同一条契约还会被文档工具采集，成为接口说明的一部分。人与工具读的是同一份文本，这是契约式设计在Eiffel里能落地的前提。契约还可以被继承，子类重定义例程时只允许放松前置条件、收紧后置条件。</p>
-<p>其他主流语言没有把这些条款做成语法，落点各不相同，但都停在检查这一层，没有走到判定。</p>
-<p>.NET在Framework 4.0（2010）里提供过代码契约，<code>Contract.Requires</code>与<code>Contract.Ensures</code>写在方法开头，配一个静态检查器cccheck，能把一部分契约转成编译期警告；契约代码默认不参与编译，要在项目设置里显式打开。这套设施没有延续下来，官方文档写明.NET 5起不再支持，替代方案是可空引用类型。</p>
-<p>Java的情况更能说明问题。语言本身至今没有契约关键字，工程实践由三条路径分担。</p>
-<p>第一条是库调用，<code>Objects.requireNonNull</code>、Guava的<code>Preconditions</code>、Spring的<code>Assert</code>都在函数开头做参数校验，违约抛异常。第二条是注解加静态分析，JSR-305的<code>@Nonnull</code>与较新的JSpecify描述空值约定，Checker Framework、NullAway这类分析器在编译期报出违约。第三条是<code>assert</code>语句，默认关闭，前面讲断言的那一篇说过它在发布构建里的处境。</p>
-<p>三条路径都只落在函数入口，管的是参数不为空、下标在范围内、枚举取值合法，也就是本篇说的前置条件。返回值该满足什么，Java里既没有位置写，也没有工具读，<code>result == x + 1</code>这种性质只能写成单元测试里的断言。2011年Google开源的Contracts for Java试过填补这一块，用<code>@Requires</code>、<code>@Ensures</code>注解写契约，运行时用字节码改写检查，写法已经接近Eiffel，最终没有推广开。</p>
-<p>真正朝证明走的是另一条线。JML从1999年起给Java加了一套注释式规范，<code>requires</code>、<code>ensures</code>、<code>invariant</code>的写法与本篇几乎一致；OpenJML把规范翻成证明义务交给SMT求解器，KeY用相近的规范语言做半自动证明，更早的ESC/Java也是同一思路。这条线没有成为工程主流，主要原因不在工具能力，而在语言本身的负担。Java的别名、异常与继承会让一份能通过检查的规范往往比实现还长，维护成本随之压过收益。</p>
-<table>
-<thead>
-<tr>
-<th>做法</th>
-<th>契约写在哪</th>
-<th>谁检查</th>
-<th>能得出的结论</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Eiffel</td>
-<td>语言关键字</td>
-<td>运行时逐次检查</td>
-<td>这一次调用没有违约</td>
-</tr>
-<tr>
-<td>.NET代码契约</td>
-<td>方法开头的方法调用</td>
-<td>运行期检查，加静态检查器</td>
-<td>静态检查器报出它覆盖到的那部分违约</td>
-</tr>
-<tr>
-<td>Java库调用与<code>assert</code></td>
-<td>函数开头的参数校验</td>
-<td>运行时</td>
-<td>这一次调用的入口条件成立</td>
-</tr>
-<tr>
-<td>Java注解加静态分析</td>
-<td>类型注解</td>
-<td>编译期分析</td>
-<td>空值、类型一类性质在全部路径上成立</td>
-</tr>
-<tr>
-<td>Java的Contracts for Java</td>
-<td>注解里的表达式</td>
-<td>运行时，字节码改写</td>
-<td>这一次调用没有违约</td>
-</tr>
-<tr>
-<td>JML加OpenJML、KeY</td>
-<td>注释式规范</td>
-<td>生成证明义务，交给求解器或证明器</td>
-<td>在建模范围内对全部合法输入成立</td>
-</tr>
-<tr>
-<td>本篇与后面几篇</td>
-<td><code>requires</code>、<code>ensures</code></td>
-<td>求解器</td>
-<td>在建模范围内对全部合法输入成立，另外要求声明框架条件</td>
-</tr>
-</tbody>
-</table>
-<p>所以本篇讲的不是把契约式设计换个包装重新推出。记号相同，位置相同，差别在这两条语句承担的角色。在契约式设计里，它们是运行时可以执行的检查点，也是给人读的文档，覆盖的是实际发生的那批调用；在验证里，它们是要被求解器判定的全称命题，覆盖的是全部合法输入，包括从未被执行到的那一批。角色一变，对写法的要求跟着变。语句必须是可判定的逻辑式，自然语言和调用外部函数写进去，求解器读不了；副作用范围必须单独声明，否则被调方改了全局状态，调用方的证明不能复用；强度标准也不一样，运行时检查写松一点只是漏检，证明写松一点就得不出结论，写紧一点则会空泛通过。这几条在本篇前面分别出现过，而工程实践中的契约大多不要求它们。</p>
-<p>契约写完，问题就落到工具身上，一条对全部合法输入成立的全称命题，工具依据什么判定。下一篇说明工具的做法，它不直接证明实现正确，只证明找不到反例。</p>
+<p>区分契约遗漏和代码错误，关键在于第一次调用能否真的返回255。对输入100，契约允许这个结果，代码却只会返回101。把加一的保证写进契约，就能证明原来的<code>twice</code>对所有合法输入都满足要求。若把输入范围放宽到包含254，代码确实会算出255，这时就得调整输入范围或修改实现。</p>
+<p>下一篇讨论验证工具如何把这些证明义务转化为对反例的搜索。</p>
 <h2>延伸阅读</h2>
 <ul>
-<li>Floyd, <a href="https://doi.org/10.1090/psapm/019/0235771"><em>Assigning Meanings to Programs</em></a>（1967）与Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a>（1969），前置后置这套记号的来源。</li>
-<li>Meyer, <a href="https://bertrandmeyer.com/OOSC2/"><em>Object-Oriented Software Construction</em></a>，契约式设计的完整论述，前置后置、不变量、类不变量都在里面。</li>
-<li>Microsoft, <a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts"><em>代码契约（.NET Framework）</em></a>，工程上少见的带静态检查器的契约设施，文档同时写明它在.NET 5起不再支持。</li>
+<li><a href="https://www.openjml.org/tutorial/MethodCalls">OpenJML：方法调用与模块化验证</a></li>
+<li><a href="https://www.openjml.org/tutorial/RACCompilation">OpenJML：运行时断言检查</a></li>
+<li><a href="https://www.openjml.org/tutorial/FrameConditions">OpenJML：框架条件</a></li>
 </ul>
     <p class="post-end">— 完 —</p>
-    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-02-is-assert-enough/"><i>↓ · Earlier · 上一篇</i>程序验证基础（二）：断言位置与效力</a><span class="next"></span></nav>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-02-is-assert-enough/"><i>↓ · Earlier · 上一篇</i>程序验证基础（二）：从断言到证明</a><span class="next"></span></nav>
   </article>
 </main>
 <footer class="site-foot">

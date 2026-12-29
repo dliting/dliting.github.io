@@ -10,118 +10,124 @@ source:
   date: 2026-12-28
 translated: 2026-12-29
 ---
-All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete function to show where that gap comes from, why adding more test samples cannot close it, and why the question becomes answerable once "holds for all inputs" is posed as a proposition and handed to a solver to decide.
+A paging function of a single line of code passed a million random runs without a hitch. Given a different set of inputs, it computed forty-something billion records into zero pages. What kind of test case finds that?
 
-Start with an error pattern that really happened. A function computing a page count had hundreds of unit test cases, a million random runs, all passing. After release it returned a negative page count on some customer's data.
+For tests to catch an error, two problems have to be solved at once. **Which inputs trigger the error, and once the result is in hand, what do you rely on to call it wrong?** This article uses the paging computation to show how to distill, from the business requirement, a correctness condition that serves both testing and proving.
 
-The function that broke is a single line, the common way to round a total up into a page count.
+## 1. One more record, two billion fewer pages
 
-```c
-int page_count(int total, int page_size) {
-    return (total + page_size - 1) / page_size;
-}
-```
+Let `total` be the number of records and `page_size` the maximum records per page. A final partially filled page still counts as one page, and an empty result returns 0. The common formulation adds `page_size - 1` to the total and then does integer division.
 
-Some variant of it sits in almost every backend project. The addition is where it breaks: `total + page_size - 1` overflows when the arguments approach the limit. Take 32-bit signed integers: with `total` at 2147483647 and `page_size` at 2, the intermediate result 2147483648 is out of range, and common implementations wrap it in two's complement to -2147483648; dividing by 2 then yields a negative number. The standard calls this overflow undefined behavior — the compiler is free to produce something else, and what happens depends on the implementation.
-
-Errors like this share one trait. They sit outside the "reasonable range" the tests covered. The overflow is only the symptom; the harder part is that the failure cannot be reached at all inside the range those tests sampled. Below: first where a test's input range comes from, then why the checking condition goes wrong together with the implementation, and finally how another family of methods sidesteps "picking samples" altogether.
-
-## 1. People choose the input range
-
-In the test code below, `page_count` is an equivalent Python version of the C function above, and the input bounds are the two upper limits estimated from the business scale.
+Assume both arguments are 32-bit unsigned integers, with page size at least 1. Python's own integers do not overflow at 32 bits, so the code below keeps only the low 32 bits with `& MASK`, simulating unsigned wraparound.
 
 ```python
-import random
+MASK = (1 << 32) - 1
 
+def page_count(total, page_size):
+    return ((total + page_size - 1) & MASK) // page_size
+```
+
+The interface accepts any total in the whole 32-bit unsigned range. When writing the test, we narrowed the total to ten thousand and the page size to at most one thousand, matching everyday business scale, and generated one million random input pairs inside that box. To compute the expected value independently, the test uses `divmod` to find how many full pages fit and whether a remainder is left over.
+
+```python
+from random import Random
+
+rng = Random(42)
 for _ in range(1_000_000):
-    total = random.randint(0, 10000)
-    page_size = random.randint(1, 1000)
-    assert page_count(total, page_size) == (total + page_size - 1) // page_size
+    total = rng.randint(0, 10_000)
+    page_size = rng.randint(1, 1_000)
+    full, rest = divmod(total, page_size)
+    assert page_count(total, page_size) == full + (rest != 0)
 ```
 
-A million cases, all passing. But what they checked was `total` at most ten thousand and `page_size` at most one thousand. Those two bounds were not read off the function; the test author estimated them from the business — a thousand rows per page, fewer than ten thousand rows in total, comfortably inside range.
+All one million checks passed. Now fix the page size at 2 and compare two calls whose totals differ by one.
 
-The function's real domain is the pair of 32-bit integers, about 1.8×10¹⁹ combinations. Every input that test could possibly draw falls inside ten million of them, less than one part in a trillion. The error lives on the uncovered side.
+| Total records | Correct pages | Actual return |
+|---:|---:|---:|
+| 4,294,967,294 | 2,147,483,647 | 2,147,483,647 |
+| 4,294,967,295 | 2,147,483,648 | 0 |
 
-Widen the bounds to `INT_MAX` and the odds rise sharply: sampling both arguments independently and uniformly over `[1, INT_MAX)`, the probability that their sum exceeds the limit approaches one half. But even a hit leaves a second problem to solve.
+On the second call the numerator before the division is exactly 2³², and its low 32 bits are all zero. The correct page count fits comfortably in a 32-bit unsigned integer; it is the intermediate result that fails.
 
-## 2. A hit is useless without an independent check
+## 2. Which inputs the random test missed
 
-Random testing needs a checking condition, an assertion that decides whether the result is right. The condition the test above uses is:
+Write `M = 2³² - 1` for the largest 32-bit unsigned integer. The largest numerator the test ever produces is `10,000 + 1,000 - 1 = 10,999`. As long as the generator's range stays the same, another hundred million runs will never touch the wraparound.
+
+Is it then enough to test 0, 1, and the maximum value? Write down the condition under which the numerator leaves the representable range, and the boundary becomes plain.
+
+```text
+total + page_size - 1 > M
+```
+
+The comparison here is over mathematical integers. Equivalently, once the page size is fixed, the last total that still computes correctly is `M - (page_size - 1)`. Change the page size from 2 to 100 and the first wrong input moves from `M` earlier to `M - 98`.
+
+![Figure 1. A diagonal in the input plane splits the correct region from the wraparound region. Fixing the page size, take adjacent totals on either side of the line to build a test pair.](/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png)
+
+*Figure 1. The wraparound boundary of the paging formula depends on both parameters; the right side zooms in on the two adjacent inputs at a page size of 100.*
+
+If each argument is sampled independently and uniformly over its full legal range, the probability of landing in the wraparound region approaches one half, and this error is easy for such a random test to find. The earlier million runs all passed only because the generator covered a tiny patch in the bottom-left corner.
+
+In practice the relation itself suggests the inputs. With page size 1 the numerator is just the record total and cannot wrap. With page size above 1, compute the boundary first, then test the boundary value and the next legal value after it. At 100 records per page, that means testing `M - 99` and `M - 98`. In boundary value analysis, besides the upper and lower limits of a single parameter, **relations between parameters also form boundaries.**
+
+## 3. How to tell a correct page count from a wrong one
+
+The error-triggering input is now at hand. What happens if a test checks the result with the assertion below?
 
 ```python
-page_count(total, page_size) == (total + page_size - 1) // page_size
+total, page_size = MASK, 2
+pages = page_count(total, page_size)
+assert pages == ((total + page_size - 1) & MASK) // page_size
 ```
 
-Left and right are the same formula. The implementation and the checking condition use the same arithmetic; when the implementation is wrong, the condition is wrong with it, and the two mistakes corroborate each other while the test still passes.
+The assertion passes. Both sides of the equals sign truncated the numerator to 0. Testing calls the basis for judging a result right or wrong the **test oracle**. The `divmod` from the opening test recognizes this error precisely because it does not repeat the possibly wrapping addition that lives in the code under test.
 
-Testing has a name for this, the test oracle problem, meaning the ground for deciding "is this result right" may itself be unreliable. It is not limited to random testing. Any scheme that uses the same formula as both implementation and baseline is exposed, such as checking code against data the code itself processed.
+What if you would rather not rewrite the paging algorithm to check it? Go straight from the requirement.
 
-To actually catch this error, the checking condition has to come from outside the function: "the page count cannot be negative," or "pages times page size is at least the total." Such statements are independent of the implementation, which is what lets them detect an implementation error at all.
+Take 10 records with 3 per page. Require only that "all pages hold all the records," and 4, 5, even 100 pages all pass. One condition is missing, that one page fewer would not hold them. The two conditions together pin down the correct page count uniquely.
 
-So testing has to get two things right at once, first picking inputs that fail, then writing a condition that recognizes the failure. Both depend on human judgment, and human judgment misses exactly the same spot.
+```python
+def valid_count(total, page_size, pages):
+    return (pages - 1) * page_size < total <= pages * page_size
+```
 
-## 3. Once parameters multiply, combinations stop working
+The right-hand side guarantees the records fit; the left guarantees the page count is minimal. When the total is 0, plugging in `pages = 0` gives `-page_size < 0 <= 0`, which holds as well.
 
-With one or two parameters, enumerating boundary values is still feasible. The technique of taking boundary values and combining them is called **boundary value analysis**, and it works only when there are few parameters and each has clear boundaries. Every added parameter multiplies the cost exponentially, a phenomenon called **combinatorial explosion**. Suppose each parameter takes just five representative values, namely zero, one, the maximum, the maximum minus one, and a typical business value. Then:
+Python's full integer precision is kept here on purpose. If the check also used 32-bit unsigned arithmetic, zero minus one would wrap, and pages multiplied by page size could overflow too.
 
-| Parameters | Combinations | Feasibility |
-|---:|---:|---|
-| 2 | 25 | by hand |
-| 5 | 3125 | needs a script |
-| 10 | 9765625 | runs, but no one can read the results |
-| 20 | 9.5×10¹³ | not feasible |
+## 4. From test cases to a universal statement
 
-The numbers are illustrative; different parameters have different numbers of boundary values.
+With `valid_count` in hand, drop it into the earlier random loop and check each return value. Now the test only states what property a correct result must satisfy, instead of precomputing an answer for every input.
 
-And that only covers "each parameter at its own boundary." Real errors often live in combinations. The overflow fires when the two arguments' sum crosses the limit, so with `total` at the ceiling even `page_size` = 2 triggers it, while inside the estimated business range no pairing comes close. What triggers the error is not any single parameter's boundary but the line two parameters draw together. Covering such combinations means taking the actual Cartesian product — every value of every parameter paired with every value of the others — so the table above is already optimistic.
+In 2000, Koen Claessen and John Hughes showed, in the paper introducing the Haskell testing tool QuickCheck, how to write properties as programs and let the tool generate inputs and check them. The approach is now known as **property-based testing**. The input generator and the property improve independently. Keep the same `valid_count` and you can alternate between everyday inputs and inputs near the boundary.
 
-"Widening the range a bit" therefore eases the symptom without changing the nature of the problem. Testing always judges on a finite sample, and how the sample was picked decides what the test can see.
+The same property can also be the target of a program proof. You only have to state its range explicitly.
 
-![Figure 1. Two ways of asking: run finitely many inputs one at a time, or ask once whether a counterexample exists](/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png)
+> For every integer with `0 ≤ total ≤ M` and `1 ≤ page_size ≤ M`, let `pages = page_count(total, page_size)`; then `valid_count(total, page_size, pages)` holds.
 
-*Figure 1. Two ways of asking. The left runs a finite set of inputs one by one; the right asks in one shot whether a counterexample exists. The red region is where the overflow actually happens, and sampling usually never reaches it.*
+A statement that asserts something of every value in a range is a **universal statement**. To refute it, the first input from the opening table, the one returning 0, is enough. To prove it, however many spot checks pass, as long as unchecked inputs remain you need a reason they satisfy the requirement too.
 
-## 4. Change the question
+## 5. A different algorithm, and how to be sure it is right
 
-Testing asks: **is the result right for this input?** Each question eliminates one input. Covering the whole input space means asking about every input.
+Since the addition is where things break, divide first.
 
-Dijkstra's 1972 Turing Award lecture, *The Humble Programmer*, contains a line that has been quoted for fifty years: program testing can be a very effective way to show the presence of bugs, but is hopelessly inadequate for showing their absence. His remedy was proofs written by people. Between 1972 and the writing of this article (2026) more than half a century has passed, and the sentence still holds; only now the second half has tools that can take over.
+```python
+def page_count_fixed(total, page_size):
+    full, rest = divmod(total, page_size)
+    return full + (rest != 0)
+```
 
-The other question is: **does there exist an input for which the result is wrong?** This is a question about the whole, and it has only three answers, namely find such an input, prove none exists, or fail to answer at all (the tool neither finds a counterexample nor proves absence). This way of asking is not new; critical modules in compilers, cloud infrastructure, and chip design have relied on it for years.
+This is exactly the algorithm the opening test used as its oracle. To decide whether it works for all legal inputs, start from the definition of integer division. Write `q` for the quotient, `r` for the remainder, and `s` for the page size; then `total = q × s + r` with `0 ≤ r < s`.
 
-The first two answers are both stronger than any conclusion testing can produce:
+- If `r = 0`, the returned `q` pages fill exactly, and one page less holds less than the total.
+- If `r > 0`, `q` pages cannot hold the remaining `r` records, and since `r < s`, one more page suffices.
 
-- finding such an input yields a reproducible counterexample, far more precise than "some case failed";
-- proving none exists means the function holds on all legal inputs, with respect to the properties the checking condition states. That is a conclusion testing cannot reach.
+Could that plus one wrap around again? The one is added only when a remainder exists. In that case `q + 1 ≤ q × s + r = total ≤ M`, so even storing the page count in a 32-bit unsigned integer cannot overflow.
 
-Proving absence sounds unrealistic, and it does have a precondition. What the function should do must first be written as a precise, machine-readable statement. Only then does "wrong result" have a definition, and "does such an input exist" become a question that can be answered.
+In his 1972 Turing Award lecture, *The Humble Programmer*, Dijkstra observed that testing is good at revealing bugs but cannot confirm their absence by sampling. The paging function's inputs are finite, and brute force could in principle check every combination, but there are close to 2⁶⁴ of them. Splitting on whether the remainder is zero explains why the new algorithm works for every single one.
 
-This path has costs:
-
-- you must write a specification, one precise statement of what the function should do. For boundary-sensitive code this usually costs less than investigating one production incident; for a throwaway script it obviously does not pay;
-- it covers only properties expressible as logic formulas. Numeric ranges, structural constraints, state invariants (properties that must hold in every legal state) are in scope; performance, availability, and user experience are not;
-- the tool can fail to answer. It may time out, or declare the formulation unsupported, and then a person decomposes the problem or supplies an intermediate fact.
-
-So it complements testing rather than replacing it. Tests confirm the common paths actually run, and specifications cover the parts that "cannot be reached by running but must still be right."
-
-## 5. Which code is worth the investment
-
-Not every function deserves a specification. A rough rule, consider it when at least two of these hold:
-
-- **you can state a checking condition independent of the implementation, and the interaction between parameters is too rich to enumerate in cases**. With only the first half, more cases will do; with only the second, there is no specification to write anyway;
-- **the cost of being wrong is high**. Money arithmetic, permission checks, index computation, protocol parsing — one mistake is an incident;
-- **it is called in many places, or reused by others**. A specification written once pays off in proportion to the number of callers.
-
-Conversely, one-off data scripts and pure forwarding glue fail the first test outright.
-
-## 6. What comes next
-
-This article argued only why sampling is not enough; it did not yet say how to stop sampling. The next few articles follow one thread: write "what the function should do" in machine-readable form, see how questions like "is there a counterexample" get answered, and then run a first example through an off-the-shelf tool. By then `page_count` will have become a question you can hand to a tool directly.
-
-One exercise to leave open: complete one sentence about what `page_count` should do, starting from "the returned page count must satisfy ____." Most people's first instinct is "pages times page size is at least the total." That is not wrong, but it is too weak: with total 10 and page size 3, returning 4 pages is right, and returning 5 or 100 satisfies the sentence just as well; illegal inputs like `page_size` = 0 slip through too. A first specification almost always fails right here, not because it is wrong but because it is not tight enough. How to tighten that sentence is what the contract articles develop, step by step.
+In Python, `assert valid_count(total, page_size, pages)` can check the return value directly. But if that assertion were written into the function itself, would it deliver the same guarantee? The next article starts there.
 
 ## Further reading
 
-- Dijkstra, [*The Humble Programmer*](https://doi.org/10.1145/355604.361591) (1972 Turing Award lecture) — the origin of "testing cannot show the absence of bugs," and why he thought programmers should reach for proofs.
-- Myers, [*The Art of Software Testing*](https://doi.org/10.1002/9781119202486) (first edition 1979, 3rd edition 2012) — the classic text on test design; reading it makes the boundary of the sampling idea visible.
+- Dijkstra, [The Humble Programmer](https://www.cs.utexas.edu/~EWD/ewd03xx/EWD340.PDF), 1972 Turing Award lecture.
+- Claessen and Hughes, [QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs](https://doi.org/10.1145/357766.351266), 2000.
