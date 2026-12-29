@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be · DLite's Blog</title>
+<meta name="description" content="This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition state">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/verification-03-where-preconditions-go/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be · DLite's Blog">
+<meta property="og:description" content="This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition state">
+<meta property="og:url" content="https://dliting.github.io/articles/verification-03-where-preconditions-go/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2026-12-29 ·
+        7 min read <a class="langpill on" href="/zh/articles/verification-03-where-preconditions-go/">中文版</a></p>
+      <h1>Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be</h1>
+    </header>
+    
+    <div class="provenance">
+      <p>First published on <a href="https://blog.csdn.net/DLite/article/details/173228014" target="_blank" rel="noopener">CSDN</a>
+      on 2026-12-29. <a href="https://blog.csdn.net/DLite/article/details/173228014" target="_blank" rel="noopener">Read the original &#8599;</a></p>
+    </div>
+    <p>This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition states the result condition that must hold when the function returns. Both hang on the function signature. Which names each one may mention, and what goes wrong when either is written too strong or too weak, are the three things it covers.</p>
+<p>The previous article showed that the same condition written inside a function body is only a debug-time runtime assertion, while the same condition on the signature becomes an interface clause that callers can read and tools can check. Not one word differs; the capabilities do. This article continues with how the two sentences on a signature divide the work.</p>
+<h2>1. Two positions, two duties</h2>
+<p>A signature can carry two sentences. The one that must hold before the call is the precondition; the one that must hold when the function returns is the postcondition.</p>
+<p>The example below is in a Rattle-like style. <code>u8</code> means the fixed-width integers 0 to 255; adding one to 255 wraps back to 0.</p>
+<div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
+  requires x &lt; 255
+  ensures  result == x + 1
+{
+  x + 1
+}
+</code></pre></div>
+
+<p>The <code>requires</code> clause constrains the caller: to use this function, you must first keep <code>x</code> below 255. The <code>ensures</code> clause constrains the implementation: no matter how the body is written, the return value must be the argument plus one. <code>result</code> is the name of the return value inside a postcondition.</p>
+<h2>2. A precondition moves the obligation, it never cancels it</h2>
+<p><code>requires x &lt; 255</code> invites a misunderstanding: that the hard part has been pushed onto the caller and the implementation no longer has to care.</p>
+<p>What actually happens is a transfer of obligation. The obligation does not disappear; it changes hands. Inside the function, only the legal inputs are the implementation&rsquo;s responsibility — that is the part that is saved. In exchange, every call site gains one obligation: to prove that the <code>x</code> it passes really is below 255. One large proposition that had to hold for all inputs becomes a proposition that holds for all legal inputs, plus one small proposition at each call site.</p>
+<p>How the obligation reaches the callers shows in a function that calls <code>inc</code> twice.</p>
+<div class="codehilite"><pre><span></span><code>fn twice(x: u8) -&gt; u8
+  requires x &lt; 254
+  ensures  result &gt; x
+{
+  inc(inc(x))
+}
+</code></pre></div>
+
+<p>For <code>twice</code> to pass, two proofs must be handed over at the points of call. The inner call demands <code>x &lt; 255</code>, which <code>twice</code>&rsquo;s own precondition <code>x &lt; 254</code> implies. The outer call demands <code>inc(x) &lt; 255</code>, and that one does not follow from &ldquo;the return value is greater than the argument&rdquo;, because being greater than <code>x</code> sets no ceiling on the value. Write <code>inc</code>&rsquo;s postcondition fully, as <code>ensures result == x + 1</code>, and the outer proof becomes <code>x + 1 &lt; 255</code>, again implied by <code>x &lt; 254</code>. Only when both proofs hold does <code>twice</code> pass. Whichever proof fails, the error lands on that line of call, never inside <code>inc</code>.</p>
+<p>So a precondition is not a comment. It is an obligation that every call site must discharge.</p>
+<p>Whether the transfer pays off depends on the number of call sites. A function called from two places, where both already check the boundary, is a good trade. A function called from a hundred places, where no caller may know the numeric range, gains a new burden.</p>
+<p>A precondition can be wrong in two directions.</p>
+<ul>
+<li><strong>Too strong.</strong> Write <code>requires x &lt; 10</code>: the implementation verifies trivially, but most call sites cannot prove their own precondition, and the function is effectively unusable. In the extreme the set of legal inputs is empty, and then &ldquo;every legal input satisfies the postcondition&rdquo; holds automatically — the proof passes and the function means nothing. Such a pass is fake, and is called a vacuous pass; a later article returns to it.</li>
+<li><strong>Too weak.</strong> Write nothing at all, and the implementation must handle 255 itself, which is the wraparound case described above.</li>
+</ul>
+<h2>3. A precondition may only name what callers can see</h2>
+<p>A precondition sits on the signature, so it can mention only names the caller can see: the formal parameters, the types, global constants, and pure functions the caller can read just as well. Local variables inside the body and intermediate values the computation produces halfway cannot be written into it.</p>
+<p>The restriction is not a matter of style. A precondition is a proposition the caller must prove in its own code, and any name the caller cannot see has nothing to substitute for it — so it cannot appear in the proposition.</p>
+<p>The converse also holds, and it is the more common use. If a requirement cannot be written into the precondition and can only live in the function body, then it is not a demand on the caller at all; it is an internal assertion about intermediate state. The two belong to different sides, and the obligations fall on different parties: one on the caller, one on the implementation.</p>
+<h2>4. A postcondition must characterize exactly</h2>
+<p><code>ensures result &gt;= 0</code> is always true for an unsigned return value, which says nothing. That postcondition is one kind of too weak: the proof passes, yet it establishes no property of the implementation.</p>
+<p>There is an operational way to judge strength. Replace the implementation with an obviously wrong version and see whether the postcondition notices. Change <code>x + 1</code> to <code>x</code>, and <code>result == x + 1</code> fails at once — the error is caught. Had the postcondition been the weaker <code>result &gt;= x</code>, the same error would slip through.</p>
+<p>The practice of deliberately breaking an implementation to see whether the contract notices is called mutation testing; a later article covers it.</p>
+<h2>5. Three names</h2>
+<p>A postcondition may use only three kinds of names: the formal parameters, <code>result</code>, and <code>old(expression)</code>. <code>old</code> takes the value from before entry and is needed only when the function changes state; that story waits for the article on objects and aliasing. Here only <code>result</code> is used.</p>
+<p>With that, the three parts of a contract are complete: formal parameters, precondition, postcondition. The body needs no extra line written for the contract; passing the check is enough.</p>
+<p><img alt="Figure 1. A contract splits the duty in two: the caller guarantees the precondition, the callee guarantees the postcondition. The three names a postcondition may use correspond to the entry value, the exit value, and the value at the moment of entry" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png" /></p>
+<p><em>Figure 1. The caller proves the precondition and receives the postcondition as a fact; the body assumes the precondition and proves the postcondition. The three names allowed in a postcondition are the entry value, the exit value, and the value at the moment of entry.</em></p>
+<h2>6. Summary and origins</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Precondition</th>
+<th>Postcondition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What it answers</td>
+<td>what the caller must guarantee</td>
+<td>what the function guarantees</td>
+</tr>
+<tr>
+<td>Where it is written</td>
+<td>on the signature, before the call</td>
+<td>on the signature, after the return</td>
+</tr>
+<tr>
+<td>Whose obligation</td>
+<td>the caller</td>
+<td>the called function</td>
+</tr>
+<tr>
+<td>Ways to get it wrong</td>
+<td>too strong, nobody can call it; too weak, the implementation carries it</td>
+<td>too weak, the proof proves nothing; too strong, the implementation cannot prove it</td>
+</tr>
+</tbody>
+</table>
+<p>The point of a precondition is not to lighten the implementation&rsquo;s burden but to hand the obligation explicitly to the caller. Every call site carries its own share, and none can be skipped.</p>
+<p>This notation comes from mathematics, not from engineering practice. In 1967 Floyd proposed using assertions to give meaning to flowcharts; in 1969 Hoare organized it into a set of rules that can be derived mechanically, later called Hoare logic (also Floyd-Hoare logic). The pair of positions, before the call and after the return, has been fixed since those two papers. Hoare&rsquo;s rules number only a handful, and the one for loops asks the author to supply an invariant: a property that holds at the start of every iteration. That gap — a human must provide the invariant — existed in 1969, and more than fifty years later, as of this writing in 2026, it is still open.</p>
+<p>Current practice splits into two routes. One hands invariant inference to tools, starting from Cousot&rsquo;s abstract interpretation of 1977: analyzers derive a batch of invariants from the code themselves, limited to intervals, linear relations, and convex polyhedra, and whatever is inferred need not be written by hand; this route is mature inside embedded static analysis. The other writes invariants into the language and requires the author to state them: Dafny, Why3, and SPARK still ask authors for loop invariants today, while the tools check whether the given invariant is strong enough. Both routes are in use, and a method that needs no human-provided invariant yet covers arbitrary loops does not exist yet. The article on loops will unfold both.</p>
+<p>In the late 1980s, Bertrand Meyer, designing Eiffel, gave this style its name: Design by Contract.</p>
+<p>Once the contract is written, the question falls to the tools. On what grounds does a tool decide a universal proposition that must hold for all legal inputs? The next article describes what the tools do: they do not prove an implementation correct; they prove that no counterexample can be found.</p>
+<h2>Further reading</h2>
+<ul>
+<li>Floyd, <em>Assigning Meanings to Programs</em> (1967) and Hoare, <em>An Axiomatic Basis for Computer Programming</em> (1969) — the origin of the precondition/postcondition notation.</li>
+<li>Meyer, <em>Object-Oriented Software Construction</em> — the full account of Design by Contract: preconditions, postconditions, invariants, and class invariants.</li>
+</ul>
+    <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/verification-02-is-assert-enough/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
