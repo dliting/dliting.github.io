@@ -49,15 +49,15 @@
 <p>The essential difference between testing and formal proof comes down to quantifiers. Dynamic testing runs the program on finitely many samples and compares outputs; its conclusion covers only those inputs, and no number of passing cases rules out a violation elsewhere in the input space.</p>
 <p>A formal proof states &ldquo;the program meets the specification for every legal input&rdquo; as a universal proposition and instead asks whether the negation is satisfiable: does there exist an input where the precondition holds and the specification is violated? If the negation is unsatisfiable, the original universal property stands. Proving therefore turns the validity of a universal property into a search for an existential counterexample, which is precisely the problem shape SMT (satisfiability modulo theories) decision procedures are native to.</p>
 <p>The divide ultimately rests on the asymmetry between the universal and the existential quantifier. What testing establishes holds only on a finite sample, and one failing sample refutes it; a proof targets a universal proposition, whose negation is naturally an existential one. Moving from &ldquo;run it once&rdquo; to &ldquo;prove it once&rdquo; changes not just the precision of the conclusion but the form of the question itself.</p>
-<p>The spatial gap is enormous. A function taking two 32-bit unsigned integers has an input space of size 2⁶⁴, about 1.8×10¹⁹. Even a million random tests hit one particular defective input with probability about 5×10⁻¹⁴. A defect that fires on a single input is almost impossible to catch by random sampling; all testing can confirm is the correctness of the samples already observed.</p>
+<p>The spatial gap this difference leaves is large. A function taking two 32-bit unsigned integers has an input space of size 2⁶⁴, about 1.8×10¹⁹. Even a million random tests hit one particular defective input with probability about 5×10⁻¹⁴. A defect that fires on a single input is almost impossible to catch by random sampling; all testing can confirm is the correctness of the samples already observed.</p>
 <h2>Three costs</h2>
 <p>The testing paradigm carries three inherent limits.</p>
 <p>First, the coverage metric is itself ambiguous. Tests can count executed cases, but they cannot quantify what fraction of the input space those cases represent, nor describe the risk distribution over unexplored paths. Statement and branch coverage take syntactic entities as their denominator, which is not the same thing as the set of all legal inputs at the semantic level.</p>
 <p>Second, the paradigm is especially weak on concurrent programs. With racing accesses, the outcome depends on the interleaving the thread scheduler produces, and a single run follows one trace. The hard part of such defects is usually not fixing them but confirming they exist at all: failure to reproduce in finitely many runs is not evidence of absence.</p>
-<p>Third, and easiest to miss: code with no runtime errors still says nothing about what correctness means for the program. The legal range of parameters, the bounds on return values, the state that must hold when an exception is thrown — where these are not written down as a specification, every caller works from its own assumption, and the disagreement becomes the source of later defects. Testing cannot detect this, because there is no oracle to compare against.</p>
+<p>The third point is the easiest to miss. Code with no runtime errors still says nothing about what correctness means for the program. The legal range of parameters, the bounds on return values, the state that must hold when an exception is thrown — where these are not written down as a specification, every caller works from its own assumption, and the disagreement becomes the source of later defects. Testing cannot detect this, because there is no oracle to compare against.</p>
 <p>All three limits point to one classic conclusion: testing can show the presence of defects, not their absence. Dijkstra said it in his 1972 Turing Award lecture, <em>The Humble Programmer</em>. Half a century on, it has not expired; it is simply obscured by quantitative metrics like coverage.</p>
 <h2>What it delivers, and what it does not</h2>
-<p>One common misunderstanding needs clearing away first: program verification does not conclude that a piece of code is absolutely correct.</p>
+<p>One common misunderstanding needs clearing away first. Program verification does not conclude that a piece of code is absolutely correct.</p>
 <p>A verification verdict rests on premises; it is itself a derived result. A report marked &ldquo;passed&rdquo; decomposes into three independent claims, with different owners and different coverage:</p>
 <table>
 <thead>
@@ -101,7 +101,7 @@
 <tr>
 <td>Stating what is checked</td>
 <td>Write separate cases; one case covers one concrete scenario</td>
-<td>Write a specification: precondition, postcondition, loop invariant, modifies clause</td>
+<td>Write a specification: precondition, postcondition, loop invariant, frame condition</td>
 </tr>
 <tr>
 <td>Semantic modeling</td>
@@ -174,7 +174,7 @@
 <p><strong>Hands-on track (for developers who want to practice)</strong>: read in publishing order. The articles build on each other: problem first, then machinery, then engineering. Skipping ahead tends to leave you with conclusions and no derivations.</p>
 </li>
 <li>
-<p><strong>Limits track (for readers interested in what formal methods cannot do)</strong>: prioritize the material around unknown answers, then extend into the boundary of automation: when automatic solving stops working and manual proof begins. Cheap automation is limited in what it can express; that trade-off gets its full discussion in the last two articles.</p>
+<p><strong>Limits track (for readers interested in what formal methods cannot do)</strong>: prioritize the material around unknown answers, then extend into the boundary of automation, that is, where automatic solving stops being feasible and manual proof takes over. Cheap automation is limited in what it can express; that trade-off gets its full discussion in the last two articles.</p>
 </li>
 </ul>
 <h2>Series contents</h2>
@@ -182,7 +182,7 @@
 <ul>
 <li>(1) Test boundaries and the universal claim</li>
 <li>(2) Where assertions sit and what they prove</li>
-<li>(3) Where preconditions belong and how strong postconditions should be</li>
+<li>(3) Preconditions and postconditions</li>
 <li>(4) Negating the claim and searching for a counterexample</li>
 <li>(5) What a minimal verification script can and cannot do</li>
 <li>(6) The solver&rsquo;s three answers, and how far to trust each</li>
@@ -217,8 +217,8 @@
 <p>Finishing the series does not hand us the unconditional confidence that &ldquo;the program has no defects.&rdquo; The sturdier gain is a disciplined framework for evaluation: knowing exactly which assumptions a verification conclusion leans on, and under what conditions it stops holding. For engineering decisions, that grip on premises and boundaries is worth more than unconditional certainty.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Dijkstra, E. W. <em>The Humble Programmer</em>. 1972 Turing Award Lecture.</li>
-<li>de Moura, L., Bjørner, N. <em>Z3: An Efficient SMT Solver</em>. TACAS, 2008.</li>
+<li>Dijkstra, E. W. <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a>. 1972 Turing Award Lecture.</li>
+<li>de Moura, L., Bjørner, N. <a href="https://doi.org/10.1007/978-3-540-78800-3_24"><em>Z3: An Efficient SMT Solver</em></a>. TACAS, 2008.</li>
 </ul>
 <h2>Shared glossary</h2>
 <table>
@@ -271,6 +271,7 @@
 </tr>
 </tbody>
 </table>
+<p>The terms above are used consistently across the articles.</p>
     <p class="post-end">&#8212; the end &#8212;</p>
     <nav class="post-nav"><a class="prev" href="/articles/nlang-0-14-0-release-notes/"><i>↓ · Earlier · 上一篇</i>NLang 0.14.0 Released: Generics, Exceptions, and Debugging Polish</a><a class="next" href="/articles/verification-01-tests-green-prod-crashes/"><i>Newer · 下一篇 ↑</i>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim</a></nav>
   </article>

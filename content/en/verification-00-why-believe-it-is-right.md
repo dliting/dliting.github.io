@@ -30,7 +30,7 @@ A formal proof states "the program meets the specification for every legal input
 
 The divide ultimately rests on the asymmetry between the universal and the existential quantifier. What testing establishes holds only on a finite sample, and one failing sample refutes it; a proof targets a universal proposition, whose negation is naturally an existential one. Moving from "run it once" to "prove it once" changes not just the precision of the conclusion but the form of the question itself.
 
-The spatial gap is enormous. A function taking two 32-bit unsigned integers has an input space of size 2⁶⁴, about 1.8×10¹⁹. Even a million random tests hit one particular defective input with probability about 5×10⁻¹⁴. A defect that fires on a single input is almost impossible to catch by random sampling; all testing can confirm is the correctness of the samples already observed.
+The spatial gap this difference leaves is large. A function taking two 32-bit unsigned integers has an input space of size 2⁶⁴, about 1.8×10¹⁹. Even a million random tests hit one particular defective input with probability about 5×10⁻¹⁴. A defect that fires on a single input is almost impossible to catch by random sampling; all testing can confirm is the correctness of the samples already observed.
 
 ## Three costs
 
@@ -40,13 +40,13 @@ First, the coverage metric is itself ambiguous. Tests can count executed cases, 
 
 Second, the paradigm is especially weak on concurrent programs. With racing accesses, the outcome depends on the interleaving the thread scheduler produces, and a single run follows one trace. The hard part of such defects is usually not fixing them but confirming they exist at all: failure to reproduce in finitely many runs is not evidence of absence.
 
-Third, and easiest to miss: code with no runtime errors still says nothing about what correctness means for the program. The legal range of parameters, the bounds on return values, the state that must hold when an exception is thrown — where these are not written down as a specification, every caller works from its own assumption, and the disagreement becomes the source of later defects. Testing cannot detect this, because there is no oracle to compare against.
+The third point is the easiest to miss. Code with no runtime errors still says nothing about what correctness means for the program. The legal range of parameters, the bounds on return values, the state that must hold when an exception is thrown — where these are not written down as a specification, every caller works from its own assumption, and the disagreement becomes the source of later defects. Testing cannot detect this, because there is no oracle to compare against.
 
 All three limits point to one classic conclusion: testing can show the presence of defects, not their absence. Dijkstra said it in his 1972 Turing Award lecture, *The Humble Programmer*. Half a century on, it has not expired; it is simply obscured by quantitative metrics like coverage.
 
 ## What it delivers, and what it does not
 
-One common misunderstanding needs clearing away first: program verification does not conclude that a piece of code is absolutely correct.
+One common misunderstanding needs clearing away first. Program verification does not conclude that a piece of code is absolutely correct.
 
 A verification verdict rests on premises; it is itself a derived result. A report marked "passed" decomposes into three independent claims, with different owners and different coverage:
 
@@ -66,7 +66,7 @@ Formal proof is not zero-cost testing with extras; the two cost profiles differ 
 
 | Cost item | Testing | Proof |
 |---|---|---|
-| Stating what is checked | Write separate cases; one case covers one concrete scenario | Write a specification: precondition, postcondition, loop invariant, modifies clause |
+| Stating what is checked | Write separate cases; one case covers one concrete scenario | Write a specification: precondition, postcondition, loop invariant, frame condition |
 | Semantic modeling | Usually unnecessary | Numeric semantics, memory layout, concurrency semantics, abstractions of external calls |
 | Solve/execute cost | Runtime grows linearly with the number of cases | Handed to a decision procedure; the problem may be undecidable or time out |
 | Maintenance under change | Cases drift with the implementation; humans must notice staleness | Relies on implementation summaries and incremental caches; contract changes propagate along the call chain |
@@ -121,7 +121,7 @@ The first layer's value is routinely underestimated. For most engineering teams,
 
 - **Hands-on track (for developers who want to practice)**: read in publishing order. The articles build on each other: problem first, then machinery, then engineering. Skipping ahead tends to leave you with conclusions and no derivations.
 
-- **Limits track (for readers interested in what formal methods cannot do)**: prioritize the material around unknown answers, then extend into the boundary of automation: when automatic solving stops working and manual proof begins. Cheap automation is limited in what it can express; that trade-off gets its full discussion in the last two articles.
+- **Limits track (for readers interested in what formal methods cannot do)**: prioritize the material around unknown answers, then extend into the boundary of automation, that is, where automatic solving stops being feasible and manual proof takes over. Cheap automation is limited in what it can express; that trade-off gets its full discussion in the last two articles.
 
 ## Series contents
 
@@ -129,7 +129,7 @@ The first layer's value is routinely underestimated. For most engineering teams,
 
 - (1) Test boundaries and the universal claim
 - (2) Where assertions sit and what they prove
-- (3) Where preconditions belong and how strong postconditions should be
+- (3) Preconditions and postconditions
 - (4) Negating the claim and searching for a counterexample
 - (5) What a minimal verification script can and cannot do
 - (6) The solver's three answers, and how far to trust each
@@ -168,8 +168,8 @@ Finishing the series does not hand us the unconditional confidence that "the pro
 
 ## Further reading
 
-- Dijkstra, E. W. *The Humble Programmer*. 1972 Turing Award Lecture.
-- de Moura, L., Bjørner, N. *Z3: An Efficient SMT Solver*. TACAS, 2008.
+- Dijkstra, E. W. [*The Humble Programmer*](https://doi.org/10.1145/355604.361591). 1972 Turing Award Lecture.
+- de Moura, L., Bjørner, N. [*Z3: An Efficient SMT Solver*](https://doi.org/10.1007/978-3-540-78800-3_24). TACAS, 2008.
 
 ## Shared glossary
 
@@ -185,3 +185,5 @@ Finishing the series does not hand us the unconditional confidence that "the pro
 | frame condition | which locations a call is allowed to modify |
 | trusted base | the part whose bugs sink every verification verdict |
 | metalanguage | the layer used to talk about a programming language |
+
+The terms above are used consistently across the articles.

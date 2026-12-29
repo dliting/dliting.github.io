@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim · DLite's Blog</title>
-<meta name="description" content="This article is about a fact that keeps being confirmed: green tests do not mean correct code, and the gap between the two is one that more testing ca">
+<meta name="description" content="All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete functi">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:site_name" content="DLite's Blog">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Foundations of Program Verification (Part 1): Test Boundaries and the Universal Claim · DLite's Blog">
-<meta property="og:description" content="This article is about a fact that keeps being confirmed: green tests do not mean correct code, and the gap between the two is one that more testing ca">
+<meta property="og:description" content="All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete functi">
 <meta property="og:url" content="https://dliting.github.io/articles/verification-01-tests-green-prod-crashes/">
 <meta property="og:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png">
 <meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png">
@@ -39,16 +39,16 @@
       <p>First published on <a href="https://blog.csdn.net/DLite/article/details/173204630" target="_blank" rel="noopener">CSDN</a>
       on 2026-12-28. <a href="https://blog.csdn.net/DLite/article/details/173204630" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
-    <p>This article is about a fact that keeps being confirmed: green tests do not mean correct code, and the gap between the two is one that more testing cannot close. How large that gap is, why piling on tests cannot eliminate it, and why the question suddenly becomes answerable once you change how it is asked — that is the thread of this article.</p>
+    <p>All unit tests pass, and the program still misbehaves after release; this is a recurring pattern in engineering. This article uses one concrete function to show where that gap comes from, why adding more test samples cannot close it, and why the question becomes answerable once &ldquo;holds for all inputs&rdquo; is posed as a proposition and handed to a solver to decide.</p>
 <p>Start with an error pattern that really happened. A function computing a page count had hundreds of unit test cases, a million random runs, all passing. After release it returned a negative page count on some customer&rsquo;s data.</p>
-<p>The function is one line.</p>
+<p>The function that broke is a single line, the common way to round a total up into a page count.</p>
 <div class="codehilite"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">page_count</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page_size</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">page_size</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">page_size</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
 
-<p>This is the common way to round a total up into pages; some variant of it sits in almost every backend codebase. The addition is where it breaks: <code>total + page_size - 1</code> overflows when the arguments approach the limit. Take 32-bit signed integers: with <code>total</code> at 2147483647 and <code>page_size</code> at 2, the intermediate result 2147483648 is out of range, and common implementations wrap it in two&rsquo;s complement to -2147483648; dividing by 2 then yields a negative number. The standard calls this overflow undefined behavior — the compiler is free to produce something else, and what happens depends on the implementation.</p>
-<p>Errors like this share one trait: they sit outside the &ldquo;reasonable range&rdquo; the tests covered. The overflow is only the symptom; the harder part is that this failure could never have been found by those tests. Below: first where a test&rsquo;s input range comes from, then why the checking condition goes wrong together with the implementation, and finally how another family of methods sidesteps &ldquo;picking samples&rdquo; altogether.</p>
+<p>Some variant of it sits in almost every backend project. The addition is where it breaks: <code>total + page_size - 1</code> overflows when the arguments approach the limit. Take 32-bit signed integers: with <code>total</code> at 2147483647 and <code>page_size</code> at 2, the intermediate result 2147483648 is out of range, and common implementations wrap it in two&rsquo;s complement to -2147483648; dividing by 2 then yields a negative number. The standard calls this overflow undefined behavior — the compiler is free to produce something else, and what happens depends on the implementation.</p>
+<p>Errors like this share one trait. They sit outside the &ldquo;reasonable range&rdquo; the tests covered. The overflow is only the symptom; the harder part is that the failure cannot be reached at all inside the range those tests sampled. Below: first where a test&rsquo;s input range comes from, then why the checking condition goes wrong together with the implementation, and finally how another family of methods sidesteps &ldquo;picking samples&rdquo; altogether.</p>
 <h2>1. People choose the input range</h2>
 <p>In the test code below, <code>page_count</code> is an equivalent Python version of the C function above, and the input bounds are the two upper limits estimated from the business scale.</p>
 <div class="codehilite"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
@@ -67,12 +67,12 @@
 <div class="codehilite"><pre><span></span><code><span class="n">page_count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span> <span class="n">page_size</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">page_size</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">page_size</span>
 </code></pre></div>
 
-<p>Left and right are the same formula. The implementation and the checking condition use the same arithmetic; when the implementation is wrong, the condition is wrong with it — the two mistakes corroborate each other and the test still passes.</p>
-<p>Testing has a name for this: the test oracle problem, meaning the ground for deciding &ldquo;is this result right&rdquo; may itself be unreliable. It is not limited to random testing. Any scheme that uses the same formula as both implementation and baseline is exposed, such as checking code against data the code itself processed.</p>
+<p>Left and right are the same formula. The implementation and the checking condition use the same arithmetic; when the implementation is wrong, the condition is wrong with it, and the two mistakes corroborate each other while the test still passes.</p>
+<p>Testing has a name for this, the test oracle problem, meaning the ground for deciding &ldquo;is this result right&rdquo; may itself be unreliable. It is not limited to random testing. Any scheme that uses the same formula as both implementation and baseline is exposed, such as checking code against data the code itself processed.</p>
 <p>To actually catch this error, the checking condition has to come from outside the function: &ldquo;the page count cannot be negative,&rdquo; or &ldquo;pages times page size is at least the total.&rdquo; Such statements are independent of the implementation, which is what lets them detect an implementation error at all.</p>
-<p>So testing has to get two things right at once: picking inputs that fail, and writing a condition that recognizes the failure. Both depend on human judgment, and human judgment misses exactly the same spot.</p>
+<p>So testing has to get two things right at once, first picking inputs that fail, then writing a condition that recognizes the failure. Both depend on human judgment, and human judgment misses exactly the same spot.</p>
 <h2>3. Once parameters multiply, combinations stop working</h2>
-<p>With one or two parameters, enumerating boundary values is still feasible. The technique of taking boundary values and combining them is called <strong>boundary value analysis</strong>, and it works only when there are few parameters and each has clear boundaries. Every added parameter multiplies the cost exponentially, a phenomenon called <strong>combinatorial explosion</strong>. Suppose each parameter takes just five representative values — zero, one, the maximum, the maximum minus one, and a typical business value. Then:</p>
+<p>With one or two parameters, enumerating boundary values is still feasible. The technique of taking boundary values and combining them is called <strong>boundary value analysis</strong>, and it works only when there are few parameters and each has clear boundaries. Every added parameter multiplies the cost exponentially, a phenomenon called <strong>combinatorial explosion</strong>. Suppose each parameter takes just five representative values, namely zero, one, the maximum, the maximum minus one, and a typical business value. Then:</p>
 <table>
 <thead>
 <tr>
@@ -105,27 +105,27 @@
 </tbody>
 </table>
 <p>The numbers are illustrative; different parameters have different numbers of boundary values.</p>
-<p>And that only covers &ldquo;each parameter at its own boundary.&rdquo; Real errors often live in combinations: the overflow fires when the two arguments&rsquo; sum crosses the limit, so with <code>total</code> at the ceiling even <code>page_size</code> = 2 triggers it, while inside the estimated business range no pairing comes close. What triggers the error is not any single parameter&rsquo;s boundary but the line two parameters draw together. Covering such combinations means taking the actual Cartesian product — every value of every parameter paired with every value of the others — so the table above is already optimistic.</p>
+<p>And that only covers &ldquo;each parameter at its own boundary.&rdquo; Real errors often live in combinations. The overflow fires when the two arguments&rsquo; sum crosses the limit, so with <code>total</code> at the ceiling even <code>page_size</code> = 2 triggers it, while inside the estimated business range no pairing comes close. What triggers the error is not any single parameter&rsquo;s boundary but the line two parameters draw together. Covering such combinations means taking the actual Cartesian product — every value of every parameter paired with every value of the others — so the table above is already optimistic.</p>
 <p>&ldquo;Widening the range a bit&rdquo; therefore eases the symptom without changing the nature of the problem. Testing always judges on a finite sample, and how the sample was picked decides what the test can see.</p>
 <p><img alt="Figure 1. Two ways of asking: run finitely many inputs one at a time, or ask once whether a counterexample exists" src="/assets/img/verification-01-tests-green-prod-crashes/fig-01-two-questions-en.png" /></p>
 <p><em>Figure 1. Two ways of asking. The left runs a finite set of inputs one by one; the right asks in one shot whether a counterexample exists. The red region is where the overflow actually happens, and sampling usually never reaches it.</em></p>
 <h2>4. Change the question</h2>
 <p>Testing asks: <strong>is the result right for this input?</strong> Each question eliminates one input. Covering the whole input space means asking about every input.</p>
 <p>Dijkstra&rsquo;s 1972 Turing Award lecture, <em>The Humble Programmer</em>, contains a line that has been quoted for fifty years: program testing can be a very effective way to show the presence of bugs, but is hopelessly inadequate for showing their absence. His remedy was proofs written by people. Between 1972 and the writing of this article (2026) more than half a century has passed, and the sentence still holds; only now the second half has tools that can take over.</p>
-<p>The other question is: <strong>does there exist an input for which the result is wrong?</strong> This is a question about the whole, and it has only three answers — find such an input, prove none exists, or fail to answer at all (the tool neither finds a counterexample nor proves absence). This style of question is not new; critical modules in compilers, cloud infrastructure, and chip design have relied on it for years.</p>
-<p>The first two answers beat anything testing can give:</p>
+<p>The other question is: <strong>does there exist an input for which the result is wrong?</strong> This is a question about the whole, and it has only three answers, namely find such an input, prove none exists, or fail to answer at all (the tool neither finds a counterexample nor proves absence). This way of asking is not new; critical modules in compilers, cloud infrastructure, and chip design have relied on it for years.</p>
+<p>The first two answers are both stronger than any conclusion testing can produce:</p>
 <ul>
 <li>finding such an input yields a reproducible counterexample, far more precise than &ldquo;some case failed&rdquo;;</li>
-<li>proving none exists means the function is correct for all inputs, with respect to the properties the checking condition states. That is a conclusion testing cannot reach.</li>
+<li>proving none exists means the function holds on all legal inputs, with respect to the properties the checking condition states. That is a conclusion testing cannot reach.</li>
 </ul>
-<p>Proving absence sounds unrealistic, and it does have a precondition: what the function should do must first be written as a precise, machine-readable statement. Only then does &ldquo;wrong result&rdquo; have a definition, and &ldquo;does such an input exist&rdquo; become a question that can be answered.</p>
+<p>Proving absence sounds unrealistic, and it does have a precondition. What the function should do must first be written as a precise, machine-readable statement. Only then does &ldquo;wrong result&rdquo; have a definition, and &ldquo;does such an input exist&rdquo; become a question that can be answered.</p>
 <p>This path has costs:</p>
 <ul>
 <li>you must write a specification, one precise statement of what the function should do. For boundary-sensitive code this usually costs less than investigating one production incident; for a throwaway script it obviously does not pay;</li>
 <li>it covers only properties expressible as logic formulas. Numeric ranges, structural constraints, state invariants (properties that must hold in every legal state) are in scope; performance, availability, and user experience are not;</li>
 <li>the tool can fail to answer. It may time out, or declare the formulation unsupported, and then a person decomposes the problem or supplies an intermediate fact.</li>
 </ul>
-<p>So it complements testing rather than replacing it: tests confirm the common paths actually run, and specifications cover the parts that &ldquo;cannot be reached by running but must still be right.&rdquo;</p>
+<p>So it complements testing rather than replacing it. Tests confirm the common paths actually run, and specifications cover the parts that &ldquo;cannot be reached by running but must still be right.&rdquo;</p>
 <h2>5. Which code is worth the investment</h2>
 <p>Not every function deserves a specification. A rough rule, consider it when at least two of these hold:</p>
 <ul>
@@ -136,11 +136,11 @@
 <p>Conversely, one-off data scripts and pure forwarding glue fail the first test outright.</p>
 <h2>6. What comes next</h2>
 <p>This article argued only why sampling is not enough; it did not yet say how to stop sampling. The next few articles follow one thread: write &ldquo;what the function should do&rdquo; in machine-readable form, see how questions like &ldquo;is there a counterexample&rdquo; get answered, and then run a first example through an off-the-shelf tool. By then <code>page_count</code> will have become a question you can hand to a tool directly.</p>
-<p>One exercise to leave open: complete one sentence about what <code>page_count</code> should do — &ldquo;the returned page count must satisfy ____.&rdquo; Most people&rsquo;s first instinct is &ldquo;pages times page size is at least the total.&rdquo; That is not wrong, but it is too weak: with total 10 and page size 3, returning 4 pages is right, and returning 5 or 100 satisfies the sentence just as well; illegal inputs like <code>page_size</code> = 0 slip through too. A first specification almost always fails right here — not wrong, just not tight enough. How to tighten that sentence is what the contract articles develop, step by step.</p>
+<p>One exercise to leave open: complete one sentence about what <code>page_count</code> should do, starting from &ldquo;the returned page count must satisfy ____.&rdquo; Most people&rsquo;s first instinct is &ldquo;pages times page size is at least the total.&rdquo; That is not wrong, but it is too weak: with total 10 and page size 3, returning 4 pages is right, and returning 5 or 100 satisfies the sentence just as well; illegal inputs like <code>page_size</code> = 0 slip through too. A first specification almost always fails right here, not because it is wrong but because it is not tight enough. How to tighten that sentence is what the contract articles develop, step by step.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Dijkstra, <em>The Humble Programmer</em> (1972 Turing Award lecture) — the origin of &ldquo;testing cannot show the absence of bugs,&rdquo; and why he thought programmers should reach for proofs.</li>
-<li>Myers, <em>The Art of Software Testing</em> (1979) — the classic text on test design; reading it makes the boundary of the sampling idea visible.</li>
+<li>Dijkstra, <a href="https://doi.org/10.1145/355604.361591"><em>The Humble Programmer</em></a> (1972 Turing Award lecture) — the origin of &ldquo;testing cannot show the absence of bugs,&rdquo; and why he thought programmers should reach for proofs.</li>
+<li>Myers, <a href="https://doi.org/10.1002/9781119202486"><em>The Art of Software Testing</em></a> (first edition 1979, 3rd edition 2012) — the classic text on test design; reading it makes the boundary of the sampling idea visible.</li>
 </ul>
     <p class="post-end">&#8212; the end &#8212;</p>
     <nav class="post-nav"><a class="prev" href="/articles/verification-00-why-believe-it-is-right/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Guide): From Running to Proving</a><a class="next" href="/articles/verification-02-is-assert-enough/"><i>Newer · 下一篇 ↑</i>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</a></nav>

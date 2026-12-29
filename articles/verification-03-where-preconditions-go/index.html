@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be · DLite's Blog</title>
-<meta name="description" content="This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition state">
+<title>Foundations of Program Verification (Part 3): Preconditions and Postconditions · DLite's Blog</title>
+<meta name="description" content="Within the framework of Hoare logic, a function contract usually consists of two specification statements. One states an input property the caller mus">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://dliting.github.io/articles/verification-03-where-preconditions-go/">
 <meta property="og:site_name" content="DLite's Blog">
 <meta property="og:type" content="article">
-<meta property="og:title" content="Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be · DLite's Blog">
-<meta property="og:description" content="This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition state">
+<meta property="og:title" content="Foundations of Program Verification (Part 3): Preconditions and Postconditions · DLite's Blog">
+<meta property="og:description" content="Within the framework of Hoare logic, a function contract usually consists of two specification statements. One states an input property the caller mus">
 <meta property="og:url" content="https://dliting.github.io/articles/verification-03-where-preconditions-go/">
 <meta property="og:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png">
 <meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png">
@@ -31,19 +31,20 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2026-12-29 ·
-        7 min read <a class="langpill on" href="/zh/articles/verification-03-where-preconditions-go/">中文版</a></p>
-      <h1>Foundations of Program Verification (Part 3): Where Preconditions Go and How Strong Postconditions Must Be</h1>
+        12 min read <a class="langpill on" href="/zh/articles/verification-03-where-preconditions-go/">中文版</a></p>
+      <h1>Foundations of Program Verification (Part 3): Preconditions and Postconditions</h1>
     </header>
     
     <div class="provenance">
       <p>First published on <a href="https://blog.csdn.net/DLite/article/details/173228014" target="_blank" rel="noopener">CSDN</a>
       on 2026-12-29. <a href="https://blog.csdn.net/DLite/article/details/173228014" target="_blank" rel="noopener">Read the original &#8599;</a></p>
     </div>
-    <p>This article is about the two sentences of a contract. A precondition states the input condition that must hold before the call; a postcondition states the result condition that must hold when the function returns. Both hang on the function signature. Which names each one may mention, and what goes wrong when either is written too strong or too weak, are the three things it covers.</p>
-<p>The previous article showed that the same condition written inside a function body is only a debug-time runtime assertion, while the same condition on the signature becomes an interface clause that callers can read and tools can check. Not one word differs; the capabilities do. This article continues with how the two sentences on a signature divide the work.</p>
+    <p>Within the framework of Hoare logic, a function contract usually consists of two specification statements. One states an input property the caller must guarantee before the call — the precondition; the other states a result property the implementation must guarantee when it returns — the postcondition. Both statements are written on the function signature.</p>
+<p>A complete contract may carry further clauses, such as a frame condition (saying which state the function is allowed to modify), invariants, and termination requirements. The precondition and the postcondition are singled out here because they draw the most basic boundary of obligation between caller and implementation.</p>
+<p>The previous article showed that the same condition written inside a function body is only a debug-time runtime assertion, while the same condition on the signature becomes an interface clause that callers can read and tools can check. Not one word differs; the force of the two is completely different. This article goes on to show how the two statements divide the work, which names each may mention, what goes wrong when either is written too strong or too weak, and why their strengths must be considered together.</p>
 <h2>1. Two positions, two duties</h2>
-<p>A signature can carry two sentences. The one that must hold before the call is the precondition; the one that must hold when the function returns is the postcondition.</p>
-<p>The example below is in a Rattle-like style. <code>u8</code> means the fixed-width integers 0 to 255; adding one to 255 wraps back to 0.</p>
+<p>Looking only at input and output properties, a signature carries two statements: the one that must hold before the call is the precondition; the one that must hold when the function returns is the postcondition.</p>
+<p>The snippet below is illustrative, borrowing Rattle&rsquo;s <code>requires</code> and <code>ensures</code> written on the signature. It does not compile; it exists only to line the positions up. <code>u8</code> means the fixed-width integers 0 to 255; adding one to 255 wraps back to 0.</p>
 <div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
   requires x &lt; 255
   ensures  result == x + 1
@@ -78,12 +79,12 @@
 <p>The restriction is not a matter of style. A precondition is a proposition the caller must prove in its own code, and any name the caller cannot see has nothing to substitute for it — so it cannot appear in the proposition.</p>
 <p>The converse also holds, and it is the more common use. If a requirement cannot be written into the precondition and can only live in the function body, then it is not a demand on the caller at all; it is an internal assertion about intermediate state. The two belong to different sides, and the obligations fall on different parties: one on the caller, one on the implementation.</p>
 <h2>4. A postcondition must characterize exactly</h2>
-<p><code>ensures result &gt;= 0</code> is always true for an unsigned return value, which says nothing. That postcondition is one kind of too weak: the proof passes, yet it establishes no property of the implementation.</p>
+<p><code>ensures result &gt;= 0</code> is always true for an unsigned return value and expresses no property at all. That postcondition is one kind of too weak: the proof passes, yet it establishes nothing about what the implementation does.</p>
 <p>There is an operational way to judge strength. Replace the implementation with an obviously wrong version and see whether the postcondition notices. Change <code>x + 1</code> to <code>x</code>, and <code>result == x + 1</code> fails at once — the error is caught. Had the postcondition been the weaker <code>result &gt;= x</code>, the same error would slip through.</p>
 <p>The practice of deliberately breaking an implementation to see whether the contract notices is called mutation testing; a later article covers it.</p>
 <h2>5. Three names</h2>
 <p>A postcondition may use only three kinds of names: the formal parameters, <code>result</code>, and <code>old(expression)</code>. <code>old</code> takes the value from before entry and is needed only when the function changes state; that story waits for the article on objects and aliasing. Here only <code>result</code> is used.</p>
-<p>With that, the three parts of a contract are complete: formal parameters, precondition, postcondition. The body needs no extra line written for the contract; passing the check is enough.</p>
+<p>With that, the three most basic parts of a contract are in place: formal parameters, precondition, postcondition. The body needs no extra line written for the contract; passing the check is enough.</p>
 <p><img alt="Figure 1. A contract splits the duty in two: the caller guarantees the precondition, the callee guarantees the postcondition. The three names a postcondition may use correspond to the entry value, the exit value, and the value at the moment of entry" src="/assets/img/verification-03-where-preconditions-go/fig-03-contract-en.png" /></p>
 <p><em>Figure 1. The caller proves the precondition and receives the postcondition as a fact; the body assumes the precondition and proves the postcondition. The three names allowed in a postcondition are the entry value, the exit value, and the value at the moment of entry.</em></p>
 <h2>6. Summary and origins</h2>
@@ -113,7 +114,7 @@
 </tr>
 <tr>
 <td>Ways to get it wrong</td>
-<td>too strong, nobody can call it; too weak, the implementation carries it</td>
+<td>too strong, callers cannot discharge it; too weak, the implementation carries it</td>
 <td>too weak, the proof proves nothing; too strong, the implementation cannot prove it</td>
 </tr>
 </tbody>
@@ -121,12 +122,77 @@
 <p>The point of a precondition is not to lighten the implementation&rsquo;s burden but to hand the obligation explicitly to the caller. Every call site carries its own share, and none can be skipped.</p>
 <p>This notation comes from mathematics, not from engineering practice. In 1967 Floyd proposed using assertions to give meaning to flowcharts; in 1969 Hoare organized it into a set of rules that can be derived mechanically, later called Hoare logic (also Floyd-Hoare logic). The pair of positions, before the call and after the return, has been fixed since those two papers. Hoare&rsquo;s rules number only a handful, and the one for loops asks the author to supply an invariant: a property that holds at the start of every iteration. That gap — a human must provide the invariant — existed in 1969, and more than fifty years later, as of this writing in 2026, it is still open.</p>
 <p>Current practice splits into two routes. One hands invariant inference to tools, starting from Cousot&rsquo;s abstract interpretation of 1977: analyzers derive a batch of invariants from the code themselves, limited to intervals, linear relations, and convex polyhedra, and whatever is inferred need not be written by hand; this route is mature inside embedded static analysis. The other writes invariants into the language and requires the author to state them: Dafny, Why3, and SPARK still ask authors for loop invariants today, while the tools check whether the given invariant is strong enough. Both routes are in use, and a method that needs no human-provided invariant yet covers arbitrary loops does not exist yet. The article on loops will unfold both.</p>
-<p>In the late 1980s, Bertrand Meyer, designing Eiffel, gave this style its name: Design by Contract.</p>
-<p>Once the contract is written, the question falls to the tools. On what grounds does a tool decide a universal proposition that must hold for all legal inputs? The next article describes what the tools do: they do not prove an implementation correct; they prove that no counterexample can be found.</p>
+<p>In the late 1980s, Bertrand Meyer, designing Eiffel, named this style Design by Contract, and the word <em>contract</em> entered the engineering vocabulary from there.</p>
+<h2>7. What Design by Contract Became in Engineering</h2>
+<p>Readers who know Design by Contract will naturally wonder: these two statements have been written in engineering for decades — what is this series adding?</p>
+<p>Eiffel turned the two positions into language keywords. <code>require</code> and <code>ensure</code> sit directly on routine signatures; checking levels are set at compile time, and by default each check runs at runtime, with a violation raising an exception on the spot. The very same contract text is harvested by documentation tools into the interface description. Humans and tools read one and the same text — that is the precondition for Design by Contract to work in Eiffel. Contracts are also inherited: when a subclass redefines a routine, it may only weaken the precondition and strengthen the postcondition.</p>
+<p>Other mainstream languages never made these clauses syntax. Their landing points differ, but every one of them stops at checking and never reaches deciding.</p>
+<p>.NET shipped code contracts in Framework 4.0 (2010): <code>Contract.Requires</code> and <code>Contract.Ensures</code> written at the top of a method, paired with a static checker, cccheck, that turns part of the contracts into compile-time warnings; contract code is excluded from the build by default and must be switched on in project settings. The facility did not survive: official documentation states it is unsupported from .NET 5 on, with nullable reference types as the replacement.</p>
+<p>Java says the most about the situation. The language still has no contract keyword, and engineering practice splits across three paths.</p>
+<p>The first is library calls: <code>Objects.requireNonNull</code>, Guava&rsquo;s <code>Preconditions</code>, Spring&rsquo;s <code>Assert</code> — all argument checks at the top of the function, throwing on violation. The second is annotations plus static analysis: JSR-305&rsquo;s <code>@Nonnull</code> and the newer JSpecify describe nullability conventions, and analyzers such as Checker Framework and NullAway report violations at compile time. The third is the <code>assert</code> statement, off by default — the article on assertions already described its standing in release builds.</p>
+<p>All three paths land only at function entry, governing arguments that must be non-null, indices that must be in range, enum values that must be legal — in other words, what this article calls the precondition. For what a return value should satisfy, Java has neither a place to write it nor a tool to read it; a property like <code>result == x + 1</code> can only live as an assertion inside a unit test. Contracts for Java, open-sourced by Google in 2011, tried to fill the gap: <code>@Requires</code> and <code>@Ensures</code> annotations state contracts, bytecode rewriting enforces them at runtime — the style already close to Eiffel&rsquo;s — and it never caught on.</p>
+<p>The line that actually moved toward proof is JML. From 1999 it gave Java an annotation-style specification language whose <code>requires</code>, <code>ensures</code>, and <code>invariant</code> read almost exactly like this article&rsquo;s; OpenJML turns the specifications into proof obligations handed to an SMT solver, KeY does semi-automated proof over a similar specification language, and the earlier ESC/Java followed the same idea. This line never became mainstream engineering, and the main reason lies not in tool capability but in the burden of the language itself: Java&rsquo;s aliasing, exceptions, and inheritance make a specification that passes checking often longer than the implementation, and the maintenance cost then outweighs the gain.</p>
+<table>
+<thead>
+<tr>
+<th>Practice</th>
+<th>Where the contract is written</th>
+<th>Who checks it</th>
+<th>Conclusion available</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Eiffel</td>
+<td>language keywords</td>
+<td>checked at each call at runtime</td>
+<td>this call did not violate the contract</td>
+</tr>
+<tr>
+<td>.NET code contracts</td>
+<td>method calls at the top of methods</td>
+<td>runtime checks plus a static checker</td>
+<td>the static checker reports the violations its coverage catches</td>
+</tr>
+<tr>
+<td>Java library calls and <code>assert</code></td>
+<td>argument checks at function entry</td>
+<td>runtime</td>
+<td>the entry condition held for this call</td>
+</tr>
+<tr>
+<td>Java annotations plus static analysis</td>
+<td>type annotations</td>
+<td>compile-time analysis</td>
+<td>nullness and type properties hold on all paths</td>
+</tr>
+<tr>
+<td>Contracts for Java</td>
+<td>expressions in annotations</td>
+<td>runtime, bytecode rewriting</td>
+<td>this call did not violate the contract</td>
+</tr>
+<tr>
+<td>JML with OpenJML, KeY</td>
+<td>annotation-style specifications</td>
+<td>proof obligations handed to solvers or provers</td>
+<td>holds for all legal inputs within the modeled scope</td>
+</tr>
+<tr>
+<td>This article and the ones after</td>
+<td><code>requires</code>, <code>ensures</code></td>
+<td>the solver</td>
+<td>holds for all legal inputs within the modeled scope, plus declared frame conditions</td>
+</tr>
+</tbody>
+</table>
+<p>So this series is not Design by Contract repackaged. The notation is the same and the positions are the same; what differs is the role the two statements play. Under Design by Contract they are runtime checkpoints and documentation for humans, covering the calls that actually happen. Under verification they are universal propositions for a solver to decide, covering every legal input — including the ones never executed. Change the role and the demands on how to write them change with it. The statements must be decidable logical formulas; prose and calls to external functions are unreadable to the solver. The footprint of side effects must be declared separately, or a callee that mutates global state invalidates proofs the caller already made. The standard of strength is different too: a loose runtime check merely misses violations, while a loose proof yields no conclusion and a tight one risks a vacuous pass. Each of these appeared earlier in this article, and engineering contracts mostly never require them.</p>
+<p>Once the contract is written, the question falls to the tools. On what grounds does a tool decide a universal proposition that must hold for all legal inputs? The next article describes what the tools do: they do not directly prove an implementation correct; they prove that no counterexample can be found.</p>
 <h2>Further reading</h2>
 <ul>
-<li>Floyd, <em>Assigning Meanings to Programs</em> (1967) and Hoare, <em>An Axiomatic Basis for Computer Programming</em> (1969) — the origin of the precondition/postcondition notation.</li>
-<li>Meyer, <em>Object-Oriented Software Construction</em> — the full account of Design by Contract: preconditions, postconditions, invariants, and class invariants.</li>
+<li>Floyd, <a href="https://doi.org/10.1090/psapm/019/0235771"><em>Assigning Meanings to Programs</em></a> (1967) and Hoare, <a href="https://doi.org/10.1145/363235.363259"><em>An Axiomatic Basis for Computer Programming</em></a> (1969) — the origin of the precondition/postcondition notation.</li>
+<li>Meyer, <a href="https://bertrandmeyer.com/OOSC2/"><em>Object-Oriented Software Construction</em></a> — the full account of Design by Contract: preconditions, postconditions, invariants, and class invariants.</li>
+<li>Microsoft, <a href="https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts"><em>Code Contracts (.NET Framework)</em></a> — the rare engineering facility pairing contracts with a static checker; the same documentation states the support ends with .NET 5.</li>
 </ul>
     <p class="post-end">&#8212; the end &#8212;</p>
     <nav class="post-nav"><a class="prev" href="/articles/verification-02-is-assert-enough/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Part 2): Where Assertions Sit and What They Prove</a><span class="next"></span></nav>
