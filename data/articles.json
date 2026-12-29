@@ -1665,5 +1665,18 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/173204695",
   "zhihu": "https://zhuanlan.zhihu.com/p/2121024525274030450"
+ },
+ {
+  "seq": 203,
+  "title": "程序验证基础（三）：前置条件位置与后置条件强度",
+  "date": "2026-12-29",
+  "series": "程序验证基础",
+  "tags": [
+   "程序验证",
+   "契约",
+   "形式化方法"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173228014",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2121147768047662231"
  }
 ]
