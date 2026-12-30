@@ -1691,5 +1691,18 @@
   ],
   "csdn": "https://blog.csdn.net/DLite/article/details/173270029",
   "zhihu": "https://zhuanlan.zhihu.com/p/2121481651481993300"
+ },
+ {
+  "seq": 205,
+  "title": "程序验证基础（五）：最小验证脚本能力与限度",
+  "date": "2026-12-31",
+  "series": "程序验证基础",
+  "tags": [
+   "程序验证",
+   "求解器",
+   "Z3"
+  ],
+  "csdn": "https://blog.csdn.net/DLite/article/details/173319434",
+  "zhihu": "https://zhuanlan.zhihu.com/p/2121847965715272996"
  }
 ]

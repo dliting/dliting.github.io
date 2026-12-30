@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（五）：最小验证脚本能力与限度 · DLite 的技术博客</title>
+<meta name="description" content="上一篇把”性质对所有输入成立”换成等价的说法”找不到违反性质的输入”，本篇把这个判断交给工具执行。 本篇将用不到十行代码，展示如何验证一个函数在所有合法输入上都不溢出。具体做法是把”所有合法输入都不溢出”写成一个命题交给Z3判定。整个过程不需要枚举取值。 Z3是微软研究院开发的SMT求解器（可满足性">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（五）：最小验证脚本能力与限度 · DLite 的技术博客">
+<meta property="og:description" content="上一篇把”性质对所有输入成立”换成等价的说法”找不到违反性质的输入”，本篇把这个判断交给工具执行。 本篇将用不到十行代码，展示如何验证一个函数在所有合法输入上都不溢出。具体做法是把”所有合法输入都不溢出”写成一个命题交给Z3判定。整个过程不需要枚举取值。 Z3是微软研究院开发的SMT求解器（可满足性">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-31 ·
+        约 7 分钟 <a class="langpill on" href="/articles/verification-05-ten-lines-no-overflow/">English</a></p>
+      <h1>程序验证基础（五）：最小验证脚本能力与限度</h1>
+    </header>
+    <p>上一篇把&rdquo;性质对所有输入成立&rdquo;换成等价的说法&rdquo;找不到违反性质的输入&rdquo;，本篇把这个判断交给工具执行。</p>
+<p>本篇将用不到十行代码，展示如何验证一个函数在所有合法输入上都不溢出。具体做法是把&rdquo;所有合法输入都不溢出&rdquo;写成一个命题交给Z3判定。整个过程不需要枚举取值。</p>
+<p>Z3是微软研究院开发的SMT求解器（可满足性模理论，satisfiability modulo theories）。与只看布尔真假的SAT求解器不同，它能直接处理<code>x &lt; 255</code>、<code>a + b</code>这类带类型和算术的条件，在程序验证领域用得很多。实际使用只需两步，先把要求写成表达式，再判断这些条件能不能同时成立。如果能同时成立，则返回一组满足条件的取值；否则，返回unsat（unsatisfied，不满足）。</p>
+<p>我们可以运行以下命令安装Z3的Python包：</p>
+<div class="codehilite"><pre><span></span><code>pip install z3-solver
+</code></pre></div>
+
+<p>装好之后就可以运行下面这段代码。它用的是上一篇契约例子里的函数<code>inc</code>，对8位无符号整数加一，前提是输入小于255。这里要验证的是后置条件<code>x + 1 &gt; x</code>。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s1">&#39;x&#39;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+</code></pre></div>
+
+<p>输出结果如下：</p>
+<div class="codehilite"><pre><span></span><code>unsat
+</code></pre></div>
+
+<p>unsat的意思是，没有任何8位整数同时满足两个条件，即<code>x</code>小于255，且<code>x + 1</code>不大于<code>x</code>。换成正面说法，在<code>x &lt; 255</code>的前提下，<code>x + 1 &gt; x</code>对所有满足这一前提的取值成立。这就是&rdquo;证明&rdquo;在这套工具里的样子。</p>
+<h2>每一行代码在做什么</h2>
+<p><code>BitVec('x', 8)</code>不是赋值，而是声明一个符号变量（symbolic variable），名字是<code>x</code>，类型是8位位向量。它没有具体值，在约束里以这个名字参与运算。</p>
+<p><code>Solver()</code>建立一张约束清单。<code>s.add(...)</code>把条件加进去，每条条件都是关于符号变量的陈述。<code>s.check()</code>只问一件事，清单上这些条件能不能同时成立。</p>
+<p><code>ULT</code>和<code>ULE</code>分别是无符号的小于与小于等于。z3py（Z3的Python接口）里<code>x &lt; 255</code>这类写法默认按有符号比较，这一点在下面马上会遇到。</p>
+<p>综合来看，<code>x &lt; 255</code>来自前置条件（调用函数前必须满足的输入要求），<code>x + 1 &lt;= x</code>来自后置条件（函数返回后必须成立的结论）取反。两条一起加进去，工具答无解，这个函数就通过了验证。</p>
+<h2>它一个值都没试</h2>
+<p>这段代码里没有循环，没有<code>for x in range(256)</code>，256个取值一个也没枚举过。它做的全部事情是描述一组约束，然后问有没有解。</p>
+<p>这段代码没有显示判定是怎样完成的。<code>Solver()</code>只提供接口，真正的判定在Z3内部，具体过程后面几篇逐步拆开。</p>
+<h2>去掉前提，它返回一个反例</h2>
+<p>把第一个代码块里的<code>s.add(...)</code>换一下，去掉前置条件。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+</code></pre></div>
+
+<p>重新运行结果如下：</p>
+<div class="codehilite"><pre><span></span><code>sat [x = 255]
+</code></pre></div>
+
+<p>255加1后回绕成0，而0不大于255，取反后的命题成立。工具不但答sat，还把解打印出来了。8位无符号整数里只有255会回绕，所以这是唯一的反例，可以直接写进测试用例。</p>
+<p>两种输出的区别也由此清楚了。sat会带回一组具体取值，unsat什么都不带，因为这样的取值根本不存在。</p>
+<h2>一个常见的比较错误</h2>
+<p>把<code>ULE</code>换成普通的<code>&lt;=</code>：</p>
+<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>sat [x = 127]
+</code></pre></div>
+
+<p>127加1为什么不大于127？因为这里的<code>&lt;=</code>是带符号的，8位有符号整数里，127加1得-128，确实小于127。</p>
+<p>命题的本意是8位无符号整数（u8）的性质，上面的程序实际却按8位有符号整数（i8）的语义执行。这类错误不会给出任何提示，只会返回一个与预期不符的模型（model，求解器给出的一组使约束同时成立的取值）。</p>
+<p><img alt="三件事与三条分支" src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps.png" /></p>
+<p><em>图1　这段查询做的三件事是编码变量、写下前提、取反后置。三条分支依次为无解、去掉前提后得到反例、比较运算符按有符号解释。</em></p>
+<h2>在同一组前提上验证多条性质</h2>
+<p>同一个函数通常要验证多条性质，例如后置条件是否成立、数组下标是否越界、某个量是否始终保持非负。这些查询共用同一组前提，只是各自追加不同的反例条件。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+
+<span class="n">s</span><span class="o">.</span><span class="n">push</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<span class="n">s</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+</code></pre></div>
+
+<p>输出两行：</p>
+<div class="codehilite"><pre><span></span><code>sat
+unsat
+</code></pre></div>
+
+<p>第一次查询只加入前提<code>x &lt; 255</code>，结果为sat，说明这组前提本身可以满足，合法输入的集合非空。若前提不可满足，后面每一条查询都会因为不存在合法输入而成真，这种情形下一篇会专门讨论。</p>
+<p><code>push</code>和<code>pop</code>就是入栈与出栈。求解器维护一个约束栈，<code>push</code>把当前状态压入栈中，此后的<code>add</code>写在新的一层；<code>pop</code>把这一层弹出，清单恢复到压栈时的状态，这层之上加入的条件随之全部撤销。</p>
+<p>验证多条性质时，公共前提只写一次，每条性质各自追加自己的反例条件，查完即撤，互不干扰；求解器也不必为每条查询重新建立这部分状态。代价是要维护一个约束栈，内存里多出一层状态。缓存那一篇会再回到这层状态。</p>
+<p>到这里为止，约束由人手工写出。<code>inc</code>只有一行，人可以直接写出它对应的<code>x + 1</code>。但是，如果换成第一篇的<code>page_count</code>（把总数向上取整成页数的函数），人要同时记住两件事，即乘法在哪一步溢出、整数除法朝哪个方向取整。代码再出现分支与循环，需要同时记住的细节成倍增加，手工写出约束不再可行。</p>
+<p>是否可以把代码与契约自动翻译成待证命题呢？答案是肯定的，这项工作可以由验证器承担。接下来几篇仍以手工写出约束为主，<code>Solver()</code>足以应付这里的规模。</p>
+<h2>Z3的由来</h2>
+<p>Z3由微软研究院的Nikolaj Bjørner和Leonardo de Moura于2006年开始合作开发，2007年参赛的是原型，在SMT求解器比赛上获得四个第一、七个第二，此后十几年几乎成了程序验证领域的默认选项。</p>
+<p>Bjørner是丹麦人，1998年在斯坦福获得博士学位，导师是Zohar Manna，博士论文题为《Integrating Decision Procedures for Temporal Verification》，内容是把若干判定过程（针对某一类约束判断可满足性的专用算法）整合起来，用于时序性质的验证。Z3的核心能力正是这种整合，算术、位向量、数组各有一套判定过程，组合起来使用。读博期间他参与的项目叫STeP（Stanford Temporal Prover），与导师一起研究反应式系统的验证。</p>
+<p>此后他转入工业界。2000到2006年，他在微软的核心文件系统组参与Windows分布式文件复制组件DFS-R的开发，该组件随Windows Server 2003 R2发布，Windows Live Messenger的共享文件夹功能同样基于它实现。2006年他回到逻辑与验证方向，与de Moura一起开发Z3。</p>
+<p>de Moura于2000年在里约热内卢天主教大学（PUC-Rio）获得计算机科学博士学位，随后在国际斯坦福研究所（SRI International）从事自动推理研究，也是SAL（一个符号分析工具集）与Yices 1.0（早期的SMT求解器）的主要设计者。同年他加入微软研究院的RiSE组（Research in Software Engineering），与Bjørner同组。</p>
+<p>促成Z3开发的是程序验证与动态符号执行两类实际需求，与学术兴趣无关。动态符号执行指把具体输入换成符号，一次运行就沿着多条路径收集约束。当时微软内部的一批工具都需要一个足够快、足够通用的求解器，包括Spec#（带契约的C#方言）、Boogie（中间验证语言）、Dafny（带规格的编程语言），以及静态驱动程序验证器（Static Driver Verifier，检查驱动程序是否遵守内核规则）。Z3正是为满足这批需求而开发。此后de Moura还参与开发了交互式定理证明器Lean，研究范围从自动求解延伸到交互式证明。</p>
+<h2>小结</h2>
+<p>前面的代码里看不出任何证明步骤，它只是把要求写成一组约束，再询问是否有解。证明发生在看不到的推理过程中，人的工作只有一项，把要求写成工具能解析的形式。</p>
+<p>三种输出答案中，本篇用到unsat与sat两种。第三种是unknown，将在下一篇专门处理，其处置方式与前两种都不同。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>de Moura, Bjørner, <a href="https://doi.org/10.1007/978-3-540-78800-3_24">Z3: An Efficient SMT Solver</a>（TACAS 2008），该工具的原始论文。</li>
+<li>z3py的官方指南<a href="https://microsoft.github.io/z3guide/">z3guide</a>，其中<code>BitVec</code>、<code>ULT</code>、<code>push</code>与<code>pop</code>都有可运行的示例，可与API文档配合查阅。</li>
+</ul>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-04-prove-you-cannot-be-wrong/"><i>↓ · Earlier · 上一篇</i>程序验证基础（四）：命题取反与反例搜索</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2026 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
