@@ -31,11 +31,7 @@ fn inc(x: u8) -> u8
 
 Running this code needs a concrete value for `x`. Verification can leave `x` unknown, stand in `y` for the return value, and write down only the relations the two must satisfy. Such conditions are called **constraints**.
 
-Suppose the function body were rewritten as `x = x + 1` followed by `return x`. The right side of the assignment reads the old value while the left writes the new one. Copied verbatim into the equation `x = x + 1`, it would demand that a number be one greater than itself.
-
-Write `x₀` and `x₁` for the old and new values. Here `u8` addition is specified to wrap around on overflow, so 255 plus one gives 0; the assignment therefore produces the constraint `x₁ = (x₀ + 1) mod 256`, where `mod 256` means dividing by 256 and keeping the remainder.
-
-Back to the original `inc`. Treating `x` and `y` as mathematical integers confined to 0 through 255, the three constraints below are all we need.
+Treat `x` and `y` as mathematical integers, both confined to 0 through 255. Here `u8` addition is specified to wrap around on overflow, so 255 plus one gives 0, which is why the implementation relation is written in modulo form. The three constraints below then follow.
 
 | Source | Constraint | Meaning |
 |---|---|---|
@@ -47,9 +43,11 @@ Why spell out the implementation and the promise separately? With input 100, a r
 
 ## 2. Why Only the Postcondition Is Negated
 
-A **solver** can decide whether a set of constraints can all hold at the same time. Hand it the three constraints unchanged and it readily finds one solution, say `x = 100`, `y = 101`. That only shows at least one legal call meets the requirement.
+A **solver** decides whether a set of constraints can all hold at the same time, and what it answers is always an existence question: is there any combination of values that makes them all true? Hand it the three constraints unchanged and it will hand back such a combination, say `x = 100`, `y = 101`; that only shows at least one legal call keeps the promise, while what must be proved is every call.
 
-To catch a contract violation, the input still has to be legal and the return value still has to come from this code. The only thing that changes is the last condition: now the return value must be at most the input.
+Checking inputs one by one cannot prove anything. `u8` has just 256 values, so a full pass is barely doable; switch to `u32` and there are over 4 billion, and one more parameter turns that into an astronomical number—besides, each check covers only a single point. Negation replaces the universal claim with an existence question, and every step is an elementary equivalence-preserving rewrite: the negation of an implication expands as `¬(A ⇒ B) ≡ A ∧ ¬B`, De Morgan's law moves the negation sign inside the parentheses, and quantifier duality swaps `¬∀` for `∃¬`. So "everything satisfies it" becomes "something fails to satisfy it", and the only question left is whether some legal input makes the return value break the promise; if no such value can be found, that amounts to every input satisfying it.
+
+In the counterexample query, the input still has to be legal and the return value still comes from this code; the only change is the last condition: the return value may not exceed the input. If the precondition were negated along with everything else, the query would admit values where "the input itself is illegal"; those have nothing to do with the function's behavior, and even when they exist they prove no error. That situation belongs to the later chapter on false passes.
 
 ![Figure 1. The counterexample query generated from the contract and the implementation relation. The precondition and the implementation stay as they are, while the postcondition turns from y greater than x into y less than or equal to x; the type ranges of the input and the return value always apply.](/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-three-outcomes-en.png)
 
@@ -62,11 +60,9 @@ Calling the three conditions P, R and Q, the original proof goal and the negated
 | Proof goal | `∀x, y. (P ∧ R) ⇒ Q` | for every input and return value, whenever P and R hold, Q holds too |
 | Counterexample query | `∃x, y. P ∧ R ∧ ¬Q` | some input and return value where P and R hold but Q fails |
 
-`∀` and `∃` are quantifiers, meaning "for all" and "there exists". `∧` is "and" and `¬` is negation. `⇒` reads "if ... then ...", false only when the antecedent holds and the consequent fails.
+`∀` is the universal quantifier, read as "for all"; `∃` is the existential quantifier, read as "there exists"; `∧`, `¬`, and `⇒` are conjunction, negation, and implication, keeping the usual readings from Boolean logic.
 
-The negation therefore targets the whole proof goal. After simplification, "for all" becomes "there exists", the assumptions survive, and only the conclusion Q keeps a negation sign in front of it.
-
-Formulas of this kind describe properties at normal return. For functions with loops or recursion, termination still needs an argument of its own.
+The negation acts on the whole goal; after simplification P and R are kept as they are, and only Q carries a negation sign. Formulas of this kind describe properties at normal return; for functions with loops or recursion, whether they must terminate still needs an argument of its own.
 
 ## 3. Proving "No Solution" Without Enumeration
 
@@ -76,13 +72,15 @@ Once `requires x < 255` is deleted, that step breaks, and the wrap-around has to
 
 ![Figure 2. A counterexample must sit in the intersection of the legal inputs and the inputs that violate the postcondition. Each column is one input value; only 255 returns no more than its input. The original precondition excludes it, and dropping the precondition exposes the single counterexample.](/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-counterexample-set-en.png)
 
-Verification tools never look at concrete values, because the wrap-around has an exact definition inside the formulas. Two common ways to avoid enumeration follow.
+Verification tools do not need to inspect every concrete value, because wrap-around has an exact definition inside the formulas. Two ways of avoiding value-by-value trials follow.
 
-The first is the two-branch split from the example above: the condition `x < 255` splits the formula into two branches, and in each branch `mod` is replaced by an expression without a remainder — `x + 1` in one, the constant 0 in the other — leaving nothing but linear inequalities: one branch subtracts down to `1 ≤ 0`, and the other holds. The number of branches depends on how many wrap-arounds appear in the formulas, not on how many values the input can take.
+The first is the two-branch split above: the condition `x < 255` splits the formula into two branches, and in each branch `mod` is replaced by an expression without a remainder — `x + 1` in one, the constant 0 in the other — leaving nothing but linear inequalities: one branch subtracts down to `1 ≤ 0`, and the other holds. The number of branches depends on how many wrap-arounds appear in the formulas, not on how many values the input can take.
 
 The second way writes the wrap-around into the definition of the operation itself. `y = x + 1` is handled as `u8` addition, where 8-bit overflow is part of what addition means, and what must be decided is whether `x + 1 ≤ x` can hold under 8-bit unsigned ordering. The trick is to unroll the bit-vector operations into a gate circuit: an 8-bit adder chains eight one-bit full adders, each gate's output gets its own Boolean variable, a few clauses tie the outputs to the inputs, and the comparator is unrolled the same way. This whole procedure is called bit-blasting.
 
-The decision runs over these clauses instead of trying values one at a time. Unit propagation pins down any clause with a single literal left; when the assignments collide, conflict analysis distills a learned clause back into the formula, ruling out a whole region of assignments at once. The work is therefore set by the formula's structure: a `u32` circuit is wider with more clauses, the rules stay the same, and 4 billion more values never turn into 4 billion trials. In the worst case the decision still costs exponential time, and the difficulty sits in the structure of the formula, not in the number of values. How bit-blasting unrolls and how fast its size grows, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; propagation and learning over clauses, with a full implementation, come in the later chapter on Boolean formulas.
+The decision runs over these clauses and does not need to try values one at a time. Unit propagation pins down any clause left with a single undetermined literal; on a conflict, conflict analysis distills a learned clause back into the formula, ruling out a whole region of assignments in one go. The work is therefore set by the formula's structure. Switch to `u32`: the circuit gets wider and the clauses more numerous, the decision rules stay the same, and 4 billion times more values never turn into 4 billion trials. In the worst case the decision is still exponential, and the difficulty sits in the formula's structure, not in the number of values.
+
+How bit-blasting unrolls and how fast its size grows, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; propagation and learning over clauses, with a full implementation, come in the later chapter on Boolean formulas.
 
 Adding the negation of what you want to prove to the assumptions, then deriving a contradiction from them, is a long-standing idea in automated theorem proving. In 1965, J. A. Robinson organized the process of eliminating complementary literals and shortening clauses step by step into the **resolution principle**, and proved it refutation-complete for propositional logic: whenever a clause set is unsatisfiable, resolving repeatedly must eventually produce the empty clause. Modern verification tools still lean on the same idea; the algorithms differ in detail.
 
@@ -96,7 +94,7 @@ Deciding whether a set of constraints can hold together is a **satisfiability** 
 | `unsat` | no values satisfy all the constraints | with the precondition kept, no counterexample exists |
 | `unknown` | the tool failed to decide | e.g. a timeout, which says nothing about the contract |
 
-After a `sat` answer you can usually ask the solver for a **model** — here, one choice of `x` and `y` that makes every constraint true. When many solutions exist, the one returned need not be the smallest.
+After a `sat` answer you can usually ask the solver for a **model** — here, one choice of `x` and `y` that makes every constraint true. When many solutions exist, the tool only guarantees to give one; which one it hands back carries no promise.
 
 An `unsat` verdict can carry checkable evidence too: some solvers emit proofs that an independent checker can audit. Auditing the derivation still cannot tell us whether the constraints we submitted faithfully describe the original program.
 
@@ -109,20 +107,23 @@ let y = inc(100)
 let z = inc(y)
 ```
 
-In a real run the first call returns 101, so the second argument is naturally 101 as well. The verification tool nevertheless warns that the second call's argument might be 255, outside the allowed range.
+In a real run the first call returns 101, so the second argument is naturally 101 as well. The verification tool nevertheless considers that the second call's argument might be 255, which fails the precondition.
 
 The input is plainly 100, so why would `inc(100)` possibly return 255?
 
 Under modular verification the tool checks the caller against `inc`'s contract alone. The postcondition `result > x` promises only that the return value exceeds the input, so everything from 101 to 255 qualifies. The current implementation, however, only ever returns 101.
 
-This 255 is a middle value the contract allows. What the warning says is: **from this contract alone, you cannot prove that the second argument is legal.**
+This 255 is a return value the contract allows, not the same thing as the counterexample in section 3: that one asked whether the implementation keeps its promise, while this one asks what the contract itself allows. What the warning says is: **from this contract alone, you cannot prove that the second argument is legal.**
 
 Strengthen the postcondition to `result == x + 1`, verify that the implementation meets the new contract, and the tool can derive `y = 101` and prove that the second call satisfies its precondition.
 
-The next article runs the query from Figure 1 in Z3. With an 8-bit bit-vector standing in for `x`, addition already computes mod 256, so `y` can be replaced by `x + 1` outright, and no separate modulo expression is needed.
+## 6. Closing
+
+This article did one methodological thing: it rewrote "holds for all inputs" as "a counterexample exists". Checking thus changes from point-by-point to a single decision; the decision answers in three ways — sat, unsat, and unknown — whose meanings section 4 already covered. How the decision procedure drives itself internally was only touched on in section 3, and the details are left to the two later chapters. The next article runs this query with a concrete tool: with an 8-bit bit-vector standing in for `x`, addition already computes mod 256, so replacing `y` with `x + 1` is enough, and no separate modulo expression is needed.
 
 ## Further reading
 
 - J. A. Robinson, [A Machine-Oriented Logic Based on the Resolution Principle](https://web.stanford.edu/class/linguist289/robinson65.pdf), 1965.
+- D. Kroening and O. Strichman, [*Decision Procedures: An Algorithmic Point of View*](https://doi.org/10.1007/978-3-662-50497-0), Springer, 2016.
 - The official Z3 guide, [Satisfiability and validity](https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/#satisfiability-and-validity).
 - [The SMT-LIB standard](https://smt-lib.org/papers/smt-lib-reference-v2.7-r2025-04-09.pdf), covering the `check-sat`, `get-model` and `get-proof` commands.
