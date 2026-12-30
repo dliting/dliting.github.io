@@ -43,7 +43,7 @@ Why spell out the implementation and the promise separately? With input 100, a r
 
 ## 2. Why Only the Postcondition Is Negated
 
-A **solver** decides whether a set of constraints can all hold at the same time, and what it answers is always an existence question: is there any combination of values that makes them all true? Hand it the three constraints unchanged and it will hand back such a combination, say `x = 100`, `y = 101`; that only shows at least one legal call keeps the promise, while what must be proved is every call.
+The job of a **solver** is to decide whether a set of constraints can all hold at the same time, and what it answers is always an existence question: is there any combination of values that makes all these constraints true? Hand it the three constraints unchanged and it will hand back such a combination, say `x = 100`, `y = 101`; that only shows at least one legal call keeps the promise, while what must be proved is every call.
 
 Checking inputs one by one cannot prove anything. `u8` has just 256 values, so a full pass is barely doable; switch to `u32` and there are over 4 billion, and one more parameter turns that into an astronomical number—besides, each check covers only a single point. Negation replaces the universal claim with an existence question, and every step is an elementary equivalence-preserving rewrite: the negation of an implication expands as `¬(A ⇒ B) ≡ A ∧ ¬B`, De Morgan's law moves the negation sign inside the parentheses, and quantifier duality swaps `¬∀` for `∃¬`. So "everything satisfies it" becomes "something fails to satisfy it", and the only question left is whether some legal input makes the return value break the promise; if no such value can be found, that amounts to every input satisfying it.
 
@@ -66,7 +66,7 @@ The negation acts on the whole goal; after simplification P and R are kept as th
 
 ## 3. Proving "No Solution" Without Enumeration
 
-With the precondition kept, `x ≤ 254`, so `x + 1 ≤ 255`: no wrap-around fires, and the implementation relation is simply `y = x + 1`. The counterexample demands `y ≤ x`; substituting gives `x + 1 ≤ x`, and subtracting leaves `1 ≤ 0`. The variable cancels in the subtraction, so the result has nothing to do with which value `x` takes.
+With the precondition kept, `x ≤ 254`, so `x + 1 ≤ 255`: no wrap-around fires, and the implementation relation is simply `y = x + 1`. The counterexample demands `y ≤ x`; substituting gives `x + 1 ≤ x`, and subtracting `x` from both sides leaves `1 ≤ 0`. The variable disappears in this step, so the conclusion has nothing to do with which value `x` takes.
 
 Once `requires x < 255` is deleted, that step breaks, and the wrap-around has to be counted in. With the implementation relation written in full, the counterexample conditions are `y = (x + 1) mod 256` and `y ≤ x` holding at once. `x` is a `u8`, taking only the values 0 through 255: between 0 and 254, `(x + 1) mod 256` is `x + 1`, bigger than `x`, so the conditions fail; at `x = 255` the sum wraps to 0, and `0 ≤ 255` holds. That one counterexample is exactly the value the deleted precondition used to exclude.
 
@@ -80,7 +80,7 @@ The second way writes the wrap-around into the definition of the operation itsel
 
 The decision runs over these clauses and does not need to try values one at a time. Unit propagation pins down any clause left with a single undetermined literal; on a conflict, conflict analysis distills a learned clause back into the formula, ruling out a whole region of assignments in one go. The work is therefore set by the formula's structure. Switch to `u32`: the circuit gets wider and the clauses more numerous, the decision rules stay the same, and 4 billion times more values never turn into 4 billion trials. In the worst case the decision is still exponential, and the difficulty sits in the formula's structure, not in the number of values.
 
-How bit-blasting unrolls and how fast its size grows, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; propagation and learning over clauses, with a full implementation, come in the later chapter on Boolean formulas.
+How bit-blasting actually unrolls and how fast its size grows with the word width, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; how unit propagation and clause learning run over clauses, with a full implementation, comes in the later chapter on Boolean formulas.
 
 Adding the negation of what you want to prove to the assumptions, then deriving a contradiction from them, is a long-standing idea in automated theorem proving. In 1965, J. A. Robinson organized the process of eliminating complementary literals and shortening clauses step by step into the **resolution principle**, and proved it refutation-complete for propositional logic: whenever a clause set is unsatisfiable, resolving repeatedly must eventually produce the empty clause. Modern verification tools still lean on the same idea; the algorithms differ in detail.
 
@@ -124,6 +124,6 @@ This article did one methodological thing: it rewrote "holds for all inputs" as 
 ## Further reading
 
 - J. A. Robinson, [A Machine-Oriented Logic Based on the Resolution Principle](https://web.stanford.edu/class/linguist289/robinson65.pdf), 1965.
-- D. Kroening and O. Strichman, [*Decision Procedures: An Algorithmic Point of View*](https://doi.org/10.1007/978-3-662-50497-0), Springer, 2016.
+- D. Kroening and O. Strichman, [Decision Procedures: An Algorithmic Point of View](https://doi.org/10.1007/978-3-662-50497-0), Springer, 2016.
 - The official Z3 guide, [Satisfiability and validity](https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/#satisfiability-and-validity).
 - [The SMT-LIB standard](https://smt-lib.org/papers/smt-lib-reference-v2.7-r2025-04-09.pdf), covering the `check-sat`, `get-model` and `get-proof` commands.
