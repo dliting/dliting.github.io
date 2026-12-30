@@ -70,35 +70,21 @@ Formulas of this kind describe properties at normal return. For functions with l
 
 ## 3. Proving "No Solution" Without Enumeration
 
-This example has only 256 possible inputs, so trying them one by one is easy enough. But the contradiction is already visible in the constraints themselves.
+With the precondition kept, `x ≤ 254`, so `x + 1 ≤ 255`: no wrap-around fires, and the implementation relation is simply `y = x + 1`. The counterexample demands `y ≤ x`; substituting gives `x + 1 ≤ x`, and subtracting leaves `1 ≤ 0`. The variable cancels in the subtraction, so the result has nothing to do with which value `x` takes.
 
-From `x < 255`, `x` is at most 254, so adding one never wraps. The implementation relation simplifies to `y = x + 1`. Substitute it into the required `y ≤ x` and you get `x + 1 ≤ x`. No integer can satisfy that.
-
-Nowhere did this derivation pick a concrete input. A solver reaches the same unsat verdict on these constraints; which algorithm it uses may differ.
-
-Now delete only `requires x < 255`. Which step of the derivation breaks?
-
-With 255 allowed as an input, `x + 1` may leave the 8-bit unsigned range. Keep the modulo and feed in 255: `y = 0`, which satisfies `y ≤ x` exactly.
+Once `requires x < 255` is deleted, that step breaks, and the wrap-around has to be counted in. With the implementation relation written in full, the counterexample conditions are `y = (x + 1) mod 256` and `y ≤ x` holding at once. `x` is a `u8`, taking only the values 0 through 255: between 0 and 254, `(x + 1) mod 256` is `x + 1`, bigger than `x`, so the conditions fail; at `x = 255` the sum wraps to 0, and `0 ≤ 255` holds. That one counterexample is exactly the value the deleted precondition used to exclude.
 
 ![Figure 2. A counterexample must sit in the intersection of the legal inputs and the inputs that violate the postcondition. Each column is one input value; only 255 returns no more than its input. The original precondition excludes it, and dropping the precondition exposes the single counterexample.](/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-counterexample-set-en.png)
 
-Enumerating all 256 inputs in Python checks the two intersections in the figure. Each pair records an input and its return value.
+Verification tools never look at concrete values, because the wrap-around has an exact definition inside the formulas. Two common ways to avoid enumeration follow.
 
-```python
-def inc(x):
-    return (x + 1) % 256
+The first is the two-branch split from the example above: the condition `x < 255` splits the formula into two branches, and in each branch `mod` is replaced by an expression without a remainder — `x + 1` in one, the constant 0 in the other — leaving nothing but linear inequalities: one branch subtracts down to `1 ≤ 0`, and the other holds. The number of branches depends on how many wrap-arounds appear in the formulas, not on how many values the input can take.
 
-failures = [(x, inc(x)) for x in range(256) if inc(x) <= x]
-print([(x, y) for x, y in failures if x < 255])
-print(failures)
-```
+The second way writes the wrap-around into the definition of the operation itself. `y = x + 1` is handled as `u8` addition, where 8-bit overflow is part of what addition means, and what must be decided is whether `x + 1 ≤ x` can hold under 8-bit unsigned ordering. The trick is to unroll the bit-vector operations into a gate circuit: an 8-bit adder chains eight one-bit full adders, each gate's output gets its own Boolean variable, a few clauses tie the outputs to the inputs, and the comparator is unrolled the same way. This whole procedure is called bit-blasting.
 
-```text
-[]
-[(255, 0)]
-```
+The decision runs over these clauses instead of trying values one at a time. Unit propagation pins down any clause with a single literal left; when the assignments collide, conflict analysis distills a learned clause back into the formula, ruling out a whole region of assignments at once. The work is therefore set by the formula's structure: a `u32` circuit is wider with more clauses, the rules stay the same, and 4 billion more values never turn into 4 billion trials. In the worst case the decision still costs exponential time, and the difficulty sits in the structure of the formula, not in the number of values. How bit-blasting unrolls and how fast its size grows, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; propagation and learning over clauses, with a full implementation, come in the later chapter on Boolean formulas.
 
-Adding the negation of what you want to prove to the assumptions, then deriving a contradiction from them, is a long-standing idea in automated theorem proving. In 1965 J. A. Robinson introduced the **resolution principle**, showing how a machine can derive contradictions by rule. Modern verification tools still lean on the same idea; the algorithms differ in detail.
+Adding the negation of what you want to prove to the assumptions, then deriving a contradiction from them, is a long-standing idea in automated theorem proving. In 1965, J. A. Robinson organized the process of eliminating complementary literals and shortening clauses step by step into the **resolution principle**, and proved it refutation-complete for propositional logic: whenever a clause set is unsatisfiable, resolving repeatedly must eventually produce the empty clause. Modern verification tools still lean on the same idea; the algorithms differ in detail.
 
 ## 4. The Solver's Three Answers
 

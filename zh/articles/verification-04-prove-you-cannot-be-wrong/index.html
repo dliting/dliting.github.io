@@ -31,7 +31,7 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2026-12-30 ·
-        约 5 分钟 <a class="langpill on" href="/articles/verification-04-prove-you-cannot-be-wrong/">English</a></p>
+        约 6 分钟 <a class="langpill on" href="/articles/verification-04-prove-you-cannot-be-wrong/">English</a></p>
       <h1>程序验证基础（四）：命题取反与反例搜索</h1>
     </header>
     <p>验证一个函数时，求解器返回&rdquo;无解&rdquo;，往往正是我们希望看到的结果。</p>
@@ -110,27 +110,15 @@
 <p>可见，取反针对的是整个证明目标。化简以后，&rdquo;所有&rdquo;变成了&rdquo;存在&rdquo;，前提保留下来，只有待证的结论Q前面还带着否定号。</p>
 <p>这类公式描述的是函数正常返回时的性质。对于包含循环或递归的函数，是否一定终止还需要另行论证。</p>
 <h2>三、不用穷举，怎样证明无解</h2>
-<p>这个例子只有256个可能的输入，逐个试一遍并不难。不过，从约束本身就能看出矛盾。</p>
-<p>已知<code>x &lt; 255</code>，所以<code>x</code>最大是254，加一不会回绕。实现关系可以简化为<code>y = x + 1</code>。把它代入反例要求的<code>y ≤ x</code>，就得到了<code>x + 1 ≤ x</code>。没有哪个整数能满足这个条件。</p>
-<p>整个推导没有选定任何具体输入。求解器也能判定这组约束无解，具体算法可能不同。</p>
-<p>现在只删去<code>requires x &lt; 255</code>。刚才的推导在哪一步失效了？</p>
-<p>输入可以取255时，<code>x + 1</code>未必还在8位无符号整数的范围内。此时保留取余运算，代入255就得到<code>y = 0</code>，正好满足<code>y ≤ x</code>。</p>
+<p>保留前置条件时，<code>x ≤ 254</code>，<code>x + 1 ≤ 255</code>，不会触发回绕，实现关系就是<code>y = x + 1</code>。反例要求<code>y ≤ x</code>，代入得<code>x + 1 ≤ x</code>，相减剩<code>1 ≤ 0</code>。变量在相减时对消，结果与<code>x</code>取什么值无关。</p>
+<p>删去<code>requires x &lt; 255</code>之后，这一步失效，回绕必须算进来。把实现关系写全，反例条件是<code>y = (x + 1) mod 256</code>与<code>y ≤ x</code>同时成立。<code>x</code>是<code>u8</code>，只从0取到255：0到254之间<code>(x + 1) mod 256</code>就是<code>x + 1</code>，比<code>x</code>大，不满足；<code>x = 255</code>时它回绕成0，<code>0 ≤ 255</code>成立。反例只有这一个，正是被删掉的那条前置条件排除的取值。</p>
 <p><img alt="每列对应一个离散的输入值。只有255会让返回值不大于输入，原前置条件恰好排除了255，去掉它后出现唯一反例。" src="/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-counterexample-set.png" /></p>
 <p><em>图2　反例必须同时属于合法输入集合和违反后置条件的输入集合</em></p>
-<p>用Python枚举全部256个输入，可以核对图中的两个交集。每个数对依次记录输入和返回值。</p>
-<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">inc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
-    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">256</span>
-
-<span class="n">failures</span> <span class="o">=</span> <span class="p">[(</span><span class="n">x</span><span class="p">,</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">))</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span> <span class="k">if</span> <span class="n">inc</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">]</span>
-<span class="nb">print</span><span class="p">([(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">failures</span> <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">255</span><span class="p">])</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">failures</span><span class="p">)</span>
-</code></pre></div>
-
-<div class="codehilite"><pre><span></span><code>[]
-[(255, 0)]
-</code></pre></div>
-
-<p>把待证结论的否定加入前提，再从中推出矛盾，是自动定理证明中沿用已久的思路。1965年，J. A. Robinson提出归结原理（resolution principle），展示了怎样让计算机按规则推导出矛盾。现代验证工具也常用这种思路，具体算法则各有不同。</p>
+<p>验证工具不看具体取值，是因为回绕在公式里有精确定义。下面介绍两种常见的非穷举解决方案。</p>
+<p>第一种方案是上例的两段拆分：条件<code>x &lt; 255</code>把公式分成两支，每一支里<code>mod</code>都换成不含取余的式子，一支是<code>x + 1</code>，另一支是常数0，剩下的只是线性不等式，一支相减得<code>1 ≤ 0</code>，一支成立。分支数取决于公式里有几处回绕，与输入有多少个取值无关。</p>
+<p>第二种方案把回绕写进运算本身的定义。<code>y = x + 1</code>按<code>u8</code>加法处理，8位溢出是加法语义的一部分，要判定的是8位无符号序下<code>x + 1 ≤ x</code>能否成立。做法是把位向量运算展开成门电路：8位加法是8个一位全加器串联，每个门的输出各占一个布尔变量，再用几条子句规定输入与输出的关系，比较器也这样摊开。这套动作称为位展开（bit-blasting）。</p>
+<p>判定在这组子句上进行，不是逐个试取值。单元传播把只剩一个文字的子句直接定死，走到冲突就由冲突分析得出一条学习子句加回公式，整片赋值区域一次排除。工作量因此由公式结构决定，<code>u32</code>的电路更宽、子句更多，规则不变，不会因为取值多了40亿倍就去试40亿次；最坏情形下判定仍是指数级，难在公式结构，不在取值个数。位展开怎样摊开、规模增长多快，后面讲位向量算术那一篇有逐门的代码与变量、子句计数；子句上的传播与学习，后面讲布尔公式那一篇有完整实现。</p>
+<p>把待证结论的否定加入前提、再从中推出矛盾，是自动定理证明中沿用已久的思路。1965年，J. A. Robinson把消去互补文字、逐步缩短子句的过程整理为归结原理，并证明它在命题逻辑上是反驳完备的：只要子句集不可满足，反复归结必定得到空子句。现代验证工具也常用这种思路，具体算法则各有不同。</p>
 <h2>四、求解器的三种回答</h2>
 <p>判断一组约束能否同时成立，称为<strong>可满足性</strong>（satisfiability）检查。本篇检查的是反例是否存在，这决定了怎样解读求解器的回答。</p>
 <table>
