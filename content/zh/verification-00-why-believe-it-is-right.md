@@ -124,11 +124,11 @@ Rattle的设计前提十分明确：代码与证明主体由AI生成，人的职
 
 ### 第一部分·认知（6篇）
 
-- （一）测试边界与全称命题
-- （二）从断言到证明
-- （三）前置条件与后置条件
-- （四）命题取反与反例搜索
-- （五）最小验证脚本能力与限度
+- [（一）测试边界与全称命题](/zh/articles/verification-01-tests-green-prod-crashes/)
+- [（二）从断言到证明](/zh/articles/verification-02-is-assert-enough/)
+- [（三）前置条件与后置条件](/zh/articles/verification-03-where-preconditions-go/)
+- [（四）命题取反与反例搜索](/zh/articles/verification-04-prove-you-cannot-be-wrong/)
+- [（五）最小验证脚本能力与限度](/zh/articles/verification-05-ten-lines-no-overflow/)
 - （六）求解器三种答复与可信度
 
 ### 第二部分·原理（8篇）

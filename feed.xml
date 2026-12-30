@@ -687,11 +687,11 @@ z = 100 / y
 <h2>Series contents</h2>
 <h3>Part 1 · Mindset (6 articles)</h3>
 <ul>
-<li>(1) Test boundaries and the universal claim</li>
-<li>(2) From assertions to proofs</li>
-<li>(3) Preconditions and postconditions</li>
-<li>(4) Negating the claim and searching for a counterexample</li>
-<li>(5) What a minimal verification script can and cannot do</li>
+<li><a href="/articles/verification-01-tests-green-prod-crashes/">(1) Test boundaries and the universal claim</a></li>
+<li><a href="/articles/verification-02-is-assert-enough/">(2) From assertions to proofs</a></li>
+<li><a href="/articles/verification-03-where-preconditions-go/">(3) Preconditions and postconditions</a></li>
+<li><a href="/articles/verification-04-prove-you-cannot-be-wrong/">(4) Negating the claim and searching for a counterexample</a></li>
+<li><a href="/articles/verification-05-ten-lines-no-overflow/">(5) What a minimal verification script can and cannot do</a></li>
 <li>(6) The solver&rsquo;s three answers, and how far to trust each</li>
 </ul>
 <h3>Part 2 · Principles (8 articles)</h3>

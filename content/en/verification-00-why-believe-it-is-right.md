@@ -127,11 +127,11 @@ The first layer's value is routinely underestimated. For most engineering teams,
 
 ### Part 1 · Mindset (6 articles)
 
-- (1) Test boundaries and the universal claim
-- (2) From assertions to proofs
-- (3) Preconditions and postconditions
-- (4) Negating the claim and searching for a counterexample
-- (5) What a minimal verification script can and cannot do
+- [(1) Test boundaries and the universal claim](/articles/verification-01-tests-green-prod-crashes/)
+- [(2) From assertions to proofs](/articles/verification-02-is-assert-enough/)
+- [(3) Preconditions and postconditions](/articles/verification-03-where-preconditions-go/)
+- [(4) Negating the claim and searching for a counterexample](/articles/verification-04-prove-you-cannot-be-wrong/)
+- [(5) What a minimal verification script can and cannot do](/articles/verification-05-ten-lines-no-overflow/)
 - (6) The solver's three answers, and how far to trust each
 
 ### Part 2 · Principles (8 articles)
