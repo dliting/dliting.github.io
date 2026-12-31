@@ -1,95 +1,206 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（五）：最小验证脚本能力与限度</title><link>https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>上一篇把&rdquo;性质对所有输入成立&rdquo;换成等价的说法&rdquo;找不到违反性质的输入&rdquo;，本篇把这个判断交给工具执行。</p>
-<p>本篇将用不到十行代码，展示如何验证一个函数在所有合法输入上都不溢出。具体做法是把&rdquo;所有合法输入都不溢出&rdquo;写成一个命题交给Z3判定。整个过程不需要枚举取值。</p>
-<p>Z3是微软研究院开发的SMT求解器（可满足性模理论，satisfiability modulo theories）。与只看布尔真假的SAT求解器不同，它能直接处理<code>x &lt; 255</code>、<code>a + b</code>这类带类型和算术的条件，在程序验证领域用得很多。实际使用只需两步，先把要求写成表达式，再判断这些条件能不能同时成立。如果能同时成立，则返回一组满足条件的取值；否则，返回unsat（unsatisfied，不满足）。</p>
-<p>我们可以运行以下命令安装Z3的Python包：</p>
-<div class="codehilite"><pre><span></span><code>pip install z3-solver
+<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（五）：用几行代码验证一个函数</title><link>https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>给一个8位无符号整数加一，结果一定比原数大吗？输入254，结果是255。输入255，如果只保留低8位，结果就回绕到了0。</p>
+<p>把输入限制在0到254，能否让计算机证明结果一定更大？本篇用几行Python代码把这个问题交给Z3，再做两次对照实验。去掉输入限制，Z3找到了反例255。恢复限制，只改一下比较运算符，它却给出了127。</p>
+<h2>一、从函数到反例查询</h2>
+<p>沿用上一篇的加一函数<code>inc</code>。下面是伪代码，<code>u8</code>表示8位无符号整数，加法结果按模256回绕。</p>
+<div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
+  requires x &lt; 255
+  ensures  result &gt; x
+{
+  return x + 1
+}
 </code></pre></div>
 
-<p>装好之后就可以运行下面这段代码。它用的是上一篇契约例子里的函数<code>inc</code>，对8位无符号整数加一，前提是输入小于255。这里要验证的是后置条件<code>x + 1 &gt; x</code>。</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+<p><code>requires</code>限定调用者可以传入什么值，<code>ensures</code>规定函数返回时必须满足什么条件。要找一个反例，输入得符合前置条件，算出的结果却要违反后置条件。</p>
+<p>设返回值为<code>y</code>。把函数实现也写进去，反例就必须同时满足下面三个条件。</p>
+<div class="codehilite"><pre><span></span><code>x &lt; 255        输入合法
+y = x + 1      按8位加法计算返回值
+y ≤ x          返回值没有比输入大
+</code></pre></div>
 
-<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s1">&#39;x&#39;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<p>Z3是微软研究院开发的SMT求解器（satisfiability modulo theories，可满足性模理论）。我们可以指定变量的类型和运算规则，再请它判断一组条件能否同时成立。运行示例前，先安装Z3的Python接口Z3Py。</p>
+<div class="codehilite"><pre><span></span><code>python -m pip install z3-solver
+</code></pre></div>
+
+<p>下面的程序中，<code>ULT</code>和<code>ULE</code>分别表示按无符号数比较的&rdquo;小于&rdquo;和&rdquo;小于等于&rdquo;。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>       <span class="c1"># 声明8位输入，暂不指定它的值</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>                <span class="c1"># 返回值只保留加法结果的低8位</span>
 <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>       <span class="c1"># 合法输入：按无符号数比较，x &lt; 255</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>         <span class="c1"># 反例条件：返回值不大于输入</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
 </code></pre></div>
 
-<p>输出结果如下：</p>
+<p>在Python 3.13、z3-solver 5.5.0上运行，输出如下。</p>
 <div class="codehilite"><pre><span></span><code>unsat
 </code></pre></div>
 
-<p>unsat的意思是，没有任何8位整数同时满足两个条件，即<code>x</code>小于255，且<code>x + 1</code>不大于<code>x</code>。换成正面说法，在<code>x &lt; 255</code>的前提下，<code>x + 1 &gt; x</code>对所有满足这一前提的取值成立。这就是&rdquo;证明&rdquo;在这套工具里的样子。</p>
-<h2>每一行代码在做什么</h2>
-<p><code>BitVec('x', 8)</code>不是赋值，而是声明一个符号变量（symbolic variable），名字是<code>x</code>，类型是8位位向量。它没有具体值，在约束里以这个名字参与运算。</p>
-<p><code>Solver()</code>建立一张约束清单。<code>s.add(...)</code>把条件加进去，每条条件都是关于符号变量的陈述。<code>s.check()</code>只问一件事，清单上这些条件能不能同时成立。</p>
-<p><code>ULT</code>和<code>ULE</code>分别是无符号的小于与小于等于。z3py（Z3的Python接口）里<code>x &lt; 255</code>这类写法默认按有符号比较，这一点在下面马上会遇到。</p>
-<p>综合来看，<code>x &lt; 255</code>来自前置条件（调用函数前必须满足的输入要求），<code>x + 1 &lt;= x</code>来自后置条件（函数返回后必须成立的结论）取反。两条一起加进去，工具答无解，这个函数就通过了验证。</p>
-<h2>它一个值都没试</h2>
-<p>这段代码里没有循环，没有<code>for x in range(256)</code>，256个取值一个也没枚举过。它做的全部事情是描述一组约束，然后问有没有解。</p>
-<p>这段代码没有显示判定是怎样完成的。<code>Solver()</code>只提供接口，真正的判定在Z3内部，具体过程后面几篇逐步拆开。</p>
-<h2>去掉前提，它返回一个反例</h2>
-<p>把第一个代码块里的<code>s.add(...)</code>换一下，去掉前置条件。</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+<p><code>unsat</code>是不可满足（unsatisfiable）的缩写。没有哪个合法输入能让返回值小于或等于输入。因此，在<code>x &lt; 255</code>的前提下，<code>inc</code>的返回值一定大于<code>x</code>。对这个加一函数来说，这也说明加法不会回绕。</p>
+<p><img alt="输入类型决定加法位宽，函数体给出返回值表达式。前置条件与取反后的后置条件一起交给Z3，查询是否存在反例。" src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps.png" /></p>
+<p><em>图1　把返回值替换成函数体给出的表达式，就能用输入变量x写出整个反例查询</em></p>
+<h2>二、Python怎样把加法交给Z3</h2>
+<p>上面列出了三个条件，程序里却只调用了两次<code>s.add</code>。函数实现<code>y = x + 1</code>到哪里去了？</p>
+<p>在普通Python程序里，如果<code>x = 100</code>，执行<code>y = x + 1</code>就会算出101。上面的<code>x</code>却是一个<strong>符号变量</strong>（symbolic variable）。<code>BitVec("x", 8)</code>创建了一个名为<code>x</code>、宽度为8位的位向量（bit-vector），没有给它指定某个具体的数。</p>
+<p>可以先不调用求解器，直接看看<code>y</code>里有什么。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>                 <span class="c1"># 查看表达式</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">y</span><span class="o">.</span><span class="n">sexpr</span><span class="p">())</span>         <span class="c1"># 查看运算符和两个操作数</span>
 </code></pre></div>
 
-<p>重新运行结果如下：</p>
-<div class="codehilite"><pre><span></span><code>sat [x = 255]
+<div class="codehilite"><pre><span></span><code>x + 1
+(bvadd x #x01)
 </code></pre></div>
 
-<p>255加1后回绕成0，而0不大于255，取反后的命题成立。工具不但答sat，还把解打印出来了。8位无符号整数里只有255会回绕，所以这是唯一的反例，可以直接写进测试用例。</p>
-<p>两种输出的区别也由此清楚了。sat会带回一组具体取值，unsat什么都不带，因为这样的取值根本不存在。</p>
-<h2>一个常见的比较错误</h2>
-<p>把<code>ULE</code>换成普通的<code>&lt;=</code>：</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+<p>Z3Py利用Python的运算符重载，在执行<code>x + 1</code>时构造了一棵表达式树。第二行把这棵树写成了括号形式。根节点<code>bvadd</code>表示位向量加法，两个子节点分别是变量<code>x</code>和常量<code>#x01</code>。这里的<code>#x</code>是十六进制前缀，后面的两位十六进制数<code>01</code>恰好占8位。</p>
+<p>这里的<code>y</code>只是Python给这棵表达式树起的名字。因此，<code>s.add(ULE(y, x))</code>交给Z3的条件就是<code>ULE(x + 1, x)</code>。函数实现已经包含在这个条件里了。</p>
+<p>脚本只描述了反例要满足什么条件，无须写循环逐个尝试输入。至于Z3内部如何搜索和推理，单看这几行代码还不能确定。</p>
+<h2>三、去掉前置条件</h2>
+<p>现在允许<code>x</code>取全部256个值，仍然检查加一后结果是否更大。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>     <span class="c1"># 不再限制输入范围</span>
+<span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">answer</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>        <span class="c1"># 确认有解后，再读取模型</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
 </code></pre></div>
 
-<div class="codehilite"><pre><span></span><code>sat [x = 127]
+<div class="codehilite"><pre><span></span><code>sat
+[x = 255]
 </code></pre></div>
 
-<p>127加1为什么不大于127？因为这里的<code>&lt;=</code>是带符号的，8位有符号整数里，127加1得-128，确实小于127。</p>
-<p>命题的本意是8位无符号整数（u8）的性质，上面的程序实际却按8位有符号整数（i8）的语义执行。这类错误不会给出任何提示，只会返回一个与预期不符的模型（model，求解器给出的一组使约束同时成立的取值）。</p>
-<p><img alt="三件事与三条分支" src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps.png" /></p>
-<p><em>图1　这段查询做的三件事是编码变量、写下前提、取反后置。三条分支依次为无解、去掉前提后得到反例、比较运算符按有符号解释。</em></p>
-<h2>在同一组前提上验证多条性质</h2>
-<p>同一个函数通常要验证多条性质，例如后置条件是否成立、数组下标是否越界、某个量是否始终保持非负。这些查询共用同一组前提，只是各自追加不同的反例条件。</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<p><code>sat</code>表示可满足（satisfiable）。<code>check()</code>给出判定结果，<code>model()</code>取出一组使约束成立的赋值，称为<strong>模型</strong>（model）。如果求解器未能作出判定，还可能返回<code>unknown</code>，因此程序只在确认有解后读取模型。</p>
+<p>把255代回函数，255加1得到256，只保留低8位就变成0，确实满足<code>0 ≤ 255</code>。其余输入加一都不会回绕，所以255是这次查询的唯一反例。它也是原契约明确排除的输入，不能用它说明原契约有错。</p>
+<h2>四、为什么反例变成了127</h2>
+<p>现在恢复前置条件<code>x &lt; 255</code>。既然<code>ULE(y, x)</code>表示小于或等于，能不能直接写成<code>y &lt;= x</code>？下面两次查询只改变这一处写法。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">y</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>         <span class="c1"># 分开查询，避免两个条件相互影响</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>   <span class="c1"># 两次查询使用完全相同的前提</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+    <span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">answer</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ULE(x + 1, x) unsat
+x + 1 &lt;= x sat
+[x = 127]
+</code></pre></div>
+
+<p>127加1明明是128，怎么会小于或等于127？看看加法前后的8个位就清楚了。</p>
+<table>
+<thead>
+<tr>
+<th>位模式</th>
+<th style="text-align: right;">按无符号数解释</th>
+<th style="text-align: right;">按有符号补码解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>01111111</code></td>
+<td style="text-align: right;">127</td>
+<td style="text-align: right;">127</td>
+</tr>
+<tr>
+<td><code>10000000</code></td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">−128</td>
+</tr>
+</tbody>
+</table>
+<p>两次计算得到的位模式都是<code>10000000</code>。位向量本身只规定宽度，比较运算决定如何解释这些位。<code>ULE</code>比较的是<code>128 ≤ 127</code>，结果为假。Z3Py对位向量的<code>&lt;=</code>采用有符号比较，判断的是<code>−128 ≤ 127</code>，结果为真。</p>
+<p>因此，127确实满足第二次提交的约束。可原函数的契约要求按无符号数比较，<code>inc(127)</code>返回128，完全符合契约。<strong>只改了一个比较运算符，脚本检查的性质就变了。</strong></p>
+<h2>五、共用前提，分别验证两条性质</h2>
+<p>假设调用方把255留作错误码，要求<code>inc</code>正常返回时不能给出255。现在要验证的两条性质都以<code>x &lt; 255</code>为前提。</p>
+<table>
+<thead>
+<tr>
+<th>待验证的性质</th>
+<th>要搜索的反例</th>
+<th>反例查询结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>返回值大于输入</td>
+<td><code>y ≤ x</code>，按无符号数比较</td>
+<td>无反例</td>
+</tr>
+<tr>
+<td>返回值不等于255</td>
+<td><code>y = 255</code></td>
+<td>反例为<code>x = 254</code></td>
+</tr>
+</tbody>
+</table>
+<p>254是合法输入，加一恰好得到255。这个例子说明，保证加法不回绕，仍然可能返回调用方保留的错误码。</p>
+<p>可以像上一节那样每次新建一个求解器。也可以把公共前提保留下来，临时加入一条反例条件，查完再撤销。后者用到Z3的约束栈。<code>push()</code>新建一层，之后添加的条件放在这一层。<code>pop()</code>撤销这一层，先前的条件仍然有效。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>          <span class="c1"># 两次查询共用的前提</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;前提&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+
+<span class="n">s</span><span class="o">.</span><span class="n">push</span><span class="p">()</span>                    <span class="c1"># 暂时加入第一条性质的反例条件</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;性质一的反例&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<span class="n">s</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>                     <span class="c1"># 撤销刚才的条件，保留前提</span>
 
 <span class="n">s</span><span class="o">.</span><span class="n">push</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">y</span> <span class="o">==</span> <span class="mi">255</span><span class="p">)</span>             <span class="c1"># 第二条性质要求返回值不等于255</span>
+<span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;性质二的反例&quot;</span><span class="p">,</span> <span class="n">answer</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
 <span class="n">s</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
 </code></pre></div>
 
-<p>输出两行：</p>
-<div class="codehilite"><pre><span></span><code>sat
-unsat
+<div class="codehilite"><pre><span></span><code>前提 sat
+性质一的反例 unsat
+性质二的反例 sat
+[x = 254]
 </code></pre></div>
 
-<p>第一次查询只加入前提<code>x &lt; 255</code>，结果为sat，说明这组前提本身可以满足，合法输入的集合非空。若前提不可满足，后面每一条查询都会因为不存在合法输入而成真，这种情形下一篇会专门讨论。</p>
-<p><code>push</code>和<code>pop</code>就是入栈与出栈。求解器维护一个约束栈，<code>push</code>把当前状态压入栈中，此后的<code>add</code>写在新的一层；<code>pop</code>把这一层弹出，清单恢复到压栈时的状态，这层之上加入的条件随之全部撤销。</p>
-<p>验证多条性质时，公共前提只写一次，每条性质各自追加自己的反例条件，查完即撤，互不干扰；求解器也不必为每条查询重新建立这部分状态。代价是要维护一个约束栈，内存里多出一层状态。缓存那一篇会再回到这层状态。</p>
-<p>到这里为止，约束由人手工写出。<code>inc</code>只有一行，人可以直接写出它对应的<code>x + 1</code>。但是，如果换成第一篇的<code>page_count</code>（把总数向上取整成页数的函数），人要同时记住两件事，即乘法在哪一步溢出、整数除法朝哪个方向取整。代码再出现分支与循环，需要同时记住的细节成倍增加，手工写出约束不再可行。</p>
-<p>是否可以把代码与契约自动翻译成待证命题呢？答案是肯定的，这项工作可以由验证器承担。接下来几篇仍以手工写出约束为主，<code>Solver()</code>足以应付这里的规模。</p>
-<h2>Z3的由来</h2>
-<p>Z3由微软研究院的Nikolaj Bjørner和Leonardo de Moura于2006年开始合作开发，2007年参赛的是原型，在SMT求解器比赛上获得四个第一、七个第二，此后十几年几乎成了程序验证领域的默认选项。</p>
-<p>Bjørner是丹麦人，1998年在斯坦福获得博士学位，导师是Zohar Manna，博士论文题为《Integrating Decision Procedures for Temporal Verification》，内容是把若干判定过程（针对某一类约束判断可满足性的专用算法）整合起来，用于时序性质的验证。Z3的核心能力正是这种整合，算术、位向量、数组各有一套判定过程，组合起来使用。读博期间他参与的项目叫STeP（Stanford Temporal Prover），与导师一起研究反应式系统的验证。</p>
-<p>此后他转入工业界。2000到2006年，他在微软的核心文件系统组参与Windows分布式文件复制组件DFS-R的开发，该组件随Windows Server 2003 R2发布，Windows Live Messenger的共享文件夹功能同样基于它实现。2006年他回到逻辑与验证方向，与de Moura一起开发Z3。</p>
-<p>de Moura于2000年在里约热内卢天主教大学（PUC-Rio）获得计算机科学博士学位，随后在国际斯坦福研究所（SRI International）从事自动推理研究，也是SAL（一个符号分析工具集）与Yices 1.0（早期的SMT求解器）的主要设计者。同年他加入微软研究院的RiSE组（Research in Software Engineering），与Bjørner同组。</p>
-<p>促成Z3开发的是程序验证与动态符号执行两类实际需求，与学术兴趣无关。动态符号执行指把具体输入换成符号，一次运行就沿着多条路径收集约束。当时微软内部的一批工具都需要一个足够快、足够通用的求解器，包括Spec#（带契约的C#方言）、Boogie（中间验证语言）、Dafny（带规格的编程语言），以及静态驱动程序验证器（Static Driver Verifier，检查驱动程序是否遵守内核规则）。Z3正是为满足这批需求而开发。此后de Moura还参与开发了交互式定理证明器Lean，研究范围从自动求解延伸到交互式证明。</p>
-<h2>小结</h2>
-<p>前面的代码里看不出任何证明步骤，它只是把要求写成一组约束，再询问是否有解。证明发生在看不到的推理过程中，人的工作只有一项，把要求写成工具能解析的形式。</p>
-<p>三种输出答案中，本篇用到unsat与sat两种。第三种是unknown，将在下一篇专门处理，其处置方式与前两种都不同。</p>
+<p>第一行单独检查前提，确认存在合法输入。接着分别检查两条性质。第一条没有反例，第二条的反例是254，与手算一致。</p>
+<h3>漏掉一次出栈操作会怎样</h3>
+<p>把程序中第一次<code>s.pop()</code>注释掉，再运行一次。</p>
+<div class="codehilite"><pre><span></span><code>前提 sat
+性质一的反例 unsat
+性质二的反例 unsat
+</code></pre></div>
+
+<p>第二次调用<code>push()</code>时，上一层的条件仍然有效。最后一次查询就要求同时满足<code>x &lt; 255</code>、<code>y ≤ x</code>和<code>y = 255</code>。后两条要求<code>x ≥ 255</code>，与前提矛盾。</p>
+<p>其实，检查第一条性质时，公共前提与<code>y ≤ x</code>就已经无解了。只要这两条约束还在，无论再加什么条件，这组约束仍然无解。</p>
+<p><img alt="正确撤销第一层时，第二次查询只需在公共前提下满足返回值等于255。漏掉撤销操作后，还要同时满足返回值不大于输入，查询因此无解。" src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-query-stack.png" /></p>
+<p><em>图2　两条性质共用输入范围，漏掉第一次出栈操作会让第二条性质的反例消失</em></p>
+<p>如果脚本较长，遇到意外的<code>unsat</code>时，可以在对应的<code>check()</code>前加一句<code>print(s.assertions())</code>，查看当时仍然有效的全部约束。这个例子里，多出来的<code>ULE(x + 1, x)</code>就会直接出现在清单中。</p>
+<h2>六、Z3的由来</h2>
+<p>2006年，微软研究院的Leonardo de Moura和Nikolaj Bjørner开始开发Z3。微软研究院的<a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/07/z3-1.pdf">早期资料</a>记载，2007年发布的第一版就已经支持位向量和上面用到的<code>push</code>、<code>pop</code>。最早使用它的工具包括Spec#、Boogie和SAGE。</p>
+<p>这些工具面对着一个共同问题。一段代码里可能既有整数运算，又有数组访问和分支判断。要验证一次数组访问是否安全，既要知道程序在什么条件下走到这里，又要算出下标是否落在允许的范围内。Z3可以在同一次查询中处理这些相互关联的条件。</p>
+<p><code>inc</code>的函数体只有一行，手工把函数体写成<code>x + 1</code>很容易。函数一长，逐条翻译就容易遗漏条件。<a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/12/krml221.pdf">Dafny验证器</a>采用了一种分工方式。它把程序和规格翻译成中间语言Boogie，再由Boogie工具生成验证条件，交给Z3求解。</p>
+<h2>七、这几行代码证明了什么</h2>
+<p>开头的脚本证明了一个具体结论。在8位加法和无符号比较的规则下，只要输入小于255，加一后的结果就一定大于输入。</p>
+<p>Z3只收到了我们写出的约束。用有符号比较代替无符号比较，127就成了另一条性质的反例。漏掉一次<code>pop()</code>，本该找到的254又被多余的条件排除了。</p>
+<p>因此，核对一份验证脚本时，除了看<code>check()</code>的输出，还要看输入范围、函数实现和反例条件是否忠实地表达了原问题。至于求解器返回<code>unknown</code>时还能得出什么结论，下一篇再讨论。</p>
 <h2>延伸阅读</h2>
 <ul>
-<li>de Moura, Bjørner, <a href="https://doi.org/10.1007/978-3-540-78800-3_24">Z3: An Efficient SMT Solver</a>（TACAS 2008），该工具的原始论文。</li>
-<li>z3py的官方指南<a href="https://microsoft.github.io/z3guide/">z3guide</a>，其中<code>BitVec</code>、<code>ULT</code>、<code>push</code>与<code>pop</code>都有可运行的示例，可与API文档配合查阅。</li>
+<li>de Moura、Bjørner，<a href="https://doi.org/10.1007/978-3-540-78800-3_24">Z3: An Efficient SMT Solver</a>，TACAS 2008。</li>
+<li><a href="https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/">Z3Py官方指南</a>，可对照阅读求解器、模型和机器算术的示例。</li>
 </ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/</guid></item><item><pubDate>Wed, 30 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（四）：命题取反与反例搜索</title><link>https://dliting.github.io/zh/articles/verification-04-prove-you-cannot-be-wrong/</link><![CDATA[<p>验证一个函数时，求解器返回&rdquo;无解&rdquo;，往往正是我们希望看到的结果。</p>
 <p>验证工具问的是，<strong>有没有一组合法输入，能让函数算出违反契约的结果？</strong> 这道题无解，就说明函数对所有合法输入都满足所验证的性质。</p>
 <p>本篇沿用加一函数<code>inc</code>，看看代码和契约怎样变成逻辑约束，哪些条件需要取反，以及工具推断的可能取值为什么会与实际运行结果不同。</p>
@@ -696,7 +807,7 @@ z = 100 / y
 <li><a href="/zh/articles/verification-02-is-assert-enough/">（二）从断言到证明</a></li>
 <li><a href="/zh/articles/verification-03-where-preconditions-go/">（三）前置条件与后置条件</a></li>
 <li><a href="/zh/articles/verification-04-prove-you-cannot-be-wrong/">（四）命题取反与反例搜索</a></li>
-<li><a href="/zh/articles/verification-05-ten-lines-no-overflow/">（五）最小验证脚本能力与限度</a></li>
+<li><a href="/zh/articles/verification-05-ten-lines-no-overflow/">（五）用几行代码验证一个函数</a></li>
 <li>（六）怎样判断验证结果是否可信</li>
 </ul>
 <h3>第二部分·原理（8篇）</h3>

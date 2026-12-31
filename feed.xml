@@ -1,94 +1,203 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 5): What a Minimal Verification Script Can and Cannot Prove</title><link>https://dliting.github.io/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>The previous part turned &ldquo;the property holds for every input&rdquo; into the equivalent statement &ldquo;no input can be found that violates the property&rdquo;. This part hands that judgement to a tool and lets it run.</p>
-<p>In under ten lines of code we will verify that a function never overflows on any legal input. The method is to write &ldquo;no legal input overflows&rdquo; as a single statement and hand it to Z3 to decide. Nowhere in the process does anything enumerate values.</p>
-<p>Z3 is an SMT solver (satisfiability modulo theories) developed at Microsoft Research. Unlike a SAT solver, which sees only boolean true and false, it handles conditions with types and arithmetic — <code>x &lt; 255</code>, <code>a + b</code> and the like — directly, which is why it is widely used in program verification. Using it comes down to two steps: write the requirements as expressions, then ask whether those conditions can all hold at the same time. If they can, it returns a set of values that satisfies them; otherwise it returns <code>unsat</code> (unsatisfied).</p>
-<p>The Python package for Z3 can be installed with this command:</p>
-<div class="codehilite"><pre><span></span><code>pip install z3-solver
+<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 5): Verifying a Function with a Few Lines of Code</title><link>https://dliting.github.io/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>Add one to an 8-bit unsigned integer — is the result always bigger than the input? With input 254, the result is 255. With input 255, if only the low 8 bits are kept, the result wraps around to 0.</p>
+<p>Restrict the input to 0 through 254, and can a computer be made to prove the result is always bigger? This part hands the question to Z3 with a few lines of Python, then runs two controlled experiments. With the restriction gone, Z3 finds the counterexample 255. With the restriction restored but a single comparison operator changed, it answers 127 instead.</p>
+<h2>1. From the Function to the Counterexample Query</h2>
+<p>This part reuses the increment function <code>inc</code> from the previous part. The pseudocode below marks <code>u8</code> as an 8-bit unsigned integer whose addition wraps modulo 256.</p>
+<div class="codehilite"><pre><span></span><code>fn inc(x: u8) -&gt; u8
+  requires x &lt; 255
+  ensures  result &gt; x
+{
+  return x + 1
+}
 </code></pre></div>
 
-<p>Once installed, run the code below. It uses <code>inc</code>, the function from the contract example in the previous part: add one to an 8-bit unsigned integer, under the premise that the input is below 255. What we verify here is the postcondition <code>x + 1 &gt; x</code>.</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+<p><code>requires</code> limits which values the caller may pass in; <code>ensures</code> states what must hold when the function returns. To find a counterexample, the input must satisfy the precondition while the computed result violates the postcondition.</p>
+<p>Let <code>y</code> stand for the return value. Writing the implementation into the query as well, a counterexample must satisfy the three conditions below.</p>
+<div class="codehilite"><pre><span></span><code>x &lt; 255        the input is legal
+y = x + 1      the return value follows 8-bit addition
+y ≤ x          the return value is not greater than the input
+</code></pre></div>
 
-<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s1">&#39;x&#39;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<p>Z3 is an SMT solver (satisfiability modulo theories) developed at Microsoft Research. We can give variables their types and the rules of the operations, then ask it whether a set of conditions can hold at the same time. Before running the examples, install Z3Py, Z3&rsquo;s Python interface.</p>
+<div class="codehilite"><pre><span></span><code>python -m pip install z3-solver
+</code></pre></div>
+
+<p>In the program below, <code>ULT</code> and <code>ULE</code> mean &ldquo;less than&rdquo; and &ldquo;less or equal&rdquo; with unsigned comparison.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>       <span class="c1"># declare an 8-bit input, no concrete value yet</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>                <span class="c1"># the return value keeps the low 8 bits of the sum</span>
 <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>       <span class="c1"># legal input: unsigned compare, x &lt; 255</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>         <span class="c1"># counterexample condition: return not greater than input</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
 </code></pre></div>
 
-<p>The output is:</p>
+<p>Run on Python 3.13 with z3-solver 5.5.0, the output is as follows.</p>
 <div class="codehilite"><pre><span></span><code>unsat
 </code></pre></div>
 
-<p><code>unsat</code> means that no 8-bit integer satisfies both conditions at once — <code>x</code> below 255, and <code>x + 1</code> not greater than <code>x</code>. Phrased positively: under the premise <code>x &lt; 255</code>, the statement <code>x + 1 &gt; x</code> holds for every value that meets the premise. This is what a &ldquo;proof&rdquo; looks like inside this tool.</p>
-<h2>1. What Each Line of Code Does</h2>
-<p><code>BitVec('x', 8)</code> is not an assignment. It declares a symbolic variable named <code>x</code> of type 8-bit bitvector. It carries no concrete value; it participates in the constraints under that name.</p>
-<p><code>Solver()</code> creates a list of constraints. <code>s.add(...)</code> puts conditions on the list, each one a statement about the symbolic variable. <code>s.check()</code> asks exactly one question: can the conditions on the list all hold at the same time.</p>
-<p><code>ULT</code> and <code>ULE</code> are unsigned less-than and less-or-equal. In z3py (the Python interface to Z3), a plain writing like <code>x &lt; 255</code> defaults to signed comparison — a point we run straight into below.</p>
-<p>Taken together: <code>x &lt; 255</code> comes from the precondition (the input requirement that must hold before the call), and <code>x + 1 &lt;= x</code> comes from negating the postcondition (the conclusion that must hold after the return). Add both conditions, the tool answers &ldquo;no solution&rdquo;, and the function has passed verification.</p>
-<h2>2. It Never Tried a Single Value</h2>
-<p>This code contains no loop and no <code>for x in range(256)</code>; not one of the 256 values is enumerated. Everything it does is describe a set of constraints and then ask whether a solution exists.</p>
-<p>Nothing in the code shows how the decision is carried out. <code>Solver()</code> only provides the interface; the real decision happens inside Z3, and the following parts will take that process apart step by step.</p>
-<h2>3. Remove the Premise and It Hands Back a Counterexample</h2>
-<p>Change the <code>s.add(...)</code> line in the first snippet and drop the precondition:</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+<p><code>unsat</code> is short for unsatisfiable. No legal input makes the return value less than or equal to the input. So under the premise <code>x &lt; 255</code>, the return value of <code>inc</code> is always greater than <code>x</code>. For this increment function, that also means the addition never wraps.</p>
+<p><img alt="Figure 1. The input type sets the addition width, and the function body gives the return-value expression. The precondition and the negated postcondition go to Z3 together, asking whether a counterexample exists." src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps-en.png" /></p>
+<h2>2. How Python Hands the Addition to Z3</h2>
+<p>Three conditions are listed above, yet the program calls <code>s.add</code> only twice. Where did the implementation <code>y = x + 1</code> go?</p>
+<p>In an ordinary Python program, if <code>x = 100</code>, executing <code>y = x + 1</code> computes 101. The <code>x</code> above, however, is a <strong>symbolic variable</strong>. <code>BitVec("x", 8)</code> creates a bit-vector named <code>x</code>, 8 bits wide, without assigning any concrete number to it.</p>
+<p>Without calling the solver yet, we can look at what sits inside <code>y</code>.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>                 <span class="c1"># look at the expression</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">y</span><span class="o">.</span><span class="n">sexpr</span><span class="p">())</span>         <span class="c1"># look at the operator and its two operands</span>
 </code></pre></div>
 
-<p>Running it again gives:</p>
-<div class="codehilite"><pre><span></span><code>sat [x = 255]
+<div class="codehilite"><pre><span></span><code>x + 1
+(bvadd x #x01)
 </code></pre></div>
 
-<p>255 plus 1 wraps around to 0, and 0 is not greater than 255, so the negated statement holds. The tool does not merely answer sat — it prints the solution out. Among 8-bit unsigned integers only 255 wraps around, so this is the only counterexample, and it can be written straight into a test case.</p>
-<p>The difference between the two kinds of output is now clear. sat carries back a set of concrete values; unsat carries nothing at all, because such values simply do not exist.</p>
-<h2>4. A Common Comparison Mistake</h2>
-<p>Replace <code>ULE</code> with the plain <code>&lt;=</code>:</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">(),</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+<p>Z3Py rides on Python&rsquo;s operator overloading: executing <code>x + 1</code> builds an expression tree. The second line prints that tree in parenthesized form. The root <code>bvadd</code> is bit-vector addition; its two children are the variable <code>x</code> and the constant <code>#x01</code>. The <code>#x</code> here is the hexadecimal prefix, and the two hex digits <code>01</code> after it take exactly 8 bits.</p>
+<p>The <code>y</code> here is just the name Python gives to that expression tree. So the condition <code>s.add(ULE(y, x))</code> hands to Z3 is exactly <code>ULE(x + 1, x)</code> — the implementation is already inside the condition.</p>
+<p>The script only describes what a counterexample must satisfy; no loop tries the inputs one by one. How Z3 searches and reasons internally cannot be told from these few lines alone.</p>
+<h2>3. Remove the Precondition</h2>
+<p>Now allow <code>x</code> to take all 256 values, still checking whether the result of adding one is bigger.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>     <span class="c1"># no restriction on the input range anymore</span>
+<span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">answer</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>        <span class="c1"># read the model only after a solution is confirmed</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
 </code></pre></div>
 
-<div class="codehilite"><pre><span></span><code>sat [x = 127]
+<div class="codehilite"><pre><span></span><code>sat
+[x = 255]
 </code></pre></div>
 
-<p>Why is 127 plus 1 not greater than 127? Because this <code>&lt;=</code> is signed: among 8-bit signed integers, 127 plus 1 is -128, which is indeed less than 127.</p>
-<p>The statement was meant to express a property of 8-bit unsigned integers (u8), but the program above actually executes with 8-bit signed integer (i8) semantics. This kind of mistake comes with no warning of any kind; it only returns a model (a model: a set of values the solver produces under which the constraints all hold) that contradicts what you expected.</p>
-<p><img alt="Figure 1. This query does three things: encode the variable, post the premise, and negate the postcondition. The three outcomes, in order, are: no solution at all; with the premise dropped, a single counterexample; and the comparison operator interpreted as signed." src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps-en.png" /></p>
-<h2>5. Verifying Several Properties on the Same Premises</h2>
-<p>The same function usually needs several properties checked: whether the postcondition holds, whether an array index stays within bounds, whether some quantity always remains non-negative. These queries share one set of premises and each merely adds its own counterexample condition.</p>
-<div class="codehilite"><pre><span></span><code><span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<p><code>sat</code> means satisfiable. <code>check()</code> gives the verdict; <code>model()</code> fetches an assignment under which the constraints hold, called a <strong>model</strong>. When the solver cannot reach a verdict it may also return <code>unknown</code>, which is why the program reads the model only after confirming a solution.</p>
+<p>Substitute 255 back into the function: 255 plus one gives 256, and keeping only the low 8 bits turns it into 0, which indeed satisfies <code>0 ≤ 255</code>. Every other input, when incremented, stays unwrapped, so 255 is the only counterexample of this query. It is also the input the original contract explicitly excludes, so it says nothing against the original contract.</p>
+<h2>4. Why the Counterexample Became 127</h2>
+<p>Now restore the precondition <code>x &lt; 255</code>. Since <code>ULE(y, x)</code> means less or equal, can it simply be written <code>y &lt;= x</code>? The two queries below differ in exactly this one spot.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">y</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>         <span class="c1"># separate queries, so the two conditions do not interfere</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>   <span class="c1"># both queries use exactly the same premise</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+    <span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">answer</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ULE(x + 1, x) unsat
+x + 1 &lt;= x sat
+[x = 127]
+</code></pre></div>
+
+<p>127 plus one is plainly 128 — how can it be less than or equal to 127? Looking at the eight bits before and after the addition makes it clear.</p>
+<table>
+<thead>
+<tr>
+<th>Bit pattern</th>
+<th style="text-align: right;">Read as unsigned</th>
+<th style="text-align: right;">Read as two&rsquo;s complement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>01111111</code></td>
+<td style="text-align: right;">127</td>
+<td style="text-align: right;">127</td>
+</tr>
+<tr>
+<td><code>10000000</code></td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">−128</td>
+</tr>
+</tbody>
+</table>
+<p>Both computations produce the bit pattern <code>10000000</code>. A bit vector only fixes the width; the comparison decides how those bits are read. <code>ULE</code> asks whether <code>128 ≤ 127</code>, which is false. Z3Py&rsquo;s <code>&lt;=</code> on bit vectors is signed comparison, so it asks whether <code>−128 ≤ 127</code>, which is true.</p>
+<p>So 127 really does satisfy the constraints of the second query. But the function&rsquo;s contract calls for unsigned comparison, and <code>inc(127)</code> returning 128 fully honors the contract. <strong>Change one comparison operator, and the property the script checks is a different one.</strong></p>
+<h2>5. One Shared Premise, Two Properties Verified Separately</h2>
+<p>Suppose the caller reserves 255 as an error code, and requires that <code>inc</code>, when returning normally, never hands back 255. The two properties to verify now both take <code>x &lt; 255</code> as their premise.</p>
+<table>
+<thead>
+<tr>
+<th>Property to verify</th>
+<th>Counterexample searched for</th>
+<th>Query result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>return value greater than input</td>
+<td><code>y ≤ x</code>, unsigned compare</td>
+<td>no counterexample</td>
+</tr>
+<tr>
+<td>return value never 255</td>
+<td><code>y = 255</code></td>
+<td>counterexample at <code>x = 254</code></td>
+</tr>
+</tbody>
+</table>
+<p>254 is a legal input, and adding one gives exactly 255. This example shows that even with the addition guaranteed not to wrap, the function can still return the value the caller reserved as an error code.</p>
+<p>One option is to create a fresh solver for each query, as in the previous section. Another is to keep the shared premise in place, temporarily add one counterexample condition, and withdraw it once the query is done. The latter uses Z3&rsquo;s stack of constraints. <code>push()</code> opens a new level, and conditions added afterwards live in that level; <code>pop()</code> cancels the level, leaving earlier conditions in force.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>          <span class="c1"># the premise shared by both queries</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;premise&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+
+<span class="n">s</span><span class="o">.</span><span class="n">push</span><span class="p">()</span>                    <span class="c1"># temporarily add property 1&#39;s counterexample condition</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;property 1 counterexample&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<span class="n">s</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>                     <span class="c1"># withdraw that condition, keep the premise</span>
 
 <span class="n">s</span><span class="o">.</span><span class="n">push</span><span class="p">()</span>
-<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+<span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">y</span> <span class="o">==</span> <span class="mi">255</span><span class="p">)</span>             <span class="c1"># property 2 requires the return value to differ from 255</span>
+<span class="n">answer</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;property 2 counterexample&quot;</span><span class="p">,</span> <span class="n">answer</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">answer</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
 <span class="n">s</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
 </code></pre></div>
 
-<p>The output is two lines:</p>
-<div class="codehilite"><pre><span></span><code>sat
-unsat
+<div class="codehilite"><pre><span></span><code>premise sat
+property 1 counterexample unsat
+property 2 counterexample sat
+[x = 254]
 </code></pre></div>
 
-<p>The first query adds only the premise <code>x &lt; 255</code>, and the answer is sat: the premises themselves are satisfiable, so the set of legal inputs is not empty. Were the premises unsatisfiable, every later query would pass vacuously because no legal input exists — the next part discusses that situation on its own.</p>
-<p><code>push</code> and <code>pop</code> mean exactly push and pop. The solver maintains a stack of constraint states: <code>push</code> freezes the current state onto the stack, and later <code>add</code> calls write in a new layer; <code>pop</code> discards that layer, restoring the list to the state it had when pushed, and every condition added above it is withdrawn along with it.</p>
-<p>When verifying several properties, the shared premises are written once, each property adds its own counterexample condition, checked and withdrawn without interfering with the others, and the solver does not have to rebuild this state for every query. The price is a constraint stack to maintain — one extra layer of state in memory. The part on caching will return to this layer.</p>
-<p>Up to this point, the constraints are written by hand. <code>inc</code> is a single line, so a person can write its <code>x + 1</code> directly. But switch to <code>page_count</code> from the first part (the function that rounds a total up into a page count), and a person has to keep two things in mind at once: which multiplication step overflows, and in which direction integer division rounds. Once the code grows branches and loops, the details that must be held simultaneously multiply, and writing constraints by hand stops being feasible.</p>
-<p>Can code and contract be translated automatically into the statements to be proved? Yes — that work can be taken over by a verifier. The next few parts still write constraints by hand; <code>Solver()</code> is enough for this scale.</p>
+<p>The first line checks the premise on its own, confirming that legal inputs exist. Then the two properties are checked separately: the first has no counterexample, and the second&rsquo;s counterexample is 254, matching the hand calculation.</p>
+<h3>What If One pop() Is Skipped</h3>
+<p>Comment out the first <code>s.pop()</code> in the program and run it again.</p>
+<div class="codehilite"><pre><span></span><code>premise sat
+property 1 counterexample unsat
+property 2 counterexample unsat
+</code></pre></div>
+
+<p>When <code>push()</code> is called the second time, the previous level&rsquo;s condition is still in force. The last query then demands <code>x &lt; 255</code>, <code>y ≤ x</code>, and <code>y = 255</code> all at once. The latter two require <code>x ≥ 255</code>, contradicting the premise.</p>
+<p><img alt="Figure 2. With the first pop done, the second query only has to satisfy the shared premise plus a return value of 255. With the pop skipped, the return value must also be no greater than the input, and the query has no solution." src="/assets/img/verification-05-ten-lines-no-overflow/fig-05-query-stack-en.png" /></p>
+<p>In a longer script, when an <code>unsat</code> shows up unexpectedly, add a <code>print(s.assertions())</code> before the corresponding <code>check()</code> to see every constraint still in force at that moment. In this example, the leftover <code>ULE(x + 1, x)</code> would show up in the list directly.</p>
 <h2>6. Where Z3 Came From</h2>
-<p>Z3 was started in 2006 as a collaboration between Nikolaj Bjørner and Leonardo de Moura at Microsoft Research. The prototype entered the 2007 SMT solver competition and took four first places and seven seconds; for the dozen years that followed it became close to the default option in program verification.</p>
-<p>Bjørner is Danish. He earned his PhD at Stanford in 1998 under Zohar Manna, with a dissertation titled Integrating Decision Procedures for Temporal Verification, about integrating several decision procedures (dedicated algorithms that decide satisfiability for one class of constraints) for the verification of temporal properties. That integration is exactly Z3&rsquo;s core capability: arithmetic, bitvectors and arrays each carry their own decision procedure, and they are composed and used together. During his PhD he worked on the STeP project (Stanford Temporal Prover), studying the verification of reactive systems with his advisor.</p>
-<p>After that he moved to industry. From 2000 to 2006 he worked in Microsoft&rsquo;s core file-system group on DFS-R, the distributed file-replication component for Windows, which shipped with Windows Server 2003 R2; the shared-folders feature of Windows Live Messenger was built on the same component. In 2006 he returned to logic and verification and developed Z3 together with de Moura.</p>
-<p>de Moura received his PhD in computer science from the Catholic University of Rio de Janeiro (PUC-Rio) in 2000, then did automated-reasoning research at SRI International. He was also the principal designer of SAL (a symbolic analysis toolkit) and Yices 1.0 (an early SMT solver). That same year he joined Microsoft Research&rsquo;s RiSE group (Research in Software Engineering), the same group as Bjørner.</p>
-<p>What drove Z3&rsquo;s development were two practical demands — program verification and dynamic symbolic execution — not academic interest. Dynamic symbolic execution replaces concrete inputs with symbols, so one run collects constraints along many paths at once. A batch of internal Microsoft tools all needed a solver that was fast enough and general enough, including Spec# (a C# dialect with contracts), Boogie (an intermediate verification language), Dafny (a programming language with specifications), and the Static Driver Verifier (which checks whether drivers obey kernel rules). Z3 was built precisely to meet that demand. Later, de Moura also worked on the interactive theorem prover Lean, extending his reach from automated solving to interactive proving.</p>
-<h2>7. Closing</h2>
-<p>Nothing in the code above reads like a step of a proof. It states the requirements as a set of constraints and asks whether a solution exists. The proof happens in the reasoning process that stays out of sight, and the human job is a single one: write the requirements in a form the tool can parse.</p>
-<p>Of the solver&rsquo;s three possible answers, this part used two: unsat and sat. The third, unknown, will be handled on its own in the next part, and it is treated differently from both of the others.</p>
+<p>In 2006, Leonardo de Moura and Nikolaj Bjørner at Microsoft Research began developing Z3. According to Microsoft Research&rsquo;s <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/07/z3-1.pdf">early materials</a>, the first release in 2007 already supported bit vectors together with the <code>push</code> and <code>pop</code> used above. Among the earliest tools built on it were Spec#, Boogie, and SAGE.</p>
+<p>These tools all faced one shared problem. A piece of code may mix integer arithmetic with array accesses and branch decisions. To verify that one array access is safe, you need to know under which conditions the program arrives there, and to compute whether the index falls inside the allowed range. Z3 can handle such interrelated conditions within a single query.</p>
+<p>The body of <code>inc</code> is a single line, so writing it by hand as <code>x + 1</code> is easy. Once functions grow longer, translating line by line invites omissions. The <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/12/krml221.pdf">Dafny verifier</a> adopts a division of labor: it translates the program and its specifications into the intermediate language Boogie, from which the Boogie tool generates verification conditions and hands them to Z3.</p>
+<h2>7. What These Few Lines Proved</h2>
+<p>The opening script proved one concrete conclusion: under the rules of 8-bit addition and unsigned comparison, whenever the input is below 255, the result of adding one is greater than the input.</p>
+<p>Z3 received only the constraints we wrote. Swap unsigned comparison for signed, and 127 becomes the counterexample of a different property. Skip one <code>pop()</code>, and the 254 that should have been found is excluded by the leftover condition.</p>
+<p>So when reviewing a verification script, look past the output of <code>check()</code>: check whether the input range, the implementation, and the counterexample condition faithfully express the original question. As for what can still be concluded when the solver answers <code>unknown</code>, the next part takes that up.</p>
 <h2>Further reading</h2>
 <ul>
-<li>L. de Moura and N. Bjørner, <a href="https://doi.org/10.1007/978-3-540-78800-3_24">Z3: An Efficient SMT Solver</a>, TACAS 2008 — the tool&rsquo;s original paper.</li>
-<li>The official z3py guide, <a href="https://microsoft.github.io/z3guide/">z3guide</a>, where <code>BitVec</code>, <code>ULT</code>, <code>push</code> and <code>pop</code> all come with runnable examples, useful alongside the API documentation.</li>
+<li>L. de Moura and N. Bjørner, <a href="https://doi.org/10.1007/978-3-540-78800-3_24">Z3: An Efficient SMT Solver</a>, TACAS 2008.</li>
+<li><a href="https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/">The official Z3Py guide</a>, with examples on solvers, models, and machine arithmetic to read alongside.</li>
 </ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-05-ten-lines-no-overflow/</guid></item><item><pubDate>Wed, 30 Dec 2026 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 4): Negating the Claim and Searching for Counterexamples</title><link>https://dliting.github.io/articles/verification-04-prove-you-cannot-be-wrong/</link><![CDATA[<p>When a solver answers &ldquo;unsat&rdquo; for a verification task, that is usually exactly the answer we hoped for.</p>
 <p>The verification tool asks one question: <strong>is there any legal input on which the function produces a result that breaks the contract?</strong> When this question has no solution, the function satisfies the verified property for every legal input.</p>
 <p>This article reuses the increment function <code>inc</code> to show how code and contract turn into logic constraints, which conditions get negated, and why a value the tool considers possible can differ from what a real run produces.</p>
@@ -699,7 +808,7 @@ z = 100 / y
 <li><a href="/articles/verification-02-is-assert-enough/">(2) From assertions to proofs</a></li>
 <li><a href="/articles/verification-03-where-preconditions-go/">(3) Preconditions and postconditions</a></li>
 <li><a href="/articles/verification-04-prove-you-cannot-be-wrong/">(4) Negating the claim and searching for a counterexample</a></li>
-<li><a href="/articles/verification-05-ten-lines-no-overflow/">(5) What a minimal verification script can and cannot do</a></li>
+<li><a href="/articles/verification-05-ten-lines-no-overflow/">(5) Verifying a function with a few lines of code</a></li>
 <li>(6) How to judge whether a verification result is trustworthy</li>
 </ul>
 <h3>Part 2 · Principles (8 articles)</h3>

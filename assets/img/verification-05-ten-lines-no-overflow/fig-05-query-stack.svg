@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">两次查询之间的约束栈</title>
+<desc id="desc">左侧先弹出第一次查询的条件再检查第二条性质，找到输入254。右侧跳过弹出，返回值不大于输入的条件还在，错误地排除了254。</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="50" text-anchor="middle" font-size="33" fill="#18334e" font-weight="700" class="label" data-width="1150">检查第二条性质时，哪些条件仍然有效？</text>
+<text x="640" y="95" text-anchor="middle" font-size="24" fill="#415e76" font-weight="400" class="label" data-width="1120">y 表示 x 加一后的 8 位结果，大小比较采用无符号语义</text>
+<path d="M640 132V642" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="326" y="165" text-anchor="middle" font-size="28" fill="#076c60" font-weight="700" class="label" data-width="556">先 pop()，再 push()</text>
+<text x="326" y="204" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">撤销性质一的反例条件</text>
+<rect x="63" y="400" width="526" height="65" rx="9" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="85" y="442" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="307">公共前提</text>
+<text x="469" y="442" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="185">x &lt; 255</text>
+<rect x="63" y="324" width="526" height="65" rx="9" fill="#fff0df" stroke="none" stroke-width="2"/>
+<text x="85" y="366" text-anchor="start" font-size="24" fill="#974512" font-weight="700" class="label" data-width="307">性质二的反例条件</text>
+<text x="469" y="366" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="185">y = 255</text>
+<path d="M52 237V475H600V237" fill="none" stroke="#415e76" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M326 475V516" fill="none" stroke="#415e76" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M318 509L326 521L334 509Z" fill="#415e76" stroke="#415e76" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="45" y="524" width="562" height="105" rx="14" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="326.0" y="570.5" text-anchor="middle" font-size="27" fill="#076c60" font-weight="700" class="label" data-width="550">sat    找到反例 x = 254</text>
+<text x="326.0" y="605.5" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="550">254 加一得到 255，满足两条条件</text>
+<text x="953" y="165" text-anchor="middle" font-size="28" fill="#a93825" font-weight="700" class="label" data-width="556">漏掉 pop()，直接 push()</text>
+<text x="953" y="204" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">性质一的反例条件仍然有效</text>
+<rect x="690" y="400" width="526" height="65" rx="9" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="712" y="442" text-anchor="start" font-size="24" fill="#185887" font-weight="700" class="label" data-width="307">公共前提</text>
+<text x="1096" y="442" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="185">x &lt; 255</text>
+<rect x="690" y="324" width="526" height="65" rx="9" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="712" y="366" text-anchor="start" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="307">性质一的反例条件</text>
+<text x="1096" y="366" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="185">y ≤ x</text>
+<rect x="690" y="248" width="526" height="65" rx="9" fill="#fff0df" stroke="none" stroke-width="2"/>
+<text x="712" y="290" text-anchor="start" font-size="24" fill="#974512" font-weight="700" class="label" data-width="307">性质二的反例条件</text>
+<text x="1096" y="290" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="185">y = 255</text>
+<path d="M679 237V475H1227V237" fill="none" stroke="#415e76" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M953 475V516" fill="none" stroke="#415e76" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M945 509L953 521L961 509Z" fill="#415e76" stroke="#415e76" stroke-width="1" stroke-dasharray="none" stroke-linejoin="round"/>
+<rect x="672" y="524" width="562" height="105" rx="14" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="953.0" y="570.5" text-anchor="middle" font-size="27" fill="#a93825" font-weight="700" class="label" data-width="550">unsat    三条条件不能同时成立</text>
+<text x="953.0" y="605.5" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="550">y = 255 且 y ≤ x，要求 x 至少为 255</text>
+</svg>

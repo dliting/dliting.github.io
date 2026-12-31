@@ -1,6 +1,6 @@
 ---
 slug: verification-05-ten-lines-no-overflow
-title: "Foundations of Program Verification (Part 5): What a Minimal Verification Script Can and Cannot Prove"
+title: "Foundations of Program Verification (Part 5): Verifying a Function with a Few Lines of Code"
 date: 2026-12-31
 series: Foundations of Program Verification
 lang: en
@@ -10,145 +10,229 @@ source:
   date: 2026-12-31
 translated: 2026-12-31
 ---
+Add one to an 8-bit unsigned integer — is the result always bigger than the input? With input 254, the result is 255. With input 255, if only the low 8 bits are kept, the result wraps around to 0.
 
-The previous part turned "the property holds for every input" into the equivalent statement "no input can be found that violates the property". This part hands that judgement to a tool and lets it run.
+Restrict the input to 0 through 254, and can a computer be made to prove the result is always bigger? This part hands the question to Z3 with a few lines of Python, then runs two controlled experiments. With the restriction gone, Z3 finds the counterexample 255. With the restriction restored but a single comparison operator changed, it answers 127 instead.
 
-In under ten lines of code we will verify that a function never overflows on any legal input. The method is to write "no legal input overflows" as a single statement and hand it to Z3 to decide. Nowhere in the process does anything enumerate values.
+## 1. From the Function to the Counterexample Query
 
-Z3 is an SMT solver (satisfiability modulo theories) developed at Microsoft Research. Unlike a SAT solver, which sees only boolean true and false, it handles conditions with types and arithmetic — `x < 255`, `a + b` and the like — directly, which is why it is widely used in program verification. Using it comes down to two steps: write the requirements as expressions, then ask whether those conditions can all hold at the same time. If they can, it returns a set of values that satisfies them; otherwise it returns `unsat` (unsatisfied).
-
-The Python package for Z3 can be installed with this command:
+This part reuses the increment function `inc` from the previous part. The pseudocode below marks `u8` as an 8-bit unsigned integer whose addition wraps modulo 256.
 
 ```text
-pip install z3-solver
+fn inc(x: u8) -> u8
+  requires x < 255
+  ensures  result > x
+{
+  return x + 1
+}
 ```
 
-Once installed, run the code below. It uses `inc`, the function from the contract example in the previous part: add one to an 8-bit unsigned integer, under the premise that the input is below 255. What we verify here is the postcondition `x + 1 > x`.
+`requires` limits which values the caller may pass in; `ensures` states what must hold when the function returns. To find a counterexample, the input must satisfy the precondition while the computed result violates the postcondition.
+
+Let `y` stand for the return value. Writing the implementation into the query as well, a counterexample must satisfy the three conditions below.
+
+```text
+x < 255        the input is legal
+y = x + 1      the return value follows 8-bit addition
+y ≤ x          the return value is not greater than the input
+```
+
+Z3 is an SMT solver (satisfiability modulo theories) developed at Microsoft Research. We can give variables their types and the rules of the operations, then ask it whether a set of conditions can hold at the same time. Before running the examples, install Z3Py, Z3's Python interface.
+
+```text
+python -m pip install z3-solver
+```
+
+In the program below, `ULT` and `ULE` mean "less than" and "less or equal" with unsigned comparison.
 
 ```python
-from z3 import *
+from z3 import BitVec, Solver, ULT, ULE
 
-x = BitVec('x', 8)
+x = BitVec("x", 8)       # declare an 8-bit input, no concrete value yet
+y = x + 1                # the return value keeps the low 8 bits of the sum
 s = Solver()
-s.add(ULT(x, 255), ULE(x + 1, x))
+s.add(ULT(x, 255))       # legal input: unsigned compare, x < 255
+s.add(ULE(y, x))         # counterexample condition: return not greater than input
 print(s.check())
 ```
 
-The output is:
+Run on Python 3.13 with z3-solver 5.5.0, the output is as follows.
 
 ```text
 unsat
 ```
 
-`unsat` means that no 8-bit integer satisfies both conditions at once — `x` below 255, and `x + 1` not greater than `x`. Phrased positively: under the premise `x < 255`, the statement `x + 1 > x` holds for every value that meets the premise. This is what a "proof" looks like inside this tool.
+`unsat` is short for unsatisfiable. No legal input makes the return value less than or equal to the input. So under the premise `x < 255`, the return value of `inc` is always greater than `x`. For this increment function, that also means the addition never wraps.
 
-## 1. What Each Line of Code Does
+![Figure 1. The input type sets the addition width, and the function body gives the return-value expression. The precondition and the negated postcondition go to Z3 together, asking whether a counterexample exists.](/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps-en.png)
 
-`BitVec('x', 8)` is not an assignment. It declares a symbolic variable named `x` of type 8-bit bitvector. It carries no concrete value; it participates in the constraints under that name.
+## 2. How Python Hands the Addition to Z3
 
-`Solver()` creates a list of constraints. `s.add(...)` puts conditions on the list, each one a statement about the symbolic variable. `s.check()` asks exactly one question: can the conditions on the list all hold at the same time.
+Three conditions are listed above, yet the program calls `s.add` only twice. Where did the implementation `y = x + 1` go?
 
-`ULT` and `ULE` are unsigned less-than and less-or-equal. In z3py (the Python interface to Z3), a plain writing like `x < 255` defaults to signed comparison — a point we run straight into below.
+In an ordinary Python program, if `x = 100`, executing `y = x + 1` computes 101. The `x` above, however, is a **symbolic variable**. `BitVec("x", 8)` creates a bit-vector named `x`, 8 bits wide, without assigning any concrete number to it.
 
-Taken together: `x < 255` comes from the precondition (the input requirement that must hold before the call), and `x + 1 <= x` comes from negating the postcondition (the conclusion that must hold after the return). Add both conditions, the tool answers "no solution", and the function has passed verification.
-
-## 2. It Never Tried a Single Value
-
-This code contains no loop and no `for x in range(256)`; not one of the 256 values is enumerated. Everything it does is describe a set of constraints and then ask whether a solution exists.
-
-Nothing in the code shows how the decision is carried out. `Solver()` only provides the interface; the real decision happens inside Z3, and the following parts will take that process apart step by step.
-
-## 3. Remove the Premise and It Hands Back a Counterexample
-
-Change the `s.add(...)` line in the first snippet and drop the precondition:
+Without calling the solver yet, we can look at what sits inside `y`.
 
 ```python
-s = Solver()
-s.add(ULE(x + 1, x))
-print(s.check(), s.model())
-```
+from z3 import BitVec
 
-Running it again gives:
-
-```text
-sat [x = 255]
-```
-
-255 plus 1 wraps around to 0, and 0 is not greater than 255, so the negated statement holds. The tool does not merely answer sat — it prints the solution out. Among 8-bit unsigned integers only 255 wraps around, so this is the only counterexample, and it can be written straight into a test case.
-
-The difference between the two kinds of output is now clear. sat carries back a set of concrete values; unsat carries nothing at all, because such values simply do not exist.
-
-## 4. A Common Comparison Mistake
-
-Replace `ULE` with the plain `<=`:
-
-```python
-s = Solver()
-s.add(x + 1 <= x)
-print(s.check(), s.model())
+x = BitVec("x", 8)
+y = x + 1
+print(y)                 # look at the expression
+print(y.sexpr())         # look at the operator and its two operands
 ```
 
 ```text
-sat [x = 127]
+x + 1
+(bvadd x #x01)
 ```
 
-Why is 127 plus 1 not greater than 127? Because this `<=` is signed: among 8-bit signed integers, 127 plus 1 is -128, which is indeed less than 127.
+Z3Py rides on Python's operator overloading: executing `x + 1` builds an expression tree. The second line prints that tree in parenthesized form. The root `bvadd` is bit-vector addition; its two children are the variable `x` and the constant `#x01`. The `#x` here is the hexadecimal prefix, and the two hex digits `01` after it take exactly 8 bits.
 
-The statement was meant to express a property of 8-bit unsigned integers (u8), but the program above actually executes with 8-bit signed integer (i8) semantics. This kind of mistake comes with no warning of any kind; it only returns a model (a model: a set of values the solver produces under which the constraints all hold) that contradicts what you expected.
+The `y` here is just the name Python gives to that expression tree. So the condition `s.add(ULE(y, x))` hands to Z3 is exactly `ULE(x + 1, x)` — the implementation is already inside the condition.
 
-![Figure 1. This query does three things: encode the variable, post the premise, and negate the postcondition. The three outcomes, in order, are: no solution at all; with the premise dropped, a single counterexample; and the comparison operator interpreted as signed.](/assets/img/verification-05-ten-lines-no-overflow/fig-05-three-steps-en.png)
+The script only describes what a counterexample must satisfy; no loop tries the inputs one by one. How Z3 searches and reasons internally cannot be told from these few lines alone.
 
-## 5. Verifying Several Properties on the Same Premises
+## 3. Remove the Precondition
 
-The same function usually needs several properties checked: whether the postcondition holds, whether an array index stays within bounds, whether some quantity always remains non-negative. These queries share one set of premises and each merely adds its own counterexample condition.
+Now allow `x` to take all 256 values, still checking whether the result of adding one is bigger.
 
 ```python
+from z3 import BitVec, Solver, ULE, sat
+
+x = BitVec("x", 8)
 s = Solver()
-s.add(ULT(x, 255))
-print(s.check())
-
-s.push()
-s.add(ULE(x + 1, x))
-print(s.check())
-s.pop()
+s.add(ULE(x + 1, x))     # no restriction on the input range anymore
+answer = s.check()
+print(answer)
+if answer == sat:        # read the model only after a solution is confirmed
+    print(s.model())
 ```
-
-The output is two lines:
 
 ```text
 sat
-unsat
+[x = 255]
 ```
 
-The first query adds only the premise `x < 255`, and the answer is sat: the premises themselves are satisfiable, so the set of legal inputs is not empty. Were the premises unsatisfiable, every later query would pass vacuously because no legal input exists — the next part discusses that situation on its own.
+`sat` means satisfiable. `check()` gives the verdict; `model()` fetches an assignment under which the constraints hold, called a **model**. When the solver cannot reach a verdict it may also return `unknown`, which is why the program reads the model only after confirming a solution.
 
-`push` and `pop` mean exactly push and pop. The solver maintains a stack of constraint states: `push` freezes the current state onto the stack, and later `add` calls write in a new layer; `pop` discards that layer, restoring the list to the state it had when pushed, and every condition added above it is withdrawn along with it.
+Substitute 255 back into the function: 255 plus one gives 256, and keeping only the low 8 bits turns it into 0, which indeed satisfies `0 ≤ 255`. Every other input, when incremented, stays unwrapped, so 255 is the only counterexample of this query. It is also the input the original contract explicitly excludes, so it says nothing against the original contract.
 
-When verifying several properties, the shared premises are written once, each property adds its own counterexample condition, checked and withdrawn without interfering with the others, and the solver does not have to rebuild this state for every query. The price is a constraint stack to maintain — one extra layer of state in memory. The part on caching will return to this layer.
+## 4. Why the Counterexample Became 127
 
-Up to this point, the constraints are written by hand. `inc` is a single line, so a person can write its `x + 1` directly. But switch to `page_count` from the first part (the function that rounds a total up into a page count), and a person has to keep two things in mind at once: which multiplication step overflows, and in which direction integer division rounds. Once the code grows branches and loops, the details that must be held simultaneously multiply, and writing constraints by hand stops being feasible.
+Now restore the precondition `x < 255`. Since `ULE(y, x)` means less or equal, can it simply be written `y <= x`? The two queries below differ in exactly this one spot.
 
-Can code and contract be translated automatically into the statements to be proved? Yes — that work can be taken over by a verifier. The next few parts still write constraints by hand; `Solver()` is enough for this scale.
+```python
+from z3 import BitVec, Solver, ULT, ULE, sat
+
+x = BitVec("x", 8)
+y = x + 1
+for condition in (ULE(y, x), y <= x):
+    s = Solver()         # separate queries, so the two conditions do not interfere
+    s.add(ULT(x, 255))   # both queries use exactly the same premise
+    s.add(condition)
+    answer = s.check()
+    print(condition, answer)
+    if answer == sat:
+        print(s.model())
+```
+
+```text
+ULE(x + 1, x) unsat
+x + 1 <= x sat
+[x = 127]
+```
+
+127 plus one is plainly 128 — how can it be less than or equal to 127? Looking at the eight bits before and after the addition makes it clear.
+
+| Bit pattern | Read as unsigned | Read as two's complement |
+|---|---:|---:|
+| `01111111` | 127 | 127 |
+| `10000000` | 128 | −128 |
+
+Both computations produce the bit pattern `10000000`. A bit vector only fixes the width; the comparison decides how those bits are read. `ULE` asks whether `128 ≤ 127`, which is false. Z3Py's `<=` on bit vectors is signed comparison, so it asks whether `−128 ≤ 127`, which is true.
+
+So 127 really does satisfy the constraints of the second query. But the function's contract calls for unsigned comparison, and `inc(127)` returning 128 fully honors the contract. **Change one comparison operator, and the property the script checks is a different one.**
+
+## 5. One Shared Premise, Two Properties Verified Separately
+
+Suppose the caller reserves 255 as an error code, and requires that `inc`, when returning normally, never hands back 255. The two properties to verify now both take `x < 255` as their premise.
+
+| Property to verify | Counterexample searched for | Query result |
+|---|---|---|
+| return value greater than input | `y ≤ x`, unsigned compare | no counterexample |
+| return value never 255 | `y = 255` | counterexample at `x = 254` |
+
+254 is a legal input, and adding one gives exactly 255. This example shows that even with the addition guaranteed not to wrap, the function can still return the value the caller reserved as an error code.
+
+One option is to create a fresh solver for each query, as in the previous section. Another is to keep the shared premise in place, temporarily add one counterexample condition, and withdraw it once the query is done. The latter uses Z3's stack of constraints. `push()` opens a new level, and conditions added afterwards live in that level; `pop()` cancels the level, leaving earlier conditions in force.
+
+```python
+from z3 import BitVec, Solver, ULT, ULE, sat
+
+x = BitVec("x", 8)
+y = x + 1
+s = Solver()
+s.add(ULT(x, 255))          # the premise shared by both queries
+print("premise", s.check())
+
+s.push()                    # temporarily add property 1's counterexample condition
+s.add(ULE(y, x))
+print("property 1 counterexample", s.check())
+s.pop()                     # withdraw that condition, keep the premise
+
+s.push()
+s.add(y == 255)             # property 2 requires the return value to differ from 255
+answer = s.check()
+print("property 2 counterexample", answer)
+if answer == sat:
+    print(s.model())
+s.pop()
+```
+
+```text
+premise sat
+property 1 counterexample unsat
+property 2 counterexample sat
+[x = 254]
+```
+
+The first line checks the premise on its own, confirming that legal inputs exist. Then the two properties are checked separately: the first has no counterexample, and the second's counterexample is 254, matching the hand calculation.
+
+### What If One pop() Is Skipped
+
+Comment out the first `s.pop()` in the program and run it again.
+
+```text
+premise sat
+property 1 counterexample unsat
+property 2 counterexample unsat
+```
+
+When `push()` is called the second time, the previous level's condition is still in force. The last query then demands `x < 255`, `y ≤ x`, and `y = 255` all at once. The latter two require `x ≥ 255`, contradicting the premise.
+
+![Figure 2. With the first pop done, the second query only has to satisfy the shared premise plus a return value of 255. With the pop skipped, the return value must also be no greater than the input, and the query has no solution.](/assets/img/verification-05-ten-lines-no-overflow/fig-05-query-stack-en.png)
+
+In a longer script, when an `unsat` shows up unexpectedly, add a `print(s.assertions())` before the corresponding `check()` to see every constraint still in force at that moment. In this example, the leftover `ULE(x + 1, x)` would show up in the list directly.
 
 ## 6. Where Z3 Came From
 
-Z3 was started in 2006 as a collaboration between Nikolaj Bjørner and Leonardo de Moura at Microsoft Research. The prototype entered the 2007 SMT solver competition and took four first places and seven seconds; for the dozen years that followed it became close to the default option in program verification.
+In 2006, Leonardo de Moura and Nikolaj Bjørner at Microsoft Research began developing Z3. According to Microsoft Research's [early materials](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/07/z3-1.pdf), the first release in 2007 already supported bit vectors together with the `push` and `pop` used above. Among the earliest tools built on it were Spec#, Boogie, and SAGE.
 
-Bjørner is Danish. He earned his PhD at Stanford in 1998 under Zohar Manna, with a dissertation titled Integrating Decision Procedures for Temporal Verification, about integrating several decision procedures (dedicated algorithms that decide satisfiability for one class of constraints) for the verification of temporal properties. That integration is exactly Z3's core capability: arithmetic, bitvectors and arrays each carry their own decision procedure, and they are composed and used together. During his PhD he worked on the STeP project (Stanford Temporal Prover), studying the verification of reactive systems with his advisor.
+These tools all faced one shared problem. A piece of code may mix integer arithmetic with array accesses and branch decisions. To verify that one array access is safe, you need to know under which conditions the program arrives there, and to compute whether the index falls inside the allowed range. Z3 can handle such interrelated conditions within a single query.
 
-After that he moved to industry. From 2000 to 2006 he worked in Microsoft's core file-system group on DFS-R, the distributed file-replication component for Windows, which shipped with Windows Server 2003 R2; the shared-folders feature of Windows Live Messenger was built on the same component. In 2006 he returned to logic and verification and developed Z3 together with de Moura.
+The body of `inc` is a single line, so writing it by hand as `x + 1` is easy. Once functions grow longer, translating line by line invites omissions. The [Dafny verifier](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/12/krml221.pdf) adopts a division of labor: it translates the program and its specifications into the intermediate language Boogie, from which the Boogie tool generates verification conditions and hands them to Z3.
 
-de Moura received his PhD in computer science from the Catholic University of Rio de Janeiro (PUC-Rio) in 2000, then did automated-reasoning research at SRI International. He was also the principal designer of SAL (a symbolic analysis toolkit) and Yices 1.0 (an early SMT solver). That same year he joined Microsoft Research's RiSE group (Research in Software Engineering), the same group as Bjørner.
+## 7. What These Few Lines Proved
 
-What drove Z3's development were two practical demands — program verification and dynamic symbolic execution — not academic interest. Dynamic symbolic execution replaces concrete inputs with symbols, so one run collects constraints along many paths at once. A batch of internal Microsoft tools all needed a solver that was fast enough and general enough, including Spec# (a C# dialect with contracts), Boogie (an intermediate verification language), Dafny (a programming language with specifications), and the Static Driver Verifier (which checks whether drivers obey kernel rules). Z3 was built precisely to meet that demand. Later, de Moura also worked on the interactive theorem prover Lean, extending his reach from automated solving to interactive proving.
+The opening script proved one concrete conclusion: under the rules of 8-bit addition and unsigned comparison, whenever the input is below 255, the result of adding one is greater than the input.
 
-## 7. Closing
+Z3 received only the constraints we wrote. Swap unsigned comparison for signed, and 127 becomes the counterexample of a different property. Skip one `pop()`, and the 254 that should have been found is excluded by the leftover condition.
 
-Nothing in the code above reads like a step of a proof. It states the requirements as a set of constraints and asks whether a solution exists. The proof happens in the reasoning process that stays out of sight, and the human job is a single one: write the requirements in a form the tool can parse.
-
-Of the solver's three possible answers, this part used two: unsat and sat. The third, unknown, will be handled on its own in the next part, and it is treated differently from both of the others.
+So when reviewing a verification script, look past the output of `check()`: check whether the input range, the implementation, and the counterexample condition faithfully express the original question. As for what can still be concluded when the solver answers `unknown`, the next part takes that up.
 
 ## Further reading
 
-- L. de Moura and N. Bjørner, [Z3: An Efficient SMT Solver](https://doi.org/10.1007/978-3-540-78800-3_24), TACAS 2008 — the tool's original paper.
-- The official z3py guide, [z3guide](https://microsoft.github.io/z3guide/), where `BitVec`, `ULT`, `push` and `pop` all come with runnable examples, useful alongside the API documentation.
+- L. de Moura and N. Bjørner, [Z3: An Efficient SMT Solver](https://doi.org/10.1007/978-3-540-78800-3_24), TACAS 2008.
+- [The official Z3Py guide](https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/), with examples on solvers, models, and machine arithmetic to read alongside.
