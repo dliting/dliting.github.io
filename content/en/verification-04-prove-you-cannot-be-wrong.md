@@ -64,25 +64,36 @@ Calling the three conditions P, R and Q, the original proof goal and the negated
 
 The negation acts on the whole goal; after simplification P and R are kept as they are, and only Q carries a negation sign. Formulas of this kind describe properties at normal return; for functions with loops or recursion, whether they must terminate still needs an argument of its own.
 
-## 3. Proving "No Solution" Without Enumeration
+## 3. Deciding Satisfiability and Unsatisfiability Without Trying Values One by One
 
-With the precondition kept, `x ≤ 254`, so `x + 1 ≤ 255`: no wrap-around fires, and the implementation relation is simply `y = x + 1`. The counterexample demands `y ≤ x`; substituting gives `x + 1 ≤ x`, and subtracting `x` from both sides leaves `1 ≤ 0`. The variable disappears in this step, so the conclusion has nothing to do with which value `x` takes.
+Deciding whether a counterexample exists does not mean walking through all 256 values of `x`. The semantics of wrap-around can be written into the formulas, or written into the definition of the operations, and these two choices give the two approaches below.
 
-Once `requires x < 255` is deleted, that step breaks, and the wrap-around has to be counted in. With the implementation relation written in full, the counterexample conditions are `y = (x + 1) mod 256` and `y ≤ x` holding at once. `x` is a `u8`, taking only the values 0 through 255: between 0 and 254, `(x + 1) mod 256` is `x + 1`, bigger than `x`, so the conditions fail; at `x = 255` the sum wraps to 0, and `0 ≤ 255` holds. That one counterexample is exactly the value the deleted precondition used to exclude.
+The precondition `x < 255` confines `x` to 0 through 254, so the largest `x + 1` can reach is 255: the `u8` bound is never crossed, and `mod 256` can be dropped. The counterexample demands a return value no greater than the input, that is `x + 1 ≤ x`; subtracting `x` from both sides leaves `1 ≤ 0`. This expression contains no `x` and cannot hold, so with the precondition kept no counterexample exists, and the answer is unsat.
+
+Once `requires x < 255` is deleted, `mod` can no longer be dropped, and the counterexample conditions are `y = (x + 1) mod 256` and `y ≤ x` holding at once. Modulo only changes the result when `x + 1` crosses the upper bound, so there are just two branch points: `x < 255` and `x = 255`.
+
+- `x < 255`: `mod` can be dropped, the condition is still `x + 1 ≤ x`, and this branch has no solution.
+- `x = 255`: `(255 + 1) mod 256` gives 0, the condition is `0 ≤ 255`, which holds.
+
+The only values that make the counterexample hold are `x = 255`, `y = 0`.
 
 ![Figure 2. A counterexample must sit in the intersection of the legal inputs and the inputs that violate the postcondition. Each column is one input value; only 255 returns no more than its input. The original precondition excludes it, and dropping the precondition exposes the single counterexample.](/assets/img/verification-04-prove-you-cannot-be-wrong/fig-04-counterexample-set-en.png)
 
-Verification tools do not need to inspect every concrete value, because wrap-around has an exact definition inside the formulas. Two ways of avoiding value-by-value trials follow.
+The number of branches is set by the modulo constant and the type bound, not by how many values there are: switch to `u32` and there are still two branches. The tool replaces `mod` with two linear inequality branches and never visits the values 0 through 254.
 
-The first is the two-branch split above: the condition `x < 255` splits the formula into two branches, and in each branch `mod` is replaced by an expression without a remainder — `x + 1` in one, the constant 0 in the other — leaving nothing but linear inequalities: one branch subtracts down to `1 ≤ 0`, and the other holds. The number of branches depends on how many wrap-arounds appear in the formulas, not on how many values the input can take.
+The first approach writes the wrap-around into the formulas: every modulo is expanded at its branch point, and the formula turns into a set of linear-inequality branches, the number of branches growing with the number of wrap-arounds. The cost is that the tool must carry built-in case-splitting rules for `mod`.
 
-The second way writes the wrap-around into the definition of the operation itself. `y = x + 1` is handled as `u8` addition, where 8-bit overflow is part of what addition means, and what must be decided is whether `x + 1 ≤ x` can hold under 8-bit unsigned ordering. The trick is to unroll the bit-vector operations into a gate circuit: an 8-bit adder chains eight one-bit full adders, each gate's output gets its own Boolean variable, a few clauses tie the outputs to the inputs, and the comparator is unrolled the same way. This whole procedure is called bit-blasting.
+The second approach writes the wrap-around into the definition of the operation: `y = x + 1` is handled directly as `u8` addition, where 8-bit overflow is part of what addition means, and what must be decided is whether `x + 1 ≤ x` can hold under 8-bit unsigned ordering. The concrete procedure is called bit-blasting: an 8-bit addition unrolls into eight one-bit full adders chained together, each full adder's output getting its own Boolean variable; each gate's truth table is then written as a set of clauses specifying how the inputs and outputs correspond; the comparator is unrolled bit by bit as well. The whole constraint thereby becomes a set of clauses over Boolean variables alone.
 
-The decision runs over these clauses and does not need to try values one at a time. Unit propagation pins down any clause left with a single undetermined literal; on a conflict, conflict analysis distills a learned clause back into the formula, ruling out a whole region of assignments in one go. The work is therefore set by the formula's structure. Switch to `u32`: the circuit gets wider and the clauses more numerous, the decision rules stay the same, and 4 billion times more values never turn into 4 billion trials. In the worst case the decision is still exponential, and the difficulty sits in the formula's structure, not in the number of values.
+The value of this approach is that the tool needs no preset rule for each kind of arithmetic. Addition, multiplication, comparison — whatever the bit width — unroll into gate-level circuits, and the size grows with the bit width.
 
-How bit-blasting actually unrolls and how fast its size grows with the word width, with gate-level code plus variable and clause counts, comes in the later chapter on bit-vector arithmetic; how unit propagation and clause learning run over clauses, with a full implementation, comes in the later chapter on Boolean formulas.
+The decision runs over these clauses. Unit propagation handles any clause left with a single undetermined literal: that literal can only take the value that makes the clause true, and is settled; the assignment advances layer by layer, and once the current assignment makes every literal of some clause false, a conflict occurs. Conflict analysis distills a learned clause out of this conflict and adds it back to the formula; from then on, any assignment combination that falsifies that clause whole never needs to be entered again. What gets eliminated is a batch of assignment combinations, not a single integer, and the values `x` takes are never visited one at a time.
 
-Adding the negation of what you want to prove to the assumptions, then deriving a contradiction from them, is a long-standing idea in automated theorem proving. In 1965, J. A. Robinson organized the process of eliminating complementary literals and shortening clauses step by step into the **resolution principle**, and proved it refutation-complete for propositional logic: whenever a clause set is unsatisfiable, resolving repeatedly must eventually produce the empty clause. Modern verification tools still lean on the same idea; the algorithms differ in detail.
+Switch to `u32`: the circuit gets wider and the clauses more numerous, the decision rules stay the same, and nothing starts trying values one at a time just because the count grows from 256 to 4.2 billion. In the worst case the decision is still exponential; the difficulty sits in the structure of the formulas, not in the number of values.
+
+The gate-level code for bit-blasting, together with the variable and clause counts, appears in Part 11, Bit-Vector Arithmetic and Decidability; propagation and learning over clauses appear in Part 9, Writing Constraints as Conjunctive Normal Form.
+
+Both approaches share one skeleton: reducing whether a counterexample exists to symbolic derivation over clauses. In 1965, J. A. Robinson organized the process of eliminating complementary literals and shortening clauses step by step into the **resolution principle**, and proved it refutation-complete for propositional logic: whenever a clause set is unsatisfiable, resolving repeatedly must eventually produce the empty clause. Modern tools differ in their concrete algorithms, but the idea all sits on this line.
 
 ## 4. The Solver's Three Answers
 
@@ -92,7 +103,7 @@ Deciding whether a set of constraints can hold together is a **satisfiability** 
 |---|---|---|
 | `sat` | some values satisfy all the constraints | after dropping the precondition, `x = 255`, `y = 0` |
 | `unsat` | no values satisfy all the constraints | with the precondition kept, no counterexample exists |
-| `unknown` | the tool failed to decide | e.g. a timeout, which says nothing about the contract |
+| `unknown` | the solver failed to decide whether the constraints are satisfiable | e.g. a timeout, which says nothing about the contract |
 
 After a `sat` answer you can usually ask the solver for a **model** — here, one choice of `x` and `y` that makes every constraint true. When many solutions exist, the tool only guarantees to give one; which one it hands back carries no promise.
 
@@ -100,7 +111,7 @@ An `unsat` verdict can carry checkable evidence too: some solvers emit proofs th
 
 ## 5. Why the Tool Thinks the Return Value Could Be 255
 
-Restore the precondition `x < 255` and consider two calls in a row.
+Restore the precondition, and in the two calls in a row below the tool still considers the second call's argument could be 255. The reason lies not in the implementation but in the strength of the contract.
 
 ```text
 let y = inc(100)
