@@ -132,7 +132,7 @@ The first layer's value is routinely underestimated. For most engineering teams,
 - [(3) Preconditions and postconditions](/articles/verification-03-where-preconditions-go/)
 - [(4) Negating the claim and searching for a counterexample](/articles/verification-04-prove-you-cannot-be-wrong/)
 - [(5) Verifying a function with a few lines of code](/articles/verification-05-ten-lines-no-overflow/)
-- (6) How to judge whether a verification result is trustworthy
+- [(6) How to judge whether a verification result is trustworthy](/articles/verification-06-when-solver-says-unknown/)
 
 ### Part 2 · Principles (8 articles)
 

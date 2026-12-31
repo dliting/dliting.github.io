@@ -129,7 +129,7 @@ Rattle的设计前提十分明确：代码与证明主体由AI生成，人的职
 - [（三）前置条件与后置条件](/zh/articles/verification-03-where-preconditions-go/)
 - [（四）命题取反与反例搜索](/zh/articles/verification-04-prove-you-cannot-be-wrong/)
 - [（五）用几行代码验证一个函数](/zh/articles/verification-05-ten-lines-no-overflow/)
-- （六）怎样判断验证结果是否可信
+- [（六）怎样判断验证结果是否可信](/zh/articles/verification-06-when-solver-says-unknown/)
 
 ### 第二部分·原理（8篇）
 

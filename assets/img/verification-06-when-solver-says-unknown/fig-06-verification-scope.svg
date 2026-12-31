@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">有符号比较遗漏了哪些输入</title>
+<desc id="desc">按无符号数解释，全部256个值都是合法输入。若使用有符号比较x大于等于0，只能覆盖前128个值，排除了255。</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="53" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="1170">同一组8位数据，两种比较方式</text>
+<text x="640" y="99" text-anchor="middle" font-size="25" fill="#415e76" font-weight="400" class="label" data-width="1180">目标是检查全部256个输入，唯一会使加一回绕的值是255</text>
+<text x="619.5" y="172" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">0 至 127</text>
+<text x="619.5" y="220" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">0 至 127</text>
+<text x="1038.5" y="172" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">128 至 255</text>
+<text x="1038.5" y="220" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">−128 至 −1</text>
+<text x="60" y="172" text-anchor="start" font-size="24" fill="#415e76" font-weight="700" class="label" data-width="556">无符号解释</text>
+<text x="60" y="220" text-anchor="start" font-size="24" fill="#415e76" font-weight="700" class="label" data-width="556">有符号解释</text>
+<path d="M829 141V235" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="60" y="289" text-anchor="start" font-size="28" fill="#18334e" font-weight="700" class="code" data-width="330">ULE(x, 255)</text>
+<text x="60" y="330" text-anchor="start" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">无符号比较</text>
+<rect x="410" y="253" width="414" height="98" rx="9" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="616" y="312" text-anchor="middle" font-size="26" fill="#076c60" font-weight="700" class="label" data-width="556">保留128个值</text>
+<rect x="829" y="253" width="414" height="98" rx="9" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="1035" y="312" text-anchor="middle" font-size="26" fill="#076c60" font-weight="700" class="label" data-width="556">保留128个值</text>
+<text x="60" y="414" text-anchor="start" font-size="28" fill="#18334e" font-weight="700" class="code" data-width="330">x &gt;= 0</text>
+<text x="60" y="455" text-anchor="start" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">有符号比较</text>
+<rect x="410" y="378" width="414" height="98" rx="9" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="616" y="437" text-anchor="middle" font-size="26" fill="#076c60" font-weight="700" class="label" data-width="556">保留128个值</text>
+<rect x="829" y="378" width="414" height="98" rx="9" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="1035" y="437" text-anchor="middle" font-size="26" fill="#a93825" font-weight="700" class="label" data-width="556">排除128个值</text>
+<rect x="33" y="514" width="1214" height="146" rx="14" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="60" y="565" text-anchor="start" font-size="23" fill="#185887" font-weight="700" class="label" data-width="556">同一组二进制位</text>
+<text x="60" y="618" text-anchor="start" font-size="32" fill="#18334e" font-weight="700" class="code" data-width="556">11111111</text>
+<path d="M268 588H324V552H393M324 588V618H393M385 545l8 7l-8 7M385 611l8 7l-8 7" fill="none" stroke="#185887" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="504" y="561" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="556">无符号比较</text>
+<text x="760" y="561" text-anchor="middle" font-size="24" fill="#18334e" font-weight="700" class="label" data-width="556">255 ≤ 255</text>
+<text x="1052" y="561" text-anchor="middle" font-size="24" fill="#076c60" font-weight="700" class="label" data-width="556">保留反例，得到 sat</text>
+<text x="504" y="627" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="556">有符号比较</text>
+<text x="760" y="627" text-anchor="middle" font-size="24" fill="#18334e" font-weight="700" class="label" data-width="556">−1 ≥ 0 不成立</text>
+<text x="1052" y="627" text-anchor="middle" font-size="24" fill="#a93825" font-weight="700" class="label" data-width="556">遗漏反例，得到 unsat</text>
+</svg>

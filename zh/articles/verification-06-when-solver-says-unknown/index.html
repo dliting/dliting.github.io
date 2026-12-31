@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（六）：怎样判断验证结果是否可信 · DLite 的技术博客</title>
+<meta name="description" content="把同一条验证条件交给Z3求解20次，18次超时，另外两次却得到了确定的答案。那两次的结果还可信吗？ 本篇用一个8位整数加一的例子，先看时限如何影响求解，再比较几次同样返回 unsat 的查询。有的证明了我们想验证的性质，有的却连最容易出错的输入都没检查到。 一、同一个问题，两种答复 假设 x 是8位">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（六）：怎样判断验证结果是否可信 · DLite 的技术博客">
+<meta property="og:description" content="把同一条验证条件交给Z3求解20次，18次超时，另外两次却得到了确定的答案。那两次的结果还可信吗？ 本篇用一个8位整数加一的例子，先看时限如何影响求解，再比较几次同样返回 unsat 的查询。有的证明了我们想验证的性质，有的却连最容易出错的输入都没检查到。 一、同一个问题，两种答复 假设 x 是8位">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2027-01-01 ·
+        约 7 分钟 <a class="langpill on" href="/articles/verification-06-when-solver-says-unknown/">English</a></p>
+      <h1>程序验证基础（六）：怎样判断验证结果是否可信</h1>
+    </header>
+    <p>把同一条验证条件交给Z3求解20次，18次超时，另外两次却得到了确定的答案。那两次的结果还可信吗？</p>
+<p>本篇用一个8位整数加一的例子，先看时限如何影响求解，再比较几次同样返回<code>unsat</code>的查询。有的证明了我们想验证的性质，有的却连最容易出错的输入都没检查到。</p>
+<h2>一、同一个问题，两种答复</h2>
+<p>假设<code>x</code>是8位无符号整数，加法溢出时回绕。要证明<code>x &lt; 255</code>时加一不会回绕，可以向求解器提交一条反例查询。有没有一个小于255的输入，加一后的值反而小于或等于原值？</p>
+<p>用Python运行下面的代码，需要先安装<code>z3-solver</code>。其中<code>ULT</code>和<code>ULE</code>分别表示无符号的小于和小于等于。第一次查询不设时限，接下来20次每次限时1毫秒，每次都新建一个求解器。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">unknown</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">bad</span> <span class="o">=</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">limit_ms</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">limit_ms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">limit_ms</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">bad</span><span class="p">)</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">r</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;unknown (</span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">()</span><span class="si">}</span><span class="s2">)&quot;</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">(</span><span class="kc">None</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">check</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">)))</span>
+</code></pre></div>
+
+<p>下面是一次实测结果（Python 3.13，z3-solver 5.5.0）。</p>
+<div class="codehilite"><pre><span></span><code>unsat
+Counter({&#39;unknown (timeout)&#39;: 18, &#39;unsat&#39;: 2})
+</code></pre></div>
+
+<p>不设时限时，Z3返回<code>unsat</code>，表示满足全部约束的输入不存在。限时后有两次也得到了这个答案，其余18次返回<code>unknown</code>。调用<code>s.reason_unknown()</code>得到的原因是<code>timeout</code>，即求解超时。</p>
+<p>在同一台机器上复跑这段脚本，20次中有12次超时、8次返回<code>unsat</code>。读者也可能看到全部完成或全部超时。不过，这条性质可以直接核对。输入最大是254，加一最多得到255，不会回绕。<strong>时限影响的是这次能否完成判定，命题本身的真假并没有改变。</strong></p>
+<p><img alt="同一条反例查询，不设时限时得到unsat。限时1毫秒的20次实测中，2次得到unsat，18次超时未判定。" src="/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued.png" /></p>
+<p><em>图1　第一次实验中，18次限时查询没有完成判定，另外两次的答复与不设时限时一致</em></p>
+<p>假如同一条查询一次返回<code>unsat</code>，另一次却返回<code>sat</code>，才真的出现了矛盾。<code>sat</code>表示存在满足全部约束的取值，和<code>unsat</code>互相排斥。遇到这种情况，先核对两次提交的公式、变量类型和前提是否完全相同。</p>
+<h2>二、不限时就能得到答案吗</h2>
+<p>对于8位无符号整数加一的问题，即使没有更好的办法，穷举256个值也能得出结论。换成取值无界的数学整数，穷举就不一定管用了。</p>
+<p>例如，想知道一个等式对所有整数是否都成立，逐个代入，找到反例就可以停下来。可是，如果等式确实恒成立，这种搜索永远不会结束。此时换成代数推导，也许几步就能证明它。</p>
+<p>求解器处理含有&rdquo;对所有&rdquo;这类量词的公式时，也可能只选出一部分取值来推理。若这些信息不足以判定公式，现有方法又无法继续，工具就可能在时限用完之前返回<code>unknown</code>。这种方法对所处理的公式缺少完备性保证，即使延长时限也未必有用。</p>
+<p>如果不断改进算法，能否保证每个问题最终都有答案？</p>
+<p>1900年，Hilbert在他的第十个问题中问道，有没有一种算法，能在有限时间内判断任意整系数多项式方程是否有整数解？</p>
+<p>1970年，Yuri Matiyasevich在Martin Davis、Hilary Putnam和Julia Robinson的工作基础上，证明了这样的通用算法不存在。用计算理论的术语说，这个问题<strong>不可判定</strong>（undecidable）。</p>
+<p>这里的&rdquo;不可判定&rdquo;说的是一整类问题。例如<code>x² + y² = 3</code>也属于这类方程，却很容易判断它没有整数解。偶数的平方除以4余0，奇数的平方除以4余1。两个平方相加，除以4的余数只能是0、1或2，不可能是3。</p>
+<p>因此，一次超时只能说明这次求解没能在时限内完成。换一种推理方法也许很快就有答案。反过来，知道一类问题不可判定，也不能据此推断某条查询为什么超时。</p>
+<h2>三、两次无解，证明了什么</h2>
+<p>假设函数入口要求<code>x &lt; 255</code>，内部有个分支只在<code>x == 255</code>时执行。分支里有一条断言，要求加一后的无符号数比原值大。工具可以证明这条断言不会失败。可255加一明明会回绕到0，证明是怎么通过的？</p>
+<p>把验证拆成两次查询，原因就清楚了。第一次只提交执行到这里必须满足的前提，检查有没有这样的输入。第二次保留前提，再加上违反断言的条件，检查其中有没有反例。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">And</span><span class="p">,</span> <span class="n">sat</span><span class="p">,</span> <span class="n">unknown</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="n">bad</span> <span class="o">=</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">inspect</span><span class="p">(</span><span class="n">pre</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">pre</span><span class="p">)</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">first</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;precondition:&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">())</span>
+        <span class="k">return</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span>
+    <span class="n">second</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">second</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
+    <span class="k">elif</span> <span class="n">second</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">())</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)</span>
+
+<span class="n">inspect</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
+<span class="n">inspect</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">))</span>
+<span class="n">inspect</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
+</code></pre></div>
+
+<p>运行这段代码，三组前提分别得到以下结果。</p>
+<div class="codehilite"><pre><span></span><code>sat unsat
+unsat unsat
+sat sat [x = 255]
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>执行到断言处的前提</th>
+<th>前提有解吗</th>
+<th>有反例吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x &lt; 255</code></td>
+<td>有，0到254</td>
+<td>没有</td>
+</tr>
+<tr>
+<td><code>x &lt; 255</code>且<code>x == 255</code></td>
+<td>没有</td>
+<td>没有</td>
+</tr>
+<tr>
+<td><code>x ≤ 255</code></td>
+<td>有，0到255</td>
+<td>有，<code>x = 255</code></td>
+</tr>
+</tbody>
+</table>
+<p>第一行的<code>unsat</code>说明0到254这255个输入都不会触发断言失败。第二行没有任何合法输入能进入分支。即使把分支内的断言换成<code>assert false</code>，反例查询仍然无解。这就是<strong>空真</strong>（vacuous truth）。</p>
+<p>第三行放宽了前提，255成为合法输入，求解器就找到了反例。假如我们原本想验证处理255的分支，第二行的前提检查就提醒我们，入口条件排除了想检查的情况。如果这个分支本来就不该执行，那么证明它不可达本身就有价值。</p>
+<h2>四、前提有解，为什么还会漏掉错误</h2>
+<p>第三行的<code>ULE(x, 255)</code>允许全部256个输入。既然无符号整数不会小于0，把前提换成<code>x &gt;= 0</code>，还能发现同一个反例吗？在上一段代码末尾追加这一行，观察新增的输出。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">inspect</span><span class="p">(</span><span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>sat unsat
+</code></pre></div>
+
+<p>满足前提的输入确实存在，反例却消失了。</p>
+<p>原因在于Z3的位向量比较。位向量保存的是一串二进制位，究竟按有符号数还是无符号数解释，由比较运算决定。Z3的Python接口把<code>x &gt;= 0</code>解释为有符号比较。8位位向量中，最高位为1的那些值都被当作负数，整个前提只保留了无符号值0到127。</p>
+<p>比如二进制的<code>11111111</code>按无符号解释是255，按有符号解释却是−1。它恰好被<code>x &gt;= 0</code>挡在了外面。</p>
+<p><img alt="原本要检查0到255的所有输入，有符号比较却只选中0到127，漏掉了唯一会回绕的输入255。" src="/assets/img/verification-06-when-solver-says-unknown/fig-06-verification-scope.png" /></p>
+<p><em>图2　两种写法都能找到合法输入，覆盖的范围却相差一半</em></p>
+<p>要检查全部256个值，可以直接用<code>inspect(True)</code>，因为<code>BitVec("x", 8)</code>已经限定了位宽。此时输出又回到<code>sat sat [x = 255]</code>。</p>
+<p>一份验证报告从需求到结论，至少经过三步。先确定要保证的性质和适用范围，再把程序行为和这些要求翻译成约束，最后由求解器判断约束是否有解。每一步都可能引入偏差。</p>
+<p>有些求解器能够输出不可满足性证明，供独立的检查器复核最后一步。即使检查器确认推导完全正确，也发现不了这里误用的比较运算，因为那128个输入在提交查询之前就已经被排除了。</p>
+<h2>五、怎样处理验证结果</h2>
+<p>在<code>inspect</code>的输出中，第一列的<code>sat</code>说明前提有解，第二列的<code>sat</code>却意味着找到了违反性质的取值。记录求解结果时，还得记下它回答的是哪个问题。</p>
+<p>如果要把反例查询接入自动构建流程，可以这样处理三种答复。</p>
+<table>
+<thead>
+<tr>
+<th>求解结果</th>
+<th>接下来检查什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sat</code></td>
+<td>读取模型，分清外部输入和中间值。用实际输入运行程序，核对执行结果与模型是否一致</td>
+</tr>
+<tr>
+<td><code>unsat</code></td>
+<td>确认前提是否可满足，再用边界值检查约束是否排除了本应覆盖的输入</td>
+</tr>
+<tr>
+<td><code>unknown</code></td>
+<td>记录未判定的原因。若是超时，可放宽时限重试。改写约束时，检查是否仍覆盖原问题</td>
+</tr>
+</tbody>
+</table>
+<p>代码里直接比较<code>check()</code>的返回值，比在日志里搜索<code>"unsat"</code>可靠。日志可能混有多次查询的输出。即使只跑一条查询，脚本若只在找到反例时返回失败，超时后照常退出，流水线也可能把未完成的检查显示为通过。</p>
+<p>如果发布条件要求某项性质已经得到证明，那么<code>unknown</code>就不能放行。它表示证明尚未完成，至于代码是否有错，仍然没有答案。保留实际查询、求解器版本、资源限制和耗时，日后才能区分到底是公式变了，还是同一条公式这次没有算完。</p>
+<p>回到开头，18次超时并不削弱另外两次得到的<code>unsat</code>。但要发现第四节误写的<code>x &gt;= 0</code>，重复求解同一条公式就无济于事了。更有用的做法是直接检查边界值能否通过前提。</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULE</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">pre</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">pre</span><span class="p">,</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>sat
+unsat
+</code></pre></div>
+
+<p>这一次，<code>unsat</code>恰好暴露了问题。按需求必须检查的255，根本进不了第二个前提限定的范围。</p>
+<p>下一篇从一组简单的不等式讲起，看看求解器怎样从几个条件之间的矛盾推出无解。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/#machine-arithmetic">Z3官方指南：位向量与有符号、无符号运算</a>。</li>
+<li><a href="https://z3prover.github.io/api/html/classz3py_1_1_solver.html">Z3 Python接口：Solver</a>，可查阅<code>check()</code>、<code>model()</code>与<code>reason_unknown()</code>。</li>
+<li>Bjorn Poonen，<a href="https://math.mit.edu/~poonen/slides/h10.pdf">Hilbert&rsquo;s Tenth Problem</a>，介绍Hilbert第十问题及其历史。</li>
+</ul>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-05-ten-lines-no-overflow/"><i>↓ · Earlier · 上一篇</i>程序验证基础（五）：用几行代码验证一个函数</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2027 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
