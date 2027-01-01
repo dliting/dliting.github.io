@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序验证基础（七）：不等式消元与无解证明 · DLite 的技术博客</title>
+<meta name="description" content="测试始终进不了一个分支，怎样判断是测试用例没选好，还是根本没有输入能同时满足沿途的条件？ 本篇用一个不可达分支介绍 傅里叶–莫茨金消元法 （Fourier–Motzkin elimination）。它把涉及多个变量的不等式逐步化成只含常数的不等式。我们会手算一遍，再用Python实现这个过程，最后看">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/zh/articles/verification-07-not-one-value-tried/">
+<meta property="og:site_name" content="DLite 的技术博客">
+<meta property="og:type" content="article">
+<meta property="og:title" content="程序验证基础（七）：不等式消元与无解证明 · DLite 的技术博客">
+<meta property="og:description" content="测试始终进不了一个分支，怎样判断是测试用例没选好，还是根本没有输入能同时满足沿途的条件？ 本篇用一个不可达分支介绍 傅里叶–莫茨金消元法 （Fourier–Motzkin elimination）。它把涉及多个变量的不等式逐步化成只含常数的不等式。我们会手算一遍，再用Python实现这个过程，最后看">
+<meta property="og:url" content="https://dliting.github.io/zh/articles/verification-07-not-one-value-tried/">
+<meta property="og:image" content="https://dliting.github.io/assets/img/verification-07-not-one-value-tried/fig-07-projection.png">
+<meta name="twitter:image" content="https://dliting.github.io/assets/img/verification-07-not-one-value-tried/fig-07-projection.png">
+<meta name="twitter:card" content="summary large image">
+<link rel="alternate" type="application/rss+xml" title="DLite 的技术博客 RSS" href="/zh/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/zh/">DLite 的技术博客</a>
+    <nav><a href="/zh/">首页</a><a href="/zh/articles/">归档</a><a href="/zh/about/">关于</a><a href="/">English</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/zh/articles/">归档</a> · <a href="/zh/series/%E7%A8%8B%E5%BA%8F%E9%AA%8C%E8%AF%81%E5%9F%BA%E7%A1%80/">程序验证基础</a> · 2027-01-02 ·
+        约 8 分钟 <a class="langpill on" href="/articles/verification-07-not-one-value-tried/">English</a></p>
+      <h1>程序验证基础（七）：不等式消元与无解证明</h1>
+    </header>
+    <p>测试始终进不了一个分支，怎样判断是测试用例没选好，还是根本没有输入能同时满足沿途的条件？</p>
+<p>本篇用一个不可达分支介绍<strong>傅里叶–莫茨金消元法</strong>（Fourier–Motzkin elimination）。它把涉及多个变量的不等式逐步化成只含常数的不等式。我们会手算一遍，再用Python实现这个过程，最后看看怎样用四个数复核无解的结论。</p>
+<h2>一、怎样证明一个分支不可达</h2>
+<p>假设程序先检查两个输入之间的关系，再根据<code>x</code>的大小决定是否执行<code>work()</code>。为了单独看清不等式之间的关系，本篇伪代码中的<code>x</code>和<code>y</code>都按实数解释，算术运算精确，没有整数回绕和浮点舍入。</p>
+<div class="codehilite"><pre><span></span><code>if x &gt;= 0 and y &gt;= 2*x + 1 and x + y &lt;= 7:
+    if 2*x &gt;= 5:
+        work()
+</code></pre></div>
+
+<p>先只看外层条件。既然<code>y</code>至少是<code>2x + 1</code>，那么<code>x + y</code>至少是<code>3x + 1</code>。而外层条件还规定<code>x + y ≤ 7</code>，所以<code>3x + 1 ≤ 7</code>，也就是<code>x ≤ 2</code>。</p>
+<p>内层条件却要求<code>x ≥ 2.5</code>。可见，无论传入什么值，程序都不会调用<code>work()</code>。</p>
+<p>刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出<code>x ≤ 2</code>以后，甚至不需要再提到<code>y</code>。总所周知，这种从一组约束中消去变量的过程，就叫<strong>消元</strong>（elimination）。</p>
+<h2>二、消去一个变量，保留了什么</h2>
+<p>如果只想判断这个分支能否执行，找到刚才的矛盾已经足够。要把消元写成通用算法，还得回答另一个问题。消去<code>y</code>后得到的范围<code>0 ≤ x ≤ 2</code>，会不会包含某个根本找不到合适的<code>y</code>的值？</p>
+<p>把外层条件中涉及<code>y</code>的两条不等式写在一起，就能看清这个问题。</p>
+<div class="codehilite"><pre><span></span><code>2x + 1 ≤ y ≤ 7 − x
+</code></pre></div>
+
+<p>给定一个<code>x</code>，只要左端不超过右端，就能从中选出一个<code>y</code>。例如，<code>x = 1</code>时，<code>y</code>可以取3到6之间的任意实数。到了<code>x = 2</code>，上下界都等于5，仍有一个值可选。再往右走，下界超过了上界，就找不到这样的<code>y</code>了。</p>
+<p><img alt="外层条件围成一个三角形，三个顶点为(0,1)、(0,7)和(2,5)。在x等于1处，y可以从3取到6，整个三角形在x轴上的投影为闭区间0到2。" src="/assets/img/verification-07-not-one-value-tried/fig-07-projection.png" /></p>
+<p><em>图1　消去y后，留下的恰好是能通过外层检查的所有x</em></p>
+<p>图中满足全部外层条件的点组成<strong>可行域</strong>（feasible region）。把每个点沿竖直方向投到<code>x</code>轴上，所得的区间就是可行域在这条轴上的<strong>投影</strong>（projection）。</p>
+<p>从程序员的角度看，如果只知道<code>x</code>，消元后的约束就能回答&rdquo;是否存在某个<code>y</code>能让外层条件成立&rdquo;。这里的&rdquo;存在&rdquo;不能省略。例如<code>x = 1</code>落在投影内，配上<code>y = 4</code>能通过检查，配上<code>y = 7</code>却通不过。</p>
+<h2>三、为什么要把上下界两两配对</h2>
+<p>只有一个上界和一个下界时，比较一次就够了。要是有两条下界和两条上界呢？</p>
+<div class="codehilite"><pre><span></span><code>x ≥ 1       x ≤ 3
+x ≥ 5       x ≤ 8
+</code></pre></div>
+
+<p>按行检查，<code>1 ≤ 3</code>和<code>5 ≤ 8</code>都成立。两行合起来却要求<code>x</code>既不小于5，又不大于3。只检查同行的条件就会漏掉这个矛盾。</p>
+<p>这里的界都是常数，直接比较最大的下界和最小的上界就行。消去多个变量中的一个时，上下界往往还含有其他变量。例如<code>y ≥ x</code>和<code>y ≥ 2 − x</code>，哪条下界更大，要看<code>x</code>在1的哪一侧。</p>
+<p>傅里叶–莫茨金消元法把每条下界都与每条上界配对，要求下界不超过上界。这样做之所以可行，有两个方向的理由。</p>
+<ul>
+<li>如果原约束有解，在这组解中，每条下界都不超过变量的实际值，每条上界都不小于它。因此，配对得到的条件必然全部成立。</li>
+<li>反过来，若其余变量的取值满足保留下来的约束和所有配对条件，最大的下界就不会超过最小的上界。取最大的下界作为被消去变量的值，就能同时满足两侧要求。</li>
+</ul>
+<p>如果只有下界，取最大的下界即可。只有上界时同理。与这个变量无关的约束始终要保留，例如第一节的<code>x ≥ 0</code>。</p>
+<p>以上推理针对有限组只含<code>≤</code>和<code>≥</code>的线性不等式，适用于实数，也适用于系数和变量都是有理数的情况。若变量必须是整数，区间非空却未必有整数可选。例如下面两个条件就能说明这一点。</p>
+<div class="codehilite"><pre><span></span><code>2x ≥ 1
+2x ≤ 1
+</code></pre></div>
+
+<p>上下界都等于0.5，配对后得到<code>0 ≤ 0</code>。实数解确实存在，却没有整数解。所以用这种方法处理整数约束，推出矛盾仍能证明无解，没推出矛盾却不能保证有整数解。</p>
+<h2>四、用Python实现消元</h2>
+<p>手算时，我们先把<code>y</code>单独移到不等号一边。程序可以省去除法，直接把两条不等式中<code>y</code>的系数抵消。</p>
+<p>先把四个条件统一写成<code>ax + by + c ≤ 0</code>。固定变量顺序后，用一个元组<code>(a, b, c)</code>就能保存一条约束。</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>程序中的条件</th>
+<th>整理后的不等式</th>
+<th>系数与常数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>x ≥ 0</code></td>
+<td><code>−x ≤ 0</code></td>
+<td><code>(-1, 0, 0)</code></td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>y ≥ 2x + 1</code></td>
+<td><code>2x − y + 1 ≤ 0</code></td>
+<td><code>(2, -1, 1)</code></td>
+</tr>
+<tr>
+<td>C</td>
+<td><code>x + y ≤ 7</code></td>
+<td><code>x + y − 7 ≤ 0</code></td>
+<td><code>(1, 1, -7)</code></td>
+</tr>
+<tr>
+<td>D</td>
+<td><code>2x ≥ 5</code></td>
+<td><code>−2x + 5 ≤ 0</code></td>
+<td><code>(-2, 0, 5)</code></td>
+</tr>
+</tbody>
+</table>
+<p>消去<code>y</code>时，它在B中的系数是−1，在C中是1，两式相加就得到<code>3x − 6 ≤ 0</code>。把这条新约束和内层条件D放在一起，<code>x</code>的系数分别是3和−2，直接相加就消不掉了。</p>
+<p>办法是把第一条乘2，第二条乘3。两个乘数都是正数，不等号方向不变。相加时，<code>6x</code>和<code>−6x</code>抵消，常数项留下<code>−12 + 15 = 3</code>。于是得到一条不可能成立的不等式<code>3 ≤ 0</code>。</p>
+<p>下面是消去一列的核心代码。<code>col</code>是要消去的变量所在的列，0代表<code>x</code>，1代表<code>y</code>。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+</code></pre></div>
+
+<p>在内层循环里，<code>hi</code>和<code>lo</code>分别提供上界和下界。取另一行在该列的系数绝对值作为乘数，便得到了刚才的<code>a = 2</code>和<code>b = 3</code>。<code>zip</code>把两行相同位置上的数配在一起，最后一列的常数也参与运算。缺少上界或下界时，循环不会生成新行，恰好对应上一节的单侧约束。</p>
+<p>文末的完整程序先消去外层条件中的<code>y</code>，再加入内层条件D，消去<code>x</code>。用Python 3.13运行，输出如下。</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
+</code></pre></div>
+
+<p>第二行为什么有两个结果？消去<code>x</code>时，<code>3x − 6 ≤ 0</code>提供一个上界，A和D各提供一个下界。与A配对得到<code>−6 ≤ 0</code>，恒成立。与D配对得到<code>3 ≤ 0</code>，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。</p>
+<h2>五、用四个数复核无解证明</h2>
+<p>假设负责检查证明的程序只拿到了最初的四条约束。它有没有必要再运行一遍消元算法？</p>
+<p>沿着<code>3 ≤ 0</code>往回看，第一步用到了B和C，第二步把它们的和乘2，再加上D的3倍。合起来就是<code>2B + 2C + 3D</code>。按A、B、C、D的顺序记下每一条的乘数，得到<code>(0, 2, 2, 3)</code>。</p>
+<p><img alt="外层条件允许x在0到2之间，内层要求x至少为2.5。用乘数0、2、2、3对四条约束加权，两列变量系数都抵消，常数项为3。" src="/assets/img/verification-07-not-one-value-tried/fig-07-certificate.png" /></p>
+<p><em>图2　数轴上的区间没有交集，对应于代数推导中的矛盾3 ≤ 0</em></p>
+<p>检查器只需确认乘数都非负，按这些乘数把原不等式相加，再确认所有变量系数都变成了零，而常数项为正。如果原约束有解，代入这组解后，每条不等式的左端都不大于零。用非负乘数加权求和，结果也只能小于或等于零，不可能等于3。</p>
+<p>这四个数就是一份<strong>无解证书</strong>（infeasibility certificate）。程序最后一行的<code>True</code>来自证书检查函数，它只读原始约束和乘数，不需要知道消元的次序。</p>
+<p>这样的证书并非这个例子碰巧才有。法尔卡斯引理（Farkas&rsquo; lemma）的一种等价表述是，有限实线性不等式组<code>Ax ≤ b</code>无解，当且仅当可以通过非负线性组合推出常数矛盾。第三节中<code>2x = 1</code>的整数例子在实数域上有解，自然找不到这样的证书。</p>
+<h2>六、傅里叶的另一项工作</h2>
+<p>这里的傅里叶，正是研究热传导、提出傅里叶级数的那位数学家。早在19世纪20年代，他就用三维空间中的多面体描述三个变量的线性不等式组。图1里的三角形换成三维的多面体，消去一个变量，留下的就是它在一个坐标平面上的投影。</p>
+<p>1826年，傅里叶发表了一篇关于不等式的短文。他原本还计划在一本讨论方程的著作中专门介绍不等式理论，但去世前没能完成这部分。</p>
+<p>近一个世纪后，另一条线索来自选举计票。1917年，Lloyd L. Dines研究了这样一个问题。选票已经投完，给第一、第二、第三志愿分别赋予不同的权重，哪些计分方式能让指定候选人胜出？选票已知时，候选人的总分是权重的线性函数，要比较两人的得分，就得到一条关于权重的不等式。Dines用消元法研究了这些不等式能否同时成立。</p>
+<p>莫茨金（Theodore Motzkin）在1934年完成的博士论文中系统研究了线性不等式，这篇论文于1936年出版。今天，这种逐个消去变量的方法同时带着两人的名字。</p>
+<h2>七、消元的代价</h2>
+<p>一个变量有10条下界和10条上界，消去它会生成100条约束。如果这100条约束对下一个变量恰好给出50条上界和50条下界，下一轮就有2500次配对。这还没有考虑乘法使系数变大带来的计算成本。</p>
+<p>如果某一列有<code>p</code>个正系数、<code>q</code>个负系数，另有<code>r</code>行的系数为零，代码会生成<code>p × q</code>行，原样保留<code>r</code>行。下一轮要处理的就是<code>p × q + r</code>行。</p>
+<p>以A、B、C、D四条约束为例，先消<code>x</code>，两条上界与两条下界会生成4行。先消<code>y</code>，一对上下界生成1行，另有2行原样保留，合计3行。消元之前数一数每列的正负系数和零，就能比较不同顺序下一步的开销。</p>
+<p>如果只关心约束有没有解，逐轮生成整个投影就可能做了许多额外的工作。Z3处理线性实数算术时主要使用对偶单纯形法（dual simplex）。这种方法维护一组候选取值，逐步处理被违反的约束，避免显式生成全部配对。Z3也提供<code>fm</code>策略，需要消去变量时可以直接使用。</p>
+<p>本篇的程序只用到了整数系数。尽管变量可以取实数，消元只做整数乘法和加法，Python能够精确地算出最后的常数3。如果系数改用浮点数，一条本应化成<code>0 ≤ 0</code>的不等式会不会被判成矛盾？下一篇就看一个这样的例子。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.cse.iitb.ac.in/~rgurjar/CS602_2020/LectureNotes/lec6.pdf">线性不等式与法尔卡斯引理</a>，从消元推导无解证书。</li>
+<li>Tinne Hoff Kjeldsen，<a href="https://old.math.nsc.ru/LBRT/g2/english/ssk/kjeldsen_farkas.pdf">线性不等式理论发展的不同动机与目标</a>，介绍傅里叶、法尔卡斯和莫茨金等人的工作。</li>
+<li>Z3官方指南，<a href="https://microsoft.github.io/z3guide/docs/theories/Arithmetic/">算术求解算法</a>与<a href="https://microsoft.github.io/z3guide/docs/strategies/summary/#tactic-fm">消元策略fm</a>。</li>
+</ul>
+<h2>完整程序清单</h2>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_contradiction</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
+    <span class="c1"># A positive constant with no variables means c &lt;= 0 is false.</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">a</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="ow">and</span> <span class="n">row</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">verify_certificate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">weights</span><span class="p">):</span>
+    <span class="c1"># Check the proposed proof using only the original inequalities.</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">v</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="n">column</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+                  <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">rows</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">is_contradiction</span><span class="p">(</span><span class="n">total</span><span class="p">)</span>
+
+
+<span class="c1"># Columns are x, y, and the constant, in that order.</span>
+<span class="n">bounds</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">0</span><span class="p">,</span>  <span class="mi">0</span><span class="p">),</span>  <span class="c1"># x &gt;= 0</span>
+    <span class="p">(</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">),</span>  <span class="c1"># y &gt;= 2x + 1</span>
+    <span class="p">(</span> <span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">7</span><span class="p">),</span>  <span class="c1"># y &lt;= 7 - x</span>
+<span class="p">]</span>
+<span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># x &gt;= 5/2</span>
+
+<span class="c1"># First project onto x, then check whether the branch is reachable.</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
+<span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Unreachable:&quot;</span><span class="p">,</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_contradiction</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">final</span><span class="p">))</span>
+
+<span class="c1"># The checker does not need to know the elimination order.</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Certificate:&quot;</span><span class="p">,</span> <span class="n">verify_certificate</span><span class="p">(</span><span class="n">bounds</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+</code></pre></div>
+    <p class="post-end">— 完 —</p>
+    <nav class="post-nav"><a class="prev" href="/zh/articles/verification-06-when-solver-says-unknown/"><i>↓ · Earlier · 上一篇</i>程序验证基础（六）：怎样判断验证结果是否可信</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2027 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/zh/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
