@@ -1,5 +1,282 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 6): How to Judge Whether a Verification Result Is Trustworthy</title><link>https://dliting.github.io/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>Hand the same counterexample query to Z3 with a time limit of one millisecond per run. Out of 20 runs, 16 return <code>unsat</code> and 4 time out. Can the conclusion from those 16 runs be trusted?</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port</title><link>https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/</link><![CDATA[<p>The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads.</p>
+<p>The first is a device backend for tensor computation: a new CUDA backend moves tensor operations onto the GPU, with no change to the program text, and machines without a GPU still compute on the CPU. Around the same device abstraction, the tensor operations gained a batch of capabilities: element-wise comparisons that produce masks, selection by position list, stable sorting and dedup-with-counts, scatter-add, slice writes with compound updates on views, and batched matrix multiply. Negative subscripts now work in every subscript position in the language; stream orchestration with private random-number windows makes multi-stream concurrent programs immune to execution interleaving — seed once and the result replays byte for byte.</p>
+<p>The second is the Linux port: compiler, virtual machine, debugger, standard library, and IDE are all available.</p>
+<p>The language itself gained a batch of changes as well: a new <code>is</code> type test, default struct rendering, and string interpolation that accepts expressions; at the same time several rules were tightened — enums are no longer integer types, overriding must say <code>override</code>, direct initialization is retired, and subscripting a type that cannot be subscripted is now rejected at compile time.</p>
+<p>Sections 1–3 cover the device backend and tensor operations, section 4 the Linux port, and sections 5–6 the language and the libraries. How to migrate the breaking changes is concentrated in the upgrade notes at the end.</p>
+<h2>1. Device backends: swap the plugin, not the program</h2>
+<p>Running tensor computation on a GPU, the kernel itself is not the hard part; the hard part is how one program serves both kinds of machine, with and without a GPU. The mainstream answer is layering: the core runtime knows only a unified device interface, and everything vendor-specific becomes a swappable back end. PyTorch puts this layering in a dispatcher, ONNX Runtime calls it execution providers; NLang makes the entire backend a plugin library.</p>
+<p><strong>Plugin architecture (0.14.1).</strong> The CUDA backend is a standalone dynamic library (<code>nlang_tensor_cuda.dll</code> on Windows, <code>.so</code> on Linux), and construction, element-wise operations, reductions, and matrix multiply all execute on the device through it. The host runtime never links a GPU driver, so an install without the plugin runs on a GPU-less machine with no configuration at all. Onboarding another class of accelerator later (ROCm/HIP, say) means dropping a new plugin library into the same directory; the core code does not change.</p>
+<p><strong>Backend selection.</strong> <code>nvm --tensor-backend=NAME</code> and the environment variable <code>NLANG_TENSOR_BACKEND</code> accept four values — <code>cpu</code>, <code>mirror</code>, <code>cuda</code>, <code>auto</code> — and the command-line flag outranks the environment variable. <code>mirror</code> is a self-check back end that simulates device semantics over host memory, used to verify the device-independent contracts on machines with no GPU. The default is <code>auto</code>: probe the installed device back ends, take the first one whose driver starts; when none is usable, fall back to <code>cpu</code> silently.</p>
+<p>Naming <code>cuda</code> explicitly while the plugin is absent fails fast without falling back, exiting before the program begins. A misspelled value behaves differently along the two paths: the command-line flag refuses to start outright, while the environment variable prints one warning to stderr and then continues on <code>cpu</code>. The example below uses POSIX shell:</p>
+<div class="codehilite"><pre><span></span><code>$ nvm --tensor-backend=cud backend.ncu
+nvm: invalid --tensor-backend value &#39;cud&#39; (cpu|mirror|cuda|auto)
+
+$ NLANG_TENSOR_BACKEND=cud nvm backend.ncu
+tensor: unknown backend &#39;cud&#39; — running on cpu
+</code></pre></div>
+
+<p><code>tensor.device.backend()</code> reports the name of the backend actually in effect, so a program can confirm which backend it got and avoid the case where <code>auto</code> falls back to CPU with nobody noticing. Since 0.14.25 the Windows installer ships the plugin by default, and the plugin is loaded only when <code>auto</code> selects <code>cuda</code>; on a GPU-less machine the driver probe fails and the plugin never enters the process, so one installer serves both kinds of machine.</p>
+<p><strong>Residency.</strong> The first question in GPU programming is which side of memory the data sits on: host memory is addressed by the CPU, device memory can be accessed directly only by kernels, and the side an array lives on is its residency. With a device backend active, arrays of the four numeric element kinds <code>int</code>, <code>long</code>, <code>float</code>, and <code>double</code> are built directly on the device; <code>byte</code>/<code>ubyte</code> arrays are I/O buffers and always stay in host memory.</p>
+<p><code>tensor.device.toDevice(a)</code> and <code>tensor.device.toHost(a)</code> explicitly move a copy; when the residency already matches they return the array itself instead of a new copy, so writes through the return value show up on both sides. Both functions may be called unconditionally. An operand whose residency disagrees enters kernel computation and throws, naming the state on each side and the transfer still owed.</p>
+<p><strong>Asynchronous execution.</strong> A device operation enqueues its kernel and returns immediately; a chain of operations becomes a pipeline instead of paying one synchronous wait per operation. Results are guaranteed ready at observation points: element access, printing and serialization, <code>toHost</code>/<code>toDevice</code>, and scalar reductions. Errors such as integer division by zero, gather&rsquo;s negative index, and oneHot&rsquo;s out-of-range label value are unaffected by queueing and still throw synchronously at the operation, with the same exception classes and messages as the host path.</p>
+<p>Accessing a device-resident array means every subscript access crosses the device boundary to move a single element (the same semantics as PyTorch and CuPy), so hot loops should be written as tensor operations rather than element loops. <code>examples/mnist_mlp</code> device-side training went from 10.7 seconds to 3.0 (two consecutive timings on the same machine, a 3.6x gain); the host path is bit-for-bit unchanged in result, and its timing is the same as before the device backend existed (1.52 seconds).</p>
+<p><strong>State and error contract (0.14.4).</strong> The six device hooks (allocate, zero, free, upload copy, download copy, synchronize) return a vendor-neutral status record whose state is one of ok, out of memory, bad index, division by zero, or fault, accompanied by the offending unit and a static explanation provided by the vendor. Vendor error codes never cross the shared header; the virtual machine translates failed states into the corresponding language exceptions at the call site, and the mapping from state category to exception family lives in one place.</p>
+<p>A fault that cannot be reported while executing (a free failure during garbage-collection sweep, say) goes into a sticky register; every later observation point drains it first, then performs its own action, so faults are never silently dropped. Before 0.14.4 there was a window where a failure was lost: if a transfer failed and the program afterwards only printed, the fault disappeared. That window is now closed.</p>
+<p><strong>Memory allocation and transfer (0.14.5).</strong> The hand-written device memory pool is gone, replaced by CUDA&rsquo;s stream-ordered allocator <code>cudaMallocAsync</code>/<code>cudaFreeAsync</code>: requests and releases enter the stream queue and stay ordered like kernels, and reuse within one queue is guaranteed by the driver&rsquo;s own serialization. The hand-written pool once misread the NULL from <code>cudaMalloc(0)</code> as out of memory; that class of problem vanished with its removal. Whole-array transfers above 64 KiB (<code>toDevice</code>/<code>toHost</code>) ride a side stream, overlapping with the kernels already queued on the compute stream; event handshakes preserve the consumption order.</p>
+<h2>2. Tensor operations: element-wise loops no longer necessary</h2>
+<p>In NumPy, <code>a &gt; 0</code> produces a boolean mask, <code>a[a &gt; 0]</code> is boolean filtering, and taking values by an index list is gather. Three spellings with similar names and different semantics, and mixing them up is a common source of errors. NLang interprets masks uniformly as position lists — worth keeping in mind when reading this kind of code. The snippets in this section assume <code>io</code> and <code>tensor</code> with its submodules imported.</p>
+<p><strong>Comparison operators produce masks (0.14.2).</strong> On numeric arrays, <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, and <code>&lt;=</code> compare element-wise and produce an int 0/1 mask; either side may be a scalar. <code>tensor.kernel.sum(a &gt; 0)</code> counts the positive entries, <code>tensor.index.where</code> selects by mask, and algorithms that used to need loops — relu, counting, zeroing — no longer do.</p>
+<p>The subscript write <code>a[indices] = values</code> writes once by position list on rank-1 numeric arrays, and a mask produced by a comparison is interpreted as a position list too, so <code>a[a &gt; 0] = 0</code> zeroes the entries at positions 0 and 1 rather than every positive element. Rewriting under a condition needs <code>where</code>, for example <code>a = tensor.index.where(a &gt; 0, 0, a)</code>; position lists only suit the cases where the code genuinely holds an index list. The same program prints byte-identical output under both the <code>cpu</code> and <code>cuda</code> back ends:</p>
+<div class="codehilite"><pre><span></span><code>import io;
+import tensor;
+import tensor.kernel;
+import tensor.index;
+
+int main() {
+    int[] a = [-2, 3, -1, 4];
+    io.print(a &gt; 0);
+    io.print(tensor.kernel.sum(a &gt; 0));
+    double[] f = [-1.0, 2.0, 0.5];
+    io.print(tensor.index.where(f &gt; 0, f, 0.0));
+    a[a &gt; 0] = 0;
+    io.print(a);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 1, 0, 1]
+2
+[0, 2, 0.5]
+[0, 0, -1, 4]
+</code></pre></div>
+
+<p>The same version also changed one semantic: <code>==</code>/<code>!=</code> on numeric arrays used to be identity comparison (true when two names refer to the same array) and now compare element-wise. Arrays of non-numeric element kinds still compare by identity, and <code>a == null</code> is still a null check.</p>
+<p><strong>Scatter-add (0.14.7).</strong> <code>tensor.index.scatterAdd</code> and its in-place form <code>scatterAddInto</code> accumulate values into a target array by index; values at repeated indices are summed. Summing several contributions to the same position during gradient backprop is the typical use. The device path accumulates with atomic operations, the host path serially; integer results agree across both paths, while floating-point accumulation depends on summation order, so cross-backend comparison needs a tolerance. Out-of-range indices throw an exception that names the reason; nothing wraps.</p>
+<div class="codehilite"><pre><span></span><code>int[] grad = [0, 0, 0, 0];
+tensor.index.scatterAddInto(grad, [0, 0, 2], [5, 7, 1]);
+io.print(grad);   // [12, 0, 1, 0]: index 0 receives 5+7
+</code></pre></div>
+
+<p><strong>Sorting, dedup, and selection (0.14.6, 0.14.7, 0.14.21).</strong> <code>tensor.index.sort</code> and <code>argsort</code> sort along a given axis, with each line along that axis sorted independently; the sort is stable and ascending, and NaN lands at the end of a floating-point line. <code>argsort</code> returns the permutation order of each line: on a rank-1 array you hand it to <code>gather</code> as indices and get the sorted array; on higher-rank arrays you hand the permutation, the original array, and the axis to <code>tensor.index.takeAlongAxis</code> (computing <code>out[line, k] = a[line, indices[line, k]]</code> per line, the counterpart of NumPy&rsquo;s <code>take_along_axis</code>), with the same result.</p>
+<p><code>unique</code> and <code>uniqueCounts</code> return the sorted, deduplicated values of the flattened array, along with counts in one-to-one correspondence with the values. Subscript reads also accept a rank-1 <code>int[]</code> index list: on a rank-1 numeric array <code>a[indices]</code> produces a new copy with <code>out[i] = a[indices[i]]</code>, sharing the same position-list machinery as the write form <code>a[indices] = values</code>. Because the result is a copy, a write like <code>a[indices][0] = v</code> does not affect the original array — consistent with NumPy&rsquo;s advanced indexing.</p>
+<div class="codehilite"><pre><span></span><code>int[] a = [3, 1, 2, 1];
+io.print(tensor.index.sort(a, 0));
+io.print(tensor.index.argsort(a, 0));
+io.print(tensor.index.unique(a));
+io.print(tensor.index.uniqueCounts(a));
+
+int[] b = [50, 30, 40];
+io.print(b[[2, 0]]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[1, 1, 2, 3]
+[1, 3, 2, 0]
+[1, 2, 3]
+[2, 1, 1]
+[40, 50]
+</code></pre></div>
+
+<p><strong>Slice writes (0.14.8, 0.14.17, 0.14.19).</strong> Subscript assignment accepts slice fragments: <code>m[0:2, 1:3] = blk</code> writes straight into the base array through the slice view, whose shape, strides, and writability are all decided by the read path&rsquo;s normalization, validation, and residency. A view that lands on a broadcast axis is read-only, and assigning to it throws; a broadcast axis is a dimension of length 1 that gets stretched to the other side&rsquo;s length during an operation, with the pairing rules below.</p>
+<p>Compound assignment works directly on views — <code>m[1, :] += row</code> — with the base and the subscript fragments each evaluated once. Integer scalar subscripts fold into the view, so <code>m[:, 1] = v</code> replaces a whole column. Assignment right-hand sides are relaxed to broadcast-compatible: every dimension either matches or one side is 1, paired right-aligned, the same as the operator broadcast rules.</p>
+<div class="codehilite"><pre><span></span><code>int[,] m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+int[,] blk = [[10, 11], [12, 13]];
+m[0:2, 1:3] = blk;
+io.print(m);
+m[1, :] += [100, 100, 100];
+io.print(m[1, :]);
+io.print(m[-1, 0:2]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[[1, 10, 11], [4, 12, 13], [7, 8, 9]]
+[104, 112, 113]
+[7, 8]
+</code></pre></div>
+
+<p><strong>Batched matrix multiply (0.14.23).</strong> For matrix multiply operands of rank 3 and above, the matrices live in the last two dimensions and the preceding dimensions form batch dimensions; the two sides&rsquo; batch dimensions pair by right-aligned broadcast, so a single rank-2 weight multiplies a whole batch of inputs. Batch dimension lengths are either equal or one of them is 1. A rank-1 operand throws an exception naming the reason and suggesting <code>dot</code> instead.</p>
+<div class="codehilite"><pre><span></span><code>int[,] w = [[1, 2], [3, 4]];
+int[,,] batch = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]];
+int[,,] q = tensor.kernel.matmul(batch, w);
+io.print(q[0, 0, 0] + &quot; &quot; + q[1, 0, 0]);   // 7 23
+</code></pre></div>
+
+<p><strong>Negative subscripts (0.14.22).</strong> Every subscript position in the language accepts negative values: <code>a[-1]</code> is the last element, <code>s[-1]</code> the last byte, <code>m[-1, 0:2]</code> the last row; the legal range is <code>-len</code> through <code>len-1</code>, and out of range throws a catchable <code>IndexOutOfBoundsException</code>. Where a subscript targets a unit of data rather than a position in an array, negatives do not apply: the unit indices of gather/scatter/takeAlongAxis, <code>List.removeAt</code>, <code>charAt</code>, <code>substring</code>, and the <code>axis</code> parameter of tensor functions keep the strict range.</p>
+<p><strong>Two division fixes and the intermediate-type fix.</strong> 0.14.1 corrected two errors in scalar reverse division. <code>2 / a</code> hitting a zero unit used to end the process on both back ends: on the host a hardware division trap, on the device an out-of-range write. Now it throws <code>DivByZeroException</code> per unit. <code>0 / a</code> used to test whether the scalar was zero and throw; in <code>0 / a</code> the scalar is the dividend and the real divisors are the array units, so it now throws only when some unit is zero.</p>
+<div class="codehilite"><pre><span></span><code>int[] b = [3, 2];
+io.print(0 / b);                  // [0, 0]: legal
+int[] a = [0, 2];
+try {
+    io.print(2 / a);
+} catch (Exception e) {
+    io.print(&quot;caught: &quot; + e.message);
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 0]
+caught: tensor.div: integer division by zero
+</code></pre></div>
+
+<p>0.14.2 also fixed the intermediate type: when integer scalars (a <code>long</code>, say) enter scalar comparisons, <code>where</code>, or scatter kernels, they used to travel through the double carrier — the intermediate type for handing a scalar to a kernel — and values above 2^53 were silently rewritten, 9007199254740993 becoming 9007199254740992; the carrier is now an exact int64, verified end-to-end on both back ends.</p>
+<p><strong>Runtime-produced array shapes need no declaration (0.14.24).</strong> The virtual machine pre-registers array types when loading a program: the 12 io-streamable scalar element kinds plus <code>string</code>, one set per rank. A program that never writes out a tensor result of a given rank (a rank-3 comparison mask, a rank-5 broadcast view) no longer aborts on a type-creation failure, and an array written by an io stream can be read back by a program that never declared the writer&rsquo;s shape. Arrays with <code>struct</code> or <code>class</code> elements still require the reader to declare the element kind.</p>
+<h2>3. Streams, randomness, and determinism</h2>
+<p>In concurrent programs, randomness is the easiest link to break reproducibility. curand carves windows out of one global sequence using offsets; JAX uses explicit PRNG keys; the shared idea is to decouple which slice of random numbers you take from when it executes. NLang settles the window at enqueue time.</p>
+<p><strong>Stream primitives (0.14.9).</strong> The interface is four actions and one handshake: <code>tensor.device.streamCreate()</code> creates a stream, destroyed by <code>streamDestroy</code> when it is done with; <code>streamPush</code>/<code>streamPop</code> bracket a region of code whose enqueued operations all land in that stream, with nesting exactly like braces, the outermost level being the default main stream, and a surplus <code>streamPop</code> throwing; <code>streamJoin</code> arranges the handoff — the main stream&rsquo;s later operations see everything that stream wrote.</p>
+<p><strong>Private random windows.</strong> Inside a concurrent region (bracketed by <code>streamPush</code>/<code>streamPop</code>), several streams draw random numbers, and under interleaved execution there is no determined order for which stream takes which window — a common source of non-reproducibility in concurrent programs. The implementation fixes the window at enqueue time: each <code>tensor.uniform</code> inside a concurrent region gets a private, non-overlapping window of the global sequence, its position determined by enqueue order and independent of execution order, so concurrent regions never consume each other&rsquo;s random numbers.</p>
+<p><code>tensor.seed(s)</code> resets the global random-number engine. Unseeded, every run starts from an arbitrary seed; once seeded, the whole extraction sequence — the main stream&rsquo;s draws and every stream&rsquo;s private windows included — replays in the same order on every run. On the <code>cpu</code> and <code>mirror</code> back ends all stream calls are no-ops: the same program text with the same batch of draws yields the same result, and only the wall-clock time differs, so reproducibility does not depend on whether a GPU exists.</p>
+<p><code>examples/mc_streams</code>, delivered with the installer, runs four-way Monte Carlo pi estimation with the seed fixed by <code>tensor.seed(7)</code>. Two consecutive runs on this machine and a third with the <code>cpu</code> back end: all three outputs are byte-identical:</p>
+<div class="codehilite"><pre><span></span><code>pi estimate: 3.140557  (inside 3140557 of 4000000)
+</code></pre></div>
+
+<p><strong>Cross-device (0.14.11–0.14.13, 0.14.18).</strong> <code>tensor.device.deviceCount()</code> queries the number of devices, and <code>tensor.device.toDevice(a, device)</code> sends the copy to a specific device: host operands go out as uploads, device operands as cross-device copies — a direct copy when the hardware supports point-to-point, otherwise staged through pinned memory (host memory the operating system will not page out). Computation follows the operands: whichever device they reside on is where the kernel runs.</p>
+<p><code>examples/mnist_ddp</code> splits each mini-batch across the devices within every training step, all-reduces the sharded gradients by mean (each device sums and the sum goes back to every device), and then applies the SGD update for that step; with fewer than two devices available the example reports why and exits with code 90, its own exit code. 0.14.18 changed cross-device staging to a ring of 8 pinned slots: slots are lent round-robin and return to the ring when done, and the next user takes a free slot; a reclaimed group of slots waits until the tail of its stream before actually releasing, so concurrent transfers no longer fight over one slot.</p>
+<h2>4. Linux: from compiler to IDE</h2>
+<p>Porting a server-side program to Linux, three pieces of knowledge keep recurring: the POSIX process exit status carries only 8 bits, SIGPIPE kills the process by default, and TIME_WAIT holds onto a port. This port exposed each of the three in turn, and the handling is now baked into the implementation.</p>
+<p><strong>Toolchain (0.14.10).</strong> 0.14.10 ported the core toolchain to Linux: compiler, virtual machine, debugger, ncc/nvm/ndb, the standard library, and the tensor package with its CPU back end and CUDA plugin; the build uses GCC and a single-configuration CMake, with flex/bison unchanged. Acceptance ran on a machine with two RTX 4090s, covering the unit-test suites, the full end-to-end suite, a CUDA-backend tensor end-to-end subset, and single-GPU mnist training.</p>
+<p>The same version settled two network semantics: <code>SocketException.AddrInUse</code> and <code>SocketException.HostNotFound</code> carry the operating-system error number of the running platform, so one <code>errorCode</code> comparison holds on every operating system; SIGPIPE is set to ignore, and writing to an already-disconnected peer reports a catchable EPIPE error through <code>SocketException</code> without the process dying.</p>
+<p><strong>IDE (0.14.14).</strong> 0.14.14 ported the IDE to Linux: the solution tree, the editor, build and run, an embedded terminal via libvterm, and an embedded help browser via Qt WebEngine. The release artifact is a self-contained portable archive, and the widget tests run headless through Qt&rsquo;s offscreen platform plugin.</p>
+<p><strong>Findings from acceptance (0.14.16).</strong> 0.14.16 collected fixes for problems found during Linux acceptance, and two semantics were settled there: streaming sockets bind with <code>SO_REUSEADDR</code>, so TIME_WAIT left by a forcibly-closed keep-alive connection no longer stops a service from restarting immediately, while UDP keeps its strict duplicate-bind contract; and since the POSIX process exit status carries only 8 bits, e2e_runner compares exit codes at the width the operating system exposes, while Windows keeps the full width.</p>
+<h2>5. The language: additions and tightenings</h2>
+<p><strong>Enums are their own type (0.14.26).</strong> Enum values used to participate in arithmetic like integers; now arithmetic, shifts, and bitwise operations all reject enum operands. C++ separates <code>enum class</code> from the C-style <code>enum</code> for the same reason: an enum&rsquo;s type and its underlying representation are two different concepts. Ordering and equality comparisons still go by the underlying integer, string concatenation still shows member names, and <code>this</code> inside an enum method body is still the underlying integer. To get the underlying integer, <code>as</code> to <code>int</code> first.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+enum Color {
+    Red = 1,
+    Green = 2
+}
+
+int main() {
+    io.print(Color.Red + Color.Green);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>enum.n(line 10, char 14): Error: operator &#39;+&#39; is not defined for enum values; compare them or cast to their integer value first.
+</code></pre></div>
+
+<p><strong><code>is</code> type test and struct rendering (0.14.31).</strong> <code>expr is T</code> produces a bool and performs no conversion: value types match only themselves; reference objects match their own class, an ancestor class, or an interface they implement; arrays match element kind and rank; <code>null</code> matches nothing.</p>
+<p>Structs can participate in conversion to <code>string</code>, rendering as <code>Name{field=value, ...}</code> in <code>io.print</code>, string addition, <code>string</code> parameters, interpolation, <code>toString()</code>, and as elements of containers or arrays: fields appear in declaration order, strings are quoted, enums show member names, and nested structs expand recursively. Structs remain plain data; methods still live in classes.</p>
+<div class="codehilite"><pre><span></span><code>struct Point {
+    public int x;
+    public int y;
+}
+
+Point p = Point{1, 2};
+io.print(&quot;p = &quot; + p);
+io.print(p == Point{1, 2});
+
+class Base {
+}
+class Sub : Base {
+}
+Base b = Sub();
+io.print(b is Sub);
+io.print(&quot;hi&quot; is int);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>p = Point{x=1, y=2}
+true
+true
+false
+</code></pre></div>
+
+<p><strong>Reference comparison reads through <code>&amp;</code>.</strong> Reference comparison reads the value behind <code>&amp;</code>: two references are equal when the values they point to are equal, even if there are two separate storages behind them. Classes, arrays, and function handles still compare by identity. This changes the behavior of existing code; logic that judged equality by reference identity needs rewriting.</p>
+<p><strong>Interpolation accepts expressions (0.14.28, 0.14.30).</strong> Inside <code>${...}</code> the accepted content widened from bare identifiers to common expressions: member access, calls, arithmetic and comparison, generic calls; type arguments parse as ordinary expressions too; named arguments, <code>out</code> arguments, and initializer lists remain unsupported. The lexer tracks brace depth and string boundaries inside <code>${...}</code>, so strings work normally within interpolation — the double quotes in <code>${ f("ab") }</code>, character literals, comments, and nested interpolations all parse as ordinary expressions. <code>$$</code> remains the escape for a literal dollar sign, and <code>$${name}</code> yields exactly the text <code>${name}</code>.</p>
+<div class="codehilite"><pre><span></span><code>string shout(string s) {
+    return s + &quot;!&quot;;
+}
+
+int a = 1;
+io.print(&quot;${ shout(&quot;ab&quot;) }&quot;);
+io.print(&quot;${a + 2}&quot;);
+io.print(&quot;$${a}&quot;);
+io.print(&quot;${ &quot;outer ${a}&quot; }&quot;);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ab!
+3
+${a}
+outer 1
+</code></pre></div>
+
+<p><strong>Direct initialization is retired (0.14.29).</strong> The C++-style spelling <code>T name(args);</code> is no longer a declaration. It created ambiguity between function call and object declaration and interfered with parsing the first argument in top-level declarations; statements like <code>Point p(1, 2);</code> are rejected from now on. Rewrite uniformly as <code>T name = T(args);</code> — the same shape as C#, Java, Kotlin, and Swift — and the construction expression itself is unchanged.</p>
+<div class="codehilite"><pre><span></span><code>direct.n(line 10, char 10): Error: direct initialization is retired; write &#39;T name = T(args);&#39;.
+</code></pre></div>
+
+<p><strong>Subscripting a non-subscriptable type is rejected (0.14.27).</strong> For a spelling like <code>x[0]</code> whose base is a scalar, struct, class, or enum value, what used to compile and fail at runtime on an empty array handle is now rejected at compile time, naming the actual kind — <code>x[0]</code> on an <code>int</code>, for example. Assignment and compound assignment follow the same rule.</p>
+<div class="codehilite"><pre><span></span><code>sub.n(line 6, char 14): Error: subscript requires an array, string, List or Dict base, got &quot;Int32&quot;.
+</code></pre></div>
+
+<p><strong>Virtual dispatch keys on signature; overriding requires <code>override</code> (0.14.32).</strong> The key of virtual dispatch moved from &ldquo;method name&rdquo; to &ldquo;name + parameter types (including <code>&amp;</code>/<code>const</code> qualifiers) + the method&rsquo;s own type-parameter count&rdquo;: subclasses may declare same-named overloads beside an inherited virtual method, and interface implementations pair by signature. Accordingly, every override (implementing an interface method included) must say <code>override</code>: a missing <code>override</code> is a compile-time error, and an <code>override</code> with nothing to override is an error too — <code>override</code> becomes a reserved word. C++11&rsquo;s <code>override</code> and C#&rsquo;s split between <code>new</code> and <code>override</code> address the same class of problem: make the intent to override a checkable declaration instead of relying on signatures happening to match. The three protocol methods <code>toString</code>, <code>equals</code>, and <code>getHashCode</code> each have a fixed signature; same-named overloads cannot change how they dispatch.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Shape {
+    public virtual int sides() {
+        return 0;
+    }
+}
+
+class Tri : Shape {
+    public int sides() {
+        return 3;
+    }
+}
+
+int main() {
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ovr.n(line 11, char 12): Error: The method &quot;sides(): Int32&quot; overrides &quot;Shape.sides(): Int32&quot;; add the &#39;override&#39; modifier.
+    ovr.n(line 5, char 12): See also the declaration of &quot;Shape.sides(): Int32&quot;.
+</code></pre></div>
+
+<h2>6. Libraries</h2>
+<p>0.14.15 added two packages. <code>web</code> is a web framework that depends on no external components: the <code>App</code> facade, a route table with a middleware chain, sessions and session storage, static files, server-sent events, multipart forms, plus two examples that end by themselves (one initiates a request on purpose, one exits when the run finishes); the HTTP stack still contains no native code of its own, keeping the 0.13-line implementation.</p>
+<p><code>json</code> provides <code>json.parse</code> and a complete DOM: the <code>JsonValue</code> tree, node classes distinguished by <code>kind</code>, and <code>JsonException</code> naming the position and the reason of every parse failure.</p>
+<p>The same version also brought imports of compiled artifacts: an import statement can resolve a compiled <code>.npkg</code> archive directly (native library members included), and the two resolution rules are recorded in the manual — a source archive outranks a compiled one, and with several archive directories configured the first listed one wins. New in the same release: <code>fs.writeBytes</code>, <code>fs.modifiedTimeMs</code>, and <code>math.randomBytes</code> (from the operating system&rsquo;s cryptographically secure source).</p>
+<h2>Upgrade notes</h2>
+<ol>
+<li>
+<p><code>==</code>/<code>!=</code> on numeric arrays are now element-wise comparison, not identity; arrays of non-numeric element kinds still compare by identity, and <code>a == null</code> is still a null check. Code that relied on identity semantics moves to element-wise comparison or an explicit null check.</p>
+</li>
+<li>
+<p>Reference comparison reads through <code>&amp;</code>: equal pointed-to values mean equal references; classes, arrays, and function handles still compare by identity. Code that relied on reference identity for equality needs rewriting.</p>
+</li>
+<li>
+<p><code>override</code> and <code>is</code> are reserved words. Overriding a virtual or abstract method, or implementing an interface method, requires <code>override</code>; <code>toString</code>, <code>equals</code>, and <code>getHashCode</code> dispatch by their own fixed signatures, and same-named overloads cannot change that.</p>
+</li>
+<li>
+<p><code>T name(args);</code> is retired in favor of <code>T name = T(args);</code>; structs without constructors initialize with the <code>Point{1, 2}</code> initializer list.</p>
+</li>
+<li>
+<p>Enums no longer take part in arithmetic, shifts, or bitwise operations; to get the underlying integer, <code>as</code> to <code>int</code> first.</p>
+</li>
+<li>
+<p>Negative subscripts work within <code>-len</code> through <code>len-1</code>; the unit indices of gather/scatter/takeAlongAxis, <code>List.removeAt</code>, <code>charAt</code>, <code>substring</code>, and the <code>axis</code> parameter of tensor functions do not wrap.</p>
+</li>
+<li>
+<p>Subscripting a scalar, struct, class, or enum value moved from a runtime failure to a compile-time rejection.</p>
+</li>
+<li>
+<p><code>0 / a</code> throws only when some array unit is zero; big integers that traveled through the double carrier (above 2^53) now take an exact int64, and results previously rewritten are restored to exactness.</p>
+</li>
+<li>
+<p>Native modules must be rebuilt: the host ABI rises to 17 (the device-selector hook), and the artifact format stays NCU 2.36. Building the CUDA plugin needs the CUDA 12.6 toolchain and a compatible driver; the host runtime itself does not depend on a GPU.</p>
+</li>
+<li>
+<p>The tensor package split into dotted submodules starting 0.14.25, and function names must be qualified by their dotted submodule: <code>tensor.kernel.sum</code>, <code>tensor.index.where</code>, <code>tensor.device.backend()</code>; the moved function families have no old unqualified spellings left, and the package&rsquo;s root module keeps entries like <code>tensor.seed</code>, <code>tensor.uniform</code>, and <code>tensor.relu</code>.</p>
+</li>
+</ol>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+<p>The above corresponds to NLang 0.15.0; earlier versions are on the releases page.</p>]]><guid isPermaLink="true">https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/</guid></item><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 6): How to Judge Whether a Verification Result Is Trustworthy</title><link>https://dliting.github.io/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>Hand the same counterexample query to Z3 with a time limit of one millisecond per run. Out of 20 runs, 16 return <code>unsat</code> and 4 time out. Can the conclusion from those 16 runs be trusted?</p>
 <p>This part keeps the 8-bit unsigned increment example. First we look at whether timeouts affect conclusions that have already been reached; then we turn to a subtler case that is easier to miss. Even when every run answers <code>unsat</code>, a verification script can still miss the inputs where errors are most likely.</p>
 <h2>1. One Question, Two Kinds of Answer</h2>
 <p>Suppose <code>x</code> is an 8-bit unsigned integer and addition keeps only the low 8 bits. To verify that adding 1 never wraps when <code>x &lt; 255</code>, we can ask the opposite question: is there an input below 255 whose value after adding 1 comes out less than or equal to the original?</p>
@@ -3846,234 +4123,4 @@ f.show(Cat());
 <li>
 <p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
 </li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/generics-impl-4-descriptor-minting/</guid></item><item><pubDate>Sat, 14 Nov 2026 00:00:00 +0800</pubDate><title>Generic Types in NLang (Part 3): The Runtime Safety Net</title><link>https://dliting.github.io/articles/generics-impl-3-runtime-safety-net/</link><![CDATA[<p>When generics are implemented with shared code, a template needs only one set of basic metadata, yet it can produce a large number of distinct instantiations. Whether the runtime can tell those instantiations apart depends entirely on which metadata the runtime can get at.</p>
-<p>The analysis below uses NLang as an engineering sample of the dictionary route (type information kept outside the code as metadata), separating what holds for generics in general from what belongs to this sample&rsquo;s implementation alone; unfamiliar terms can be looked up in the appendix at the end. This post continues where the previous two left off:
-<a href="https://blog.csdn.net/DLite/article/details/170242246">Generic Types in NLang (Part 1): Choosing a Model</a> settled the generic model,
-<a href="https://blog.csdn.net/DLite/article/details/170657445">Generic Types in NLang (Part 2): Instantiation Sharing</a> stored the type arguments as runtime data; here we look at where that data actually gets used in the safety checks.</p>
-<h2>1. One Body of Code, Many Types</h2>
-<p>Before generics, the virtual machine&rsquo;s runtime checks came in exactly two kinds: a class cast compares class metadata (the runtime entry that describes a class, equivalent to the JVM&rsquo;s Klass or .NET&rsquo;s MethodTable), walking up the superclass chain when needed; an array subscript looks up the length, and out of range throws a catchable exception. Both are cheap — the instruction carries a table index, and the check is a table lookup plus a chain walk.</p>
-<p>The contradiction lives at the class-metadata layer. The code compiles once, so a generic template has exactly one class-metadata record at runtime; its instantiations, though, can number arbitrarily many, and <code>Box&lt;int&gt;</code> and <code>Box&lt;string&gt;</code> land on the same record. If the check stops at this layer, the two instantiations cannot be told apart: casts pass unconditionally, exceptions are caught by class metadata, and nothing distinguishes one instantiation from another.</p>
-<p>Among the implementation routes for generics, monomorphization was already discussed in the previous posts: it changes only how many copies of the code exist, not how a decision is made, and it does not change what the runtime can see, so it does not get its own column here. The three remaining routes decide which type information the runtime can see, and each answers the contradiction above in its own way:</p>
-<ul>
-<li>Erasure keeps no type arguments at runtime and admits the instantiations cannot be told apart. The check degrades to the bare class, and errors are deferred to the moment an element is actually used.</li>
-<li>Reification builds a separate runtime type per instantiation, so they are distinguishable. The check becomes &ldquo;are these two types the same one&rdquo;.</li>
-<li>The dictionary keeps one copy of the code and stores the type arguments separately as runtime data; they are distinguishable, at the price of one extra store and a table lookup.</li>
-</ul>
-<p>The three routes answer the three decision points in their own ways; the conclusions and the reasoning behind them are listed together at the end. <strong>In the NLang sample implementation, the storage scheme is as follows:</strong> one generic template registers exactly one class-metadata record, under the template&rsquo;s unqualified name, shared by all instantiations. How type arguments are represented and deduplicated was settled in <a href="https://blog.csdn.net/DLite/article/details/170657445">Generic Types in NLang (Part 2): Instantiation Sharing</a>: descriptors are organized by canonical name and interned process-wide, so equality reduces to a pointer comparison. The details unfold below, decision point by decision point.</p>
-<p>The instruction side carries two kinds of information. At positions where the compiler can spell out the complete name at compile time, it carries an index into the descriptor table, which ships with the module as its instantiation manifest; at positions whose spelling contains a type parameter that the compiler cannot resolve at compile time, it carries a type-argument binding record, and the runtime spells the name out on the spot from it.</p>
-<p>All three of these are concrete ways of working the dictionary route, and the side table among them is a table laid out cell for cell parallel to the heap, storing each object&rsquo;s type identity. &ldquo;Keep a second copy of the metadata&rdquo; is the general idea; concretely it lands two ways: the type information can attach to the object (object header, external side table), or it can stay completely unbound from the object and travel with each call as a hidden parameter. Different implementations pick different schemes.</p>
-<h2>2. Object Casts: Can the Type Arguments Be Seen?</h2>
-<p>In the downcast scenario, whether the runtime can check the generic arguments at all directly decides when a type error surfaces: does the cast itself trigger the error, or does it stay hidden until a later element read or method call?</p>
-<p>The three routes give very different answers. Erasure can only see the bare class; reification can see each instantiation, because every instantiation is itself a runtime type; the dictionary route depends on what the metadata records — record the canonical name and the arguments are findable, record only the template name and you see just the bare class.</p>
-<p>The difference is starker once the cast target itself involves a <code>T</code>. Java&rsquo;s <code>(T) o</code> compiles, but the runtime checks only against <code>T</code>&rsquo;s bound, and a bound of <code>Object</code> amounts to no check at all; C#&rsquo;s <code>(T) o</code> checks against the real type of that instantiation.</p>
-<p>The same thing written once in Java and once in C# comes out differently. The Java version compiles, and the problem waits at the read:</p>
-<div class="codehilite"><pre><span></span><code>List&lt;Integer&gt; li = new ArrayList&lt;&gt;();
-li.add(42);
-Object o = li;
-List&lt;String&gt; ls = (List&lt;String&gt;) o;   // only a compile-time warning; the cast passes at runtime
-String s = ls.get(0);                 // ClassCastException thrown here
-</code></pre></div>
-
-<p>The C# version throws right at the cast itself:</p>
-<div class="codehilite"><pre><span></span><code>List&lt;int&gt; li = new List&lt;int&gt;{42};
-object o = li;
-List&lt;string&gt; ls = (List&lt;string&gt;)o;    // InvalidCastException thrown on the spot
-</code></pre></div>
-
-<p>The whole difference comes down to whether the cast step performs the check at all.</p>
-<blockquote>
-<p>Note: inside a generic function, Go does not allow a type-assertion target to be assembled from the function&rsquo;s own type parameters; an instantiation written with fixed concrete arguments can be used in a type assertion normally.</p>
-</blockquote>
-<p>The NLang sample belongs to the &ldquo;record the canonical name and you can check&rdquo; camp. The most direct example is an instantiation whose name the compiler can spell out in full:</p>
-<div class="codehilite"><pre><span></span><code>class Box&lt;T&gt; {
-    public T value;
-    public Box(T v) { value = v; }
-}
-Box&lt;int&gt; bi = Box(7);
-Object o = bi;
-Box&lt;int&gt; same = o as Box&lt;int&gt;;          // passes, value reads back 7
-Box&lt;string&gt; other = o as Box&lt;string&gt;;   // type mismatch, cast exception thrown
-</code></pre></div>
-
-<p>When the types do not match, a cast exception is thrown, and its message shows both the expected and the actual instantiation types, not just the bare class name.</p>
-<p>The comparison never involves string comparison. <code>Box&lt;string&gt;</code>&rsquo;s spelling can be spelled out in full at compile time, so after interning it is the one and only descriptor for that name in the process, and the instruction carries nothing but its table index; the copy carried by the object being cast is read from the side table — whatever type the i-th object on the heap has, cell i of the side table stores that descriptor. The copy just read has been interned as well, so it comes down to comparing two pointers: equal passes, unequal throws.</p>
-<p>This is how &ldquo;every object carries its type identity with it&rdquo; lands in NLang. Other implementations land it differently: the JVM puts the class pointer in the object header, .NET puts the MethodTable pointer there, and both attach type identity to the object instance; Go&rsquo;s generic implementation does not put the dictionary in the object at all — it travels as a hidden parameter with the call. Location and form differ from implementation to implementation; the one common point is that the type identity has to have somewhere it can be retrieved from.</p>
-<p>One caveat about <code>as</code> in the sample language: a failed cast throws directly, close to Java&rsquo;s cast operator; C#&rsquo;s <code>as</code> returns <code>null</code> on failure for reference types, so the two do not mean the same thing — do not read the examples with C# instincts.</p>
-<p>The more complicated case is a <code>T</code> inside the cast target. Written <code>Box&lt;T&gt;</code>, where <code>T</code> is the type parameter of the generic that the cast expression sits in, the target is not settled at compile time, and the comparison reference only takes shape when the call happens:</p>
-<div class="codehilite"><pre><span></span><code>class Holder&lt;T&gt; {
-    public Object recast(Object o) { return o as Box&lt;T&gt;; }
-}
-Holder&lt;int&gt; h = Holder();
-h.recast(bi);        // passes, the object goes back out unchanged
-Holder&lt;string&gt; h2 = Holder();
-h2.recast(bi);       // type mismatch, cast exception thrown
-</code></pre></div>
-
-<p>The same method body, with the two instantiations each following its own decision path. The comparison reference only takes shape at call time, because the <code>T</code> in the target is unknowable at compile time; at such positions NLang&rsquo;s instructions carry a type-argument binding record, which says &ldquo;template name Box, type argument taken from position 0 of the frame descriptor&rdquo;.</p>
-<p>The frame descriptor arrives with the call frame. The runtime spells the comparison line out from the type-argument binding record, then compares against it. What the sharing model saves is code copies; the cost moves to execution time: every run of the same method body spells the comparison reference out once first.</p>
-<p><code>o as T</code> degrades the target to the type parameter itself. There is no instantiation descriptor to compare against now; what gets checked is the kind of the argument in <code>T</code>&rsquo;s position of the frame descriptor. If the argument is <code>int</code>, the object must be a boxed integer (boxing: turning a scalar value into a heap object), and on the way through it is unboxed (unboxing), the bare value handed straight to the <code>T</code> slot; wrong kind, cast exception.</p>
-<div class="codehilite"><pre><span></span><code>class Caster&lt;T&gt; {
-    public T value;
-    public Caster(T v) { value = v; }
-    public void keep(Object o) { value = o as T; }
-}
-Caster&lt;int&gt; c = Caster(0);
-Object n = 3;
-c.keep(n);           // passes, value equals 3 after unboxing
-Object s = &quot;ab&quot;;
-c.keep(s);           // type mismatch, cast exception thrown
-</code></pre></div>
-
-<p>The null handle is a special case: <code>null</code> casts to any type, the result is still <code>null</code>, and <code>o as T</code> passes straight through without checking kinds.</p>
-<p>The cast scenario illustrates one core rule: the granularity of runtime checking is decided by the metadata that can be read. The same trade-off logic shows up in the design of exception dispatch.</p>
-<h2>3. Exception Catching: Can Dispatch See the Type Arguments?</h2>
-<p>When a generic exception object is thrown, the question is whether exception dispatch can match catch clauses at instantiation granularity. That capability is not decided by the generic syntax itself but by which part of the metadata the matching logic reads: read only the base template&rsquo;s class metadata, and different instantiations cannot be told apart; read the instance metadata, and instantiation-granularity matching can be done.</p>
-<p>Java imposes a two-layer restriction. The first layer is on the class declaration: the language does not allow a generic class to extend <code>Throwable</code> directly or indirectly, so <code>class Boom&lt;T&gt; extends Exception {}</code> does not compile in the first place — a generic exception class cannot be built. The second layer is the shape of catch: JLS §14.20 requires the catch parameter to be a reifiable type, one whose runtime shape is fully determined. <code>List&lt;String&gt;</code> after erasure does not meet that bar, and <code>catch (List&lt;String&gt; e)</code> is rejected at compile time as well; all that passes are the bare class and forms like <code>catch (List&lt;?&gt; e)</code>. Both layers rest on the same reason: what dispatch cannot do, the language does not allow you to write.</p>
-<p>C# does the opposite, and <code>catch (Boom&lt;int&gt; e)</code> is legal. There is no ban on generic classes extending <code>Exception</code>, and reification generates an independent runtime <code>Type</code> object for every instantiation, so dispatch can read the instantiated identity — write it and the machine honors it.</p>
-<p>The dictionary route is a different situation: the descriptor already exists; the question is whether dispatch chooses to read it.</p>
-<p><strong>The NLang sample implementation makes an engineering trade-off: the instance metadata sits on the object, and the exception dispatch logic simply chooses not to read it.</strong> Dispatching by instantiation is technically possible; the cost is one more layer of metadata read on every exception match, plus an exception table that must also support registering by instantiation. So exception matching compares only class metadata, and the language layer accordingly bans catching a generic instantiation exception directly.</p>
-<p>The result is counterintuitive: the intuitive move is to fill the exception class&rsquo;s arguments and catch one instantiation on its own. The example below uses the sample language&rsquo;s <code>const class</code> syntax to declare an immutable exception class, whose fields cannot change after construction; <code>Exception</code> itself is a <code>const class</code>, and the compiler requires subclasses to declare it the same way:</p>
-<div class="codehilite"><pre><span></span><code>const class Boom&lt;T&gt; : Exception {
-    public T value;
-    public Boom(T v) { super(&quot;boom&quot;); value = v; }
-}
-try {
-    Boom&lt;string&gt; b = Boom(&quot;x&quot;);
-    throw b;
-} catch (Boom&lt;int&gt; e) {
-    // meant to handle just the int-filled one
-}
-</code></pre></div>
-
-<p>The compiler rejects <code>catch (Boom&lt;int&gt; e)</code> outright, with a message saying that exception dispatch uses only the template&rsquo;s class metadata and cannot distinguish different instantiations.</p>
-<p>The template row in that message is exactly the class-metadata record registered under the unqualified name. Dispatch compares class metadata, concretely in three steps. A try statement first compiles into an exception table whose every row registers one class-metadata number. On a throw, the object&rsquo;s own class-metadata record is compared row by row, counting a hit via the superclass chain, and the first hit takes over. A generic class has exactly one class-metadata record, the table rows hold nothing but class-metadata numbers, and no descriptor participates from start to finish — whether the copy on the object is readable has no bearing on the match.</p>
-<p>So were <code>catch (Boom&lt;int&gt; e)</code> allowed, throwing a <code>Boom&lt;string&gt;</code> would land in this catch all the same, and &ldquo;handles int only&rdquo; would be a name without the substance. The rule is not about dodging trouble; it is that the check it promises cannot actually be performed.</p>
-<p>The bare template name does not work either: <code>catch (Boom e)</code> is rejected too — a generic declaration must supply type arguments at every use position, and catch is no exception, so there is no raw-type loophole here as Java left itself. What remains legal to write in a catch is non-generic <code>Throwable</code> subclasses — the branches under <code>Exception</code> and <code>Error</code>.</p>
-<p>To catch generic exceptions, give the exception class a non-generic base class and have catch capture the base (below only the class declarations and the catch clause are listed; the try is written as usual):</p>
-<div class="codehilite"><pre><span></span><code>const class BoomBase : Exception {
-    public BoomBase(string m) { super(m); }
-}
-const class Boom&lt;T&gt; : BoomBase {
-    public T value;
-    public Boom(T v) { super(&quot;boom&quot;); value = v; }
-}
-catch (BoomBase e) {
-    // Boom&lt;int&gt;, Boom&lt;string&gt;, every instantiation lands here
-}
-</code></pre></div>
-
-<p>Dispatch walks up the superclass chain, every instantiation derives from this base, and one catch takes them all. The cost is one extra base class; and <code>e.value</code> cannot be read in the catch either, because <code>e</code>&rsquo;s static type is <code>BoomBase</code> — the base carries no type argument and has no such field on it. To separate instantiations, cast first with <code>e as Boom&lt;int&gt;</code> and then read — which invokes the cast check from the previous section, and a wrong cast still throws.</p>
-<p>When the machinery does not support some granularity, a language has three roads: improve the machinery, let users add a layer themselves, or do not offer the capability at all. NLang picks the third; catching a generic exception goes through that non-generic base class from the last paragraph.</p>
-<p>What follows: whether catching at instantiation granularity is possible is decided not by whether instance metadata exists, but by whether the exception dispatch logic chooses to read it.</p>
-<h2>4. Runtime Failures: Why Two Layers Are Necessary</h2>
-<p>Beyond casts and exception catching, the entire metadata machinery of shared-code generics depends on several runtime invariants, and that brings out one more general design principle: layer runtime errors, separating the errors left to business code from the failures internal to the runtime.</p>
-<p>After a runtime failure, two kinds of situation must first be separated: which ones allow the business program to catch and resume execution, and which ones mean the virtual machine should terminate the process outright. That boundary is set by the nature of the error itself, not by which stretch of code it happens in. Mistakes the program itself made belong to the user to catch; when the implementation&rsquo;s own invariants are broken or resources are exhausted, catching them accomplishes nothing — running on only spreads the problem.</p>
-<p>The most common move is wrapping the whole piece of logic in a <code>catch (Exception e)</code>. It can capture a cast failure, but it cannot keep the program running after a stack overflow: in Java <code>catch (Throwable)</code> really does scoop up <code>Error</code> as well, yet once caught there is usually nothing left to salvage, and the process leaves regardless. Where that line is drawn is not a matter of code style but of where responsibility belongs.</p>
-<p>NLang splits two layers. The misses above all throw cast exceptions that business code can catch: the program can catch and recover. A cast is a guess that may miss, and a miss goes through exception handling, which is part of the normal flow.</p>
-<p>The other layer is not in the exception table: one class of situation represents abnormal internal state of the virtual machine — an instruction meets stored content it did not expect, or recursion depth touches its limit. These count as internal runtime failures; the diagnostic information is aimed at the implementation&rsquo;s developers, never thrown to user code as a business exception, and the process terminates directly.</p>
-<p>The dividing line falls on &ldquo;whose mistake it is&rdquo;. A missed cast: the fault lies in the program&rsquo;s judgment or input, and after catching it the program still has something to say. Content in a slot disagreeing with the kind an instruction expects: the virtual machine itself has gone off the rails, and going further only carries the error into other objects. Recursion depth reaching its limit: resources ran out; the program did nothing wrong, but the virtual machine can no longer continue. Of the three, only the first still has room to &ldquo;keep going&rdquo;.</p>
-<p>Java layers the same landscape: the <code>Error</code> branch stands for serious problems a reasonable application should not try to catch, and within it <code>VirtualMachineError</code> subclasses specifically mark faults where the virtual machine is corrupted, its internal implementation has gone wrong, or resources are exhausted; catching and handling such faults is generally not recommended. .NET makes stack overflow a failure that cannot be caught at all. Both of their splits line up roughly with NLang&rsquo;s two layers. This line did not come out of generics; the virtual-machine field has always drawn it by the nature of the error.</p>
-<p>For this implementation of generics, this layer matters more than usual. The properties the last sections lean on — after interning, the same name means the same pointer; the side table runs cell for cell parallel to the heap; <code>T</code> slots are handled by conservative scanning — are all meant to hold always; a violation means the implementation itself is broken, not that some program was written wrong. Such violations do not surface as exceptions that can be caught; they halt directly, and the assertions in Debug builds intercept them even earlier.</p>
-<p>This layering rule is not unique to generics, but shared-code generics lean so heavily on a series of runtime invariants that the constraint becomes especially critical here.</p>
-<h2>5. Closing</h2>
-<p>Combining the three scenarios — casts, exception catching, and the layering of runtime failures — the behavior of the different implementation routes is collected in the table below:</p>
-<table>
-<thead>
-<tr>
-<th>Decision point</th>
-<th>Java (erasure)</th>
-<th>C# (reification)</th>
-<th>NLang (dictionary-route engineering sample)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Object cast: can the type arguments still be told apart</td>
-<td>only the bare class; a wrong cast surfaces at the element read</td>
-<td>each instantiation is its own runtime type, compared by type object directly</td>
-<td>compares instantiation descriptors; after interning, the same name means the same pointer</td>
-</tr>
-<tr>
-<td>Casting through a type parameter: the target contains <code>T</code> inside a generic function</td>
-<td>erased to <code>T</code>&rsquo;s bound, only the bound&rsquo;s shape is checked</td>
-<td>the runtime type is already there, look it up directly</td>
-<td>the type-argument binding record spells out the reference on the spot; when the target is just <code>T</code>, the frame descriptor&rsquo;s kind is checked</td>
-</tr>
-<tr>
-<td>catch: can you catch by instantiation</td>
-<td>reifiable types only, so instantiations cannot be written either</td>
-<td>distinguishable, so it can be written</td>
-<td>compares class metadata only, instantiations are banned</td>
-</tr>
-</tbody>
-</table>
-<p>The C# column states conclusions only; the core reason behind them is that the reification route generates independent runtime type metadata for every instantiation. So type objects can be compared directly, and writing catch by instantiation also lands on the runtime. The finer behavior is in the respective specifications; this table stops at the &ldquo;can it or can it not&rdquo; level.</p>
-<p>The same question, three answers, three bills. NLang writes the type arguments into runtime data and completes the decision at the cast itself, at the cost of reading one piece of external metadata at every decision point. Java erases the arguments, keeps the runtime overhead minimal, and can only push the cost onto element access. C# makes every instantiation a real runtime type, so the check is the most direct; reference types share code and value types each keep a copy, and the cost lands on the number of runtime types and on value-type code size.</p>
-<h3>General Takeaways</h3>
-<ol>
-<li><strong>Shared code produces the same contradiction</strong>: one body of code, many instantiations — anywhere the runtime needs to distinguish types, it hits this. The three routes are each one answer: compile more code (monomorphization), throw the type information away (erasure), keep the metadata outside the code (the dictionary).</li>
-<li><strong>How much you can tell apart depends on the data at hand</strong>: casts can see the arguments because the descriptors exist; catch cannot, because dispatch reads only class metadata. It is not a question of how strong the type system is, but of which piece of data each decision point reads.</li>
-<li><strong>The low-level machinery pushes back on the surface syntax</strong>: exception dispatch compares only class metadata, so generic exception types naturally cannot be written into catch; C# can, because the reification route produced real runtime types. A &ldquo;cannot&rdquo; at the language layer is often just a &ldquo;cannot read&rdquo; at the machinery layer.</li>
-<li><strong>Error layering is a general pattern</strong>: errors business code can handle and mismatches in the implementation itself belong to different owners. Every runtime has to draw this line, generics or not.</li>
-</ol>
-<p>This framework applies directly to several kinds of judgment: sizing what granularity frameworks like serialization, ORM, and dependency injection can actually distinguish at runtime; deciding whether a language&rsquo;s generics can support reflection needs; and when reading JVM, CLR, or Go runtime code, knowing where to look for type identity. In reverse, before choosing a route you can answer three questions first: how deep the distinctions must go, how much storage and lookup you are willing to pay for that, and on failure whether the program catches it or the virtual machine stops. Its reach has a limit too: it answers what the runtime can tell apart, and does not judge which language&rsquo;s generics are nicer to use.</p>
-<h3>NLang Sample Implementation Summary</h3>
-<ol>
-<li>Object casts compare instantiation descriptors; after interning, the same name means the same pointer. When the compiler cannot spell out the canonical name, the type-argument binding record spells it out on the spot.</li>
-<li>Exception dispatch compares class metadata only; the language layer bans catching by instantiation, and separating instantiations goes through a non-generic base class.</li>
-<li>Failures come in two layers: a missed cast throws a catchable exception; an invariant violation or exhausted resources halts the process outright.</li>
-</ol>
-<p>The decisions in these sections all read the same batch of data: the side table, the frame descriptors, the class metadata records. The storage gained no new category; the execution side only gained a batch of check points. The question asked is not &ldquo;which piece of code is running&rdquo; but &ldquo;who is this object&rdquo; — the answer rides on the object and the call frame, and the instruction carries nothing but a table index or a type-argument binding record.</p>
-<p>In sum, the three scenarios — casts, exception catching, and error layering — all confirm the core point of this post: under a shared-code generics scheme, runtime behavior is not decided by the source text alone, but by which piece of metadata each check point actually reads.</p>
-<p>One cost has not been counted: the assembling done on the spot. Every execution spells out the comparison reference once first. Whenever the call site&rsquo;s type arguments can be spelled out in full at compile time, this step could have been finished then: generate the complete descriptor at compile time and write it into the module, and the runtime is left with nothing but a pointer comparison. Getting the compiler to pre-build the instantiation for the runtime is the next thing to solve.</p>
-<h2>References</h2>
-<ul>
-<li>Java Language Specification §14.20 (try statements: the catch parameter type must be reifiable)
-<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20">https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20</a></li>
-<li>Java Language Specification §8.1.2 (a generic class may not extend Throwable directly or indirectly)
-<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2">https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2</a></li>
-<li>Oracle Java SE API: Error (serious problems a reasonable application should not try to catch)
-<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Error.html">https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Error.html</a></li>
-<li>Oracle Java SE API: VirtualMachineError (the virtual machine is corrupted or resources are exhausted)
-<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/VirtualMachineError.html">https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/VirtualMachineError.html</a></li>
-<li>Microsoft Learn: StackOverflowException (unreachable by try/catch since .NET Framework 2.0, and the process is terminated by default)
-<a href="https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception">https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception</a></li>
-</ul>
-<p><a href="https://blog.csdn.net/DLite/article/details/170242246">Generic Types in NLang (Part 1): Choosing a Model</a>
-<a href="https://blog.csdn.net/DLite/article/details/170657445">Generic Types in NLang (Part 2): Instantiation Sharing</a></p>
-<h2>Appendix: Glossary</h2>
-<blockquote>
-<p>Note: entries marked <strong>[dictionary route — NLang sample-specific]</strong> describe the current implementation of this post&rsquo;s NLang sample, not an industry-wide standard.</p>
-</blockquote>
-<ol>
-<li><strong>Cast</strong>: treating the value in a slot as another type. Going from a wider type to a narrower one is also called a downcast: only the runtime knows what the value actually is, so it needs a check.</li>
-<li><strong>Class metadata</strong>: the runtime entry that describes a class; ordinary classes are registered by fully qualified name, generic classes by the template&rsquo;s unqualified name. A generic template registers exactly one record, shared by all instantiations.</li>
-<li><strong>Side table [dictionary route — NLang sample-specific]</strong>: one host-memory table shared by the whole process, laid out cell for cell parallel to the heap&rsquo;s records: if record i on the heap is an object, cell i of the side table stores its instantiation descriptor.</li>
-<li><strong>Canonical name</strong>: the standard runtime spelling of an instantiation: the template&rsquo;s unqualified name spliced with the spellings of each type argument, with nesting and arrays folded in recursively. Two instantiations are the same type exactly when their canonical names are the same.</li>
-<li><strong>Interning</strong>: the deduplication management for descriptors: before creating one, the process-wide descriptor pool is checked, and a matching name is reused directly. After interning, the same name means the same pointer, and type equality reduces to a pointer comparison.</li>
-<li><strong>Descriptor table [dictionary route — NLang sample-specific]</strong>: the data structure that ships with the module as its instantiation-descriptor manifest; entries are canonical names or type-argument binding records, and instructions index into it. Linking merges the identical rows of each module into one.</li>
-<li><strong>Conservative scan</strong>: a scanning policy for storage whose content kind is unknown: the bytes are read both as an integer and as a possible object handle, and anything that looks like a live handle is treated as a live object — kept too long rather than collected by mistake. <code>T</code> slots use this method, because whether a bare value or a handle sits in the slot depends on the type argument.</li>
-<li><strong>Type-argument binding record [dictionary route — NLang sample-specific]</strong>: an assembly instruction carried alongside an instruction, used where the complete name cannot be spelled out at compile time; it records the template name and where each type parameter comes from, and at execution time it spells out the comparison line on the spot against the frame descriptor of the receiver or of the call frame.</li>
-<li><strong>Frame descriptor [dictionary route — NLang sample-specific]</strong>: the instantiation descriptor stored in the call-frame record. An instance method carries the receiver&rsquo;s copy; a free function or a static method reads the copy the call site put into the frame.</li>
-<li><strong>Type erasure</strong>: an implementation route for generics. The code compiles once, the type arguments are thrown away after compilation, and the runtime cannot tell <code>List&lt;String&gt;</code> from <code>List&lt;Integer&gt;</code>. Java takes this road.</li>
-<li><strong>Reification</strong>: an implementation route for generics. It generates independent runtime type metadata for every instantiation. C# shares code for reference types and generates separate implementations for value types, and in both cases each instantiation has its own runtime type object. The difference from monomorphization is one of emphasis: monomorphization duplicates code, reification produces runtime type metadata; for a generic value-type instantiation the two can happen at once.</li>
-<li><strong>Dictionary</strong>: the broad implementation family for generics. Only one copy of the code is kept, and the instantiation&rsquo;s type information lives outside as extra metadata; that metadata can sit beside the object, in the object header, or come in as a hidden call parameter. Go and some custom-built virtual machines follow this family. Beware of two same-word-different-thing traps: first, it has nothing to do with the dictionary container of key-value tables; second, the hidden parameter passed with calls in Go&rsquo;s implementation is also called a &ldquo;dictionary&rdquo; — &ldquo;dictionary&rdquo; in this post names the implementation route only.</li>
-<li><strong>Slot</strong>: the fixed-size cell the virtual machine reserves for each storage location. Scalars go straight into the slot; heap objects go in as handles.</li>
-<li><strong>Handle</strong>: a reference value pointing at an object on the heap, playing the role of a garbage-collected pointer.</li>
-<li><strong>Boxing</strong>: turning a scalar value into a heap object so it can be stored in a location made for handles.</li>
-<li><strong>Unboxing</strong>: restoring a boxed heap object to a bare value placed in a slot, the inverse of boxing.</li>
-<li><strong>Exception dispatch</strong>: the matching of a thrown exception against catch clauses: the exception table is looked up by the throw site, and the exception&rsquo;s own class-metadata record is compared against the class-metadata numbers the rows register, along the superclass chain; the first hit takes over.</li>
-<li><strong>Reifiable type</strong>: a Java term — a type whose runtime shape can be fully determined. After erasure, a parameterized type with arguments fails the test; which types may be written in a catch is delimited by exactly this line.</li>
-<li><strong>Invariant</strong>: a structural condition meant to hold true throughout execution. A violation is not a program error but an implementation defect: the virtual machine reports it and terminates directly, giving user code no chance to catch.</li>
-<li><strong>Host [dictionary route — NLang sample-specific]</strong>: the program that embeds and drives the NLang runtime. Host memory here means non-GC-managed memory the sample runtime requests from the system directly, and the side table is stored there.</li>
-</ol>
-<h2>Getting and updating</h2>
-<p>This discussion is based on NLang 0.13.x and may change.</p>
-<ul>
-<li>
-<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
-</li>
-<li>
-<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
-</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/generics-impl-3-runtime-safety-net/</guid></item></channel></rss>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/generics-impl-4-descriptor-minting/</guid></item></channel></rss>

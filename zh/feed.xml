@@ -173,7 +173,284 @@ x &gt;= 0 unsat
 <li><a href="https://microsoft.github.io/z3guide/programming/Z3%20Python/Introduction/#machine-arithmetic">Z3官方指南：位向量与有符号、无符号运算</a>。</li>
 <li><a href="https://z3prover.github.io/api/html/classz3py_1_1_solver.html">Z3 Python接口：Solver</a>，可查阅<code>check()</code>、<code>model()</code>与<code>reason_unknown()</code>。</li>
 <li>Bjorn Poonen，<a href="https://math.mit.edu/~poonen/slides/h10.pdf">Hilbert&rsquo;s Tenth Problem</a>，介绍Hilbert第十问题及其历史。</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/</guid></item><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（五）：用几行代码验证一个函数</title><link>https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>给一个8位无符号整数加一，结果一定比原数大吗？输入254，结果是255。输入255，如果只保留低8位，结果就回绕到了0。</p>
+</ul>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/</guid></item><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>NLang 0.15.0发布：GPU张量后端与Linux移植</title><link>https://dliting.github.io/zh/articles/nlang-0-15-0-gpu-tensor-and-linux/</link><![CDATA[<p>NLang 0.14.1到0.15.0的更新集中在两条主线上。</p>
+<p>第一条是张量计算的设备后端：新增CUDA后端，把张量运算放到GPU上执行，程序文本无需修改，没有GPU的机器仍在CPU上计算。围绕同一套设备抽象，张量运算补齐了一批能力：逐元素比较产出掩码、按位置清单选择、稳定排序与去重计数、散射累加、切片写入与视图上的复合更新、批量矩阵乘。负下标在语言中全面生效；流编排与私有随机数窗口使多流并发程序的结果不受执行交错影响，播种后可逐字节重放。</p>
+<p>第二条是Linux移植：编译器、虚拟机、调试器、标准库与IDE全部可用。</p>
+<p>语言层面另有一批改动：新增<code>is</code>类型测试、结构体默认渲染、字符串插值接受表达式；同时收紧多处规则——枚举不再是整数类型，重写必须写<code>override</code>，直接初始化不再支持，对不可下标的类型做下标访问改为编译期拒绝。</p>
+<p>下文先讲设备后端与张量运算（第一至第三节），再讲Linux移植（第四节），最后是语言层面与库（第五、六节）。破坏性变化的迁移做法集中在文末的升级须知。</p>
+<h2>一、设备后端：换插件，不换程序</h2>
+<p>在GPU上执行张量计算，内核本身并不难写，难的是同一份程序如何同时适应有无GPU的机器。主流做法是分层：核心运行时只认统一的设备接口，与厂商相关的部分做成可替换的后端。PyTorch把这类分层放在dispatcher里，ONNX Runtime称为执行提供者，NLang的做法是把整个后端做成一个插件库。</p>
+<p><strong>插件架构（0.14.1）。</strong> CUDA后端是一个独立的动态库（Windows上为<code>nlang_tensor_cuda.dll</code>，Linux上为<code>.so</code>），构造、逐元素、归约、矩阵乘这些操作全部由它在设备上执行。宿主运行时从不链接GPU驱动，因此不带插件的安装在无GPU的机器上无需任何配置即可运行。将来接入另一类加速器（例如ROCm/HIP）时，只需在同一目录放入新的插件库，核心代码不必改动。</p>
+<p><strong>后端选择。</strong><code>nvm --tensor-backend=NAME</code>与环境变量<code>NLANG_TENSOR_BACKEND</code>接受<code>cpu</code>、<code>mirror</code>、<code>cuda</code>、<code>auto</code>四个取值，命令行旗标优先于环境变量。<code>mirror</code>是在宿主内存上模拟设备语义的自检后端，用于在没有GPU的机器上核查设备无关契约。默认值为<code>auto</code>：探测已安装的设备后端，选用第一个驱动能够启动的；没有任何可用后端时静默回退到<code>cpu</code>。</p>
+<p>显式指定<code>cuda</code>而插件不存在时，进程快速失败、不回退，在程序开始前退出。取值写错时两条途径的行为不同：命令行旗标直接拒绝启动，环境变量向stderr输出一行警告，然后在<code>cpu</code>上继续运行。下面的示例使用POSIX shell：</p>
+<div class="codehilite"><pre><span></span><code>$ nvm --tensor-backend=cud backend.ncu
+nvm: invalid --tensor-backend value &#39;cud&#39; (cpu|mirror|cuda|auto)
+
+$ NLANG_TENSOR_BACKEND=cud nvm backend.ncu
+tensor: unknown backend &#39;cud&#39; — running on cpu
+</code></pre></div>
+
+<p><code>tensor.device.backend()</code>报告当前生效的后端名，程序可以据此确认实际使用的后端，避免<code>auto</code>静默回退到CPU而无人察觉。0.14.25起Windows安装包默认携带插件，该插件只在<code>auto</code>选中<code>cuda</code>时被加载；无GPU的机器上驱动探测失败，插件不会进入进程，因此一份安装包可以同时服务两类机器。</p>
+<p><strong>驻留。</strong> GPU编程首先要回答的问题是数据放在哪一侧内存：宿主内存由CPU寻址，设备内存只有内核能直接访问，阵列所在的一侧称为驻留（residency）。设备后端启用时，<code>int</code>、<code>long</code>、<code>float</code>、<code>double</code>四种数值元素种类的阵列直接建立在设备上；<code>byte</code>/<code>ubyte</code>阵列属于I/O缓冲，始终留在宿主内存。</p>
+<p><code>tensor.device.toDevice(a)</code>与<code>tensor.device.toHost(a)</code>显式搬运一份副本，驻留已经相符时返回阵列自身而不是新副本，因此对返回值的写入会同时体现在两侧。两个函数都可以无条件调用。驻留状态不一致的操作数进入内核计算时抛出异常，指明两侧的状态与需要补做的搬运。</p>
+<p><strong>异步执行。</strong> 设备操作把内核排进队列后立即返回，一串操作连成流水线，不再为每次操作付出一次同步等待。结果保证在观测点就绪，观测点包括元素访问、打印与序列化、<code>toHost</code>/<code>toDevice</code>和标量归约。整数除零、gather的负索引、oneHot的越界标签值这类错误不受排队影响，仍在操作处同步抛出，异常类与消息和宿主路径完全一致。</p>
+<p>访问设备驻留的阵列时，每一次下标访问都要跨设备边界搬运单个元素（PyTorch与CuPy语义相同），热点循环应写成张量操作而非元素循环。<code>examples/mnist_mlp</code>的设备端训练耗时从10.7秒缩短到3.0秒（同一台机器上连续两次计时，3.6倍）；宿主路径结果逐位不变，耗时也与加设备后端之前相同（1.52秒）。</p>
+<p><strong>状态与错误契约（0.14.4）。</strong> 六个设备钩子（分配、清零、释放、上传拷贝、下载拷贝、同步）返回与厂商无关的状态记录，状态取值为ok、内存不足、坏索引、除零、故障，并附带出错的单元与厂商提供的静态说明文本。厂商错误码不越过共享头文件，虚拟机在调用点把失败状态翻译成对应的语言异常，状态类别到异常族的映射集中在一处。</p>
+<p>执行期无法上报的故障（例如垃圾回收清扫中的一次释放失败）存入一个粘滞寄存器，此后每个观测点先排空它，再执行自己的动作，故障因此不会被静默丢弃。0.14.4之前存在一个失败被丢弃的窗口：一次搬运失败后，如果程序后续只执行打印，故障就丢失了。该窗口现已关闭。</p>
+<p><strong>内存分配与搬运（0.14.5）。</strong> 手写的设备内存池已移除，改用CUDA的流序分配器<code>cudaMallocAsync</code>/<code>cudaFreeAsync</code>：申请与释放排进流队列，像内核一样有序，同一队列内的复用由驱动自身的串行化保证。手写池曾把<code>cudaMalloc(0)</code>返回的NULL误判为内存不足，这类问题随它的移除一并消失。超过64KiB的整阵列搬运（<code>toDevice</code>/<code>toHost</code>）走一条中转流，与计算流上已排队的内核重叠执行，事件握手保证消费顺序。</p>
+<h2>二、张量运算：逐元素循环不再必要</h2>
+<p>在NumPy里，<code>a &gt; 0</code>产出布尔掩码，<code>a[a &gt; 0]</code>是布尔筛选，按索引清单取值才是gather。三种写法名字相近而语义不同，混用是常见的错误来源。NLang的做法是把掩码统一按位置清单解释，读这类代码时需要留意。本节片段假设已导入<code>io</code>与<code>tensor</code>及其子模块。</p>
+<p><strong>比较运算符产出掩码（0.14.2）。</strong> 数值阵列上的<code>==</code>、<code>!=</code>、<code>&gt;</code>、<code>&gt;=</code>、<code>&lt;</code>、<code>&lt;=</code>逐元素比较，产出int的0/1掩码，任一侧可以是标量。<code>tensor.kernel.sum(a &gt; 0)</code>统计正数个数，<code>tensor.index.where</code>按掩码选值，relu、计数、清零这些过去要写循环的算法都不再需要循环。</p>
+<p>下标写入<code>a[indices] = values</code>在秩1数值阵列上按位置清单一次写入，比较产出的掩码也按位置清单解释，因此<code>a[a &gt; 0] = 0</code>清零的是阵列中第0号与第1号位置，而不是所有正数元素。按条件改写要用<code>where</code>，例如<code>a = tensor.index.where(a &gt; 0, 0, a)</code>；位置清单只适合代码中确实持有索引清单的场合。下面同一段程序在<code>cpu</code>与<code>cuda</code>两个后端下的输出逐字节相同：</p>
+<div class="codehilite"><pre><span></span><code>import io;
+import tensor;
+import tensor.kernel;
+import tensor.index;
+
+int main() {
+    int[] a = [-2, 3, -1, 4];
+    io.print(a &gt; 0);
+    io.print(tensor.kernel.sum(a &gt; 0));
+    double[] f = [-1.0, 2.0, 0.5];
+    io.print(tensor.index.where(f &gt; 0, f, 0.0));
+    a[a &gt; 0] = 0;
+    io.print(a);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 1, 0, 1]
+2
+[0, 2, 0.5]
+[0, 0, -1, 4]
+</code></pre></div>
+
+<p>同一版本还改了一处语义：数值阵列的<code>==</code>/<code>!=</code>过去做恒等比较（两个名字指同一张阵列即为真），现在改为逐元素比较。非数值元素种类的阵列仍做恒等比较，<code>a == null</code>仍是空值检查。</p>
+<p><strong>散射累加（0.14.7）。</strong><code>tensor.index.scatterAdd</code>与就地版<code>scatterAddInto</code>按索引把值累加进目标阵列，重复索引的值求和。梯度回传中把同一位置的多个贡献相加，是这种累加的典型用法。设备路径用原子操作累加，宿主路径串行累加；整数结果两条路径一致，浮点累加受求和顺序影响，跨后端比对时需要按容差比较。越界索引抛出指明原因的异常，不做环绕。</p>
+<div class="codehilite"><pre><span></span><code>int[] grad = [0, 0, 0, 0];
+tensor.index.scatterAddInto(grad, [0, 0, 2], [5, 7, 1]);
+io.print(grad);   // [12, 0, 1, 0]：索引0收到5+7
+</code></pre></div>
+
+<p><strong>排序、去重与选择（0.14.6、0.14.7、0.14.21）。</strong><code>tensor.index.sort</code>与<code>argsort</code>按指定轴排序，轴方向上的每条线各自独立排；排序稳定、升序，浮点阵列的NaN排在线的末尾。<code>argsort</code>返回每条线的置换次序：秩1阵列把它作为索引交给<code>gather</code>即得到排好的阵列；更高秩的阵列把它连同原阵列和轴交给<code>tensor.index.takeAlongAxis</code>（逐线计算<code>out[line, k] = a[line, indices[line, k]]</code>，对应NumPy的<code>take_along_axis</code>），同样得到排好的阵列。</p>
+<p><code>unique</code>与<code>uniqueCounts</code>返回阵列展平后排序去重的值，以及与值一一对应的计数。下标读取也接受一维<code>int[]</code>索引：秩1数值阵列上<code>a[indices]</code>产出<code>out[i] = a[indices[i]]</code>的新副本，与写入形式<code>a[indices] = values</code>共用同一套位置清单。由于结果是副本，<code>a[indices][0] = v</code>这类写入不会作用于原阵列，这一点与NumPy的高级索引一致。</p>
+<div class="codehilite"><pre><span></span><code>int[] a = [3, 1, 2, 1];
+io.print(tensor.index.sort(a, 0));
+io.print(tensor.index.argsort(a, 0));
+io.print(tensor.index.unique(a));
+io.print(tensor.index.uniqueCounts(a));
+
+int[] b = [50, 30, 40];
+io.print(b[[2, 0]]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[1, 1, 2, 3]
+[1, 3, 2, 0]
+[1, 2, 3]
+[2, 1, 1]
+[40, 50]
+</code></pre></div>
+
+<p><strong>切片写入（0.14.8、0.14.17、0.14.19）。</strong> 下标赋值语句接受切片段，<code>m[0:2, 1:3] = blk</code>经切片视图直接写入基底阵列，视图的形状、步幅与可写性统一由读路径的归一化、校验与驻留状态决定。落在广播轴上的视图只读，对其赋值会抛出异常；广播轴指长度为1、在运算中被拉伸到另一侧长度的维度，配对规则见下文。</p>
+<p>视图上可以直接做复合赋值，<code>m[1, :] += row</code>，基底与下标片段各自只求值一次。整数标量下标折进视图，<code>m[:, 1] = v</code>可以整列替换。赋值右值放宽到广播兼容：每一维要么相等，要么其中一个是1，按右对齐配对，与运算符的广播规则一致。</p>
+<div class="codehilite"><pre><span></span><code>int[,] m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+int[,] blk = [[10, 11], [12, 13]];
+m[0:2, 1:3] = blk;
+io.print(m);
+m[1, :] += [100, 100, 100];
+io.print(m[1, :]);
+io.print(m[-1, 0:2]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[[1, 10, 11], [4, 12, 13], [7, 8, 9]]
+[104, 112, 113]
+[7, 8]
+</code></pre></div>
+
+<p><strong>批量矩阵乘（0.14.23）。</strong> 秩3及以上的矩阵乘操作数把矩阵放在最后两维，之前的维构成批维度；两侧的批维度按右对齐广播配对，一份秩2权重就能与一整批输入逐一相乘。批维度的长度要么相等，要么其中一个是1。操作数为秩1时抛出指明原因的异常，提示改用<code>dot</code>。</p>
+<div class="codehilite"><pre><span></span><code>int[,] w = [[1, 2], [3, 4]];
+int[,,] batch = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]];
+int[,,] q = tensor.kernel.matmul(batch, w);
+io.print(q[0, 0, 0] + &quot; &quot; + q[1, 0, 0]);   // 7 23
+</code></pre></div>
+
+<p><strong>负下标位置（0.14.22）。</strong> 语言中每个下标位置都接受负值：<code>a[-1]</code>是末元素，<code>s[-1]</code>是末字节，<code>m[-1, 0:2]</code>是末行，合法区间为<code>-len</code>到<code>len-1</code>，越界抛出可捕获的<code>IndexOutOfBoundsException</code>。索引的目标是数据载荷而不是阵列位置的场合不适用负值：gather/scatter/takeAlongAxis的单元索引、<code>List.removeAt</code>、<code>charAt</code>、<code>substring</code>、张量函数的<code>axis</code>参数保持严格区间。</p>
+<p><strong>除法的两处修复与中间类型修复。</strong> 0.14.1纠正了标量反向除法的两处错误。<code>2 / a</code>遇到零单元时，此前两个后端都会异常终止：宿主侧触发硬件除法故障（除零陷阱），设备侧发生一次越界写。现在改为逐单元抛出<code>DivByZeroException</code>。<code>0 / a</code>的判零此前按“标量是否为零”抛出异常，而<code>0 / a</code>中标量是被除数，真正的除数是阵列单元，现在只有某个单元为零时才抛。</p>
+<div class="codehilite"><pre><span></span><code>int[] b = [3, 2];
+io.print(0 / b);                  // [0, 0]：合法
+int[] a = [0, 2];
+try {
+    io.print(2 / a);
+} catch (Exception e) {
+    io.print(&quot;caught: &quot; + e.message);
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 0]
+caught: tensor.div: integer division by zero
+</code></pre></div>
+
+<p>0.14.2还修了中间类型：整型标量（如<code>long</code>）进入标量比较、<code>where</code>或<code>scatter</code>内核时，此前经由double载体传递（标量送进内核时的中间类型），超过2^53的值被静默改写，9007199254740993变成9007199254740992；现在改用精确的int64载体，已在两个后端的端到端测试中验证。</p>
+<p><strong>运行期产出的阵列形状免声明（0.14.24）。</strong> 虚拟机装载程序时预注册阵列类型：可走io流的12种标量元素种类加<code>string</code>，每个秩各一套。程序中即使没有写出对应秩的张量结果（例如秩3的比较掩码、秩5的广播视图），也不会因类型创建失败而中止；io流写入的阵列，读方程序即使没有声明写方的形状也能读回。<code>struct</code>或<code>class</code>元素的阵列仍要求读方声明元素种类。</p>
+<h2>三、流、随机数与确定性</h2>
+<p>并行程序里，随机数是最容易破坏可复现性的一环。curand用offset在一条全局序列上划分窗口，JAX用显式的PRNG key，共同思路是让“取哪一段随机数”与“何时执行”解耦。NLang在入队时完成窗口分配。</p>
+<p><strong>流原语（0.14.9）。</strong> 这套接口由四个动作和一个握手组成：<code>tensor.device.streamCreate()</code>创建一条流，用完由<code>streamDestroy</code>销毁；<code>streamPush</code>/<code>streamPop</code>括住一段代码，其间排入的操作都落进这条流，嵌套规则与花括号一致，最外层是默认的主流，多余的<code>streamPop</code>会抛出异常；<code>streamJoin</code>安排交接，主流随后的操作可以看到那条流写入的全部结果。</p>
+<p><strong>随机数的私有窗口。</strong> 并发段（<code>streamPush</code>/<code>streamPop</code>括住的代码）里，多条流各自取用随机数，交错执行时哪条流先取走哪段窗口没有确定顺序，这是并发程序不可复现的常见来源。实现方式是在入队时确定窗口：并发段里的<code>tensor.uniform</code>分配到一份私有、互不重叠的全局序列窗口，窗口位置由入队顺序决定，与执行顺序无关，并发段之间不会互相消耗随机数。</p>
+<p><code>tensor.seed(s)</code>重置全局随机数引擎。引擎未播种时每次运行从任意种子出发，播种之后，整条抽取序列（主流抽取与各流私有窗口都包括在内）每次运行按原次序重放。在<code>cpu</code>与<code>mirror</code>后端上所有流调用都是空操作，同一程序文本、同一批随机数得到同一结果，只有实际耗时不同，可复现性与设备是否存在无关。</p>
+<p>随安装包交付的<code>examples/mc_streams</code>实现四路蒙特卡洛π估计，以<code>tensor.seed(7)</code>固定种子。在本机连续运行两次，再以<code>cpu</code>后端运行第三遍，三次输出逐字节相同：</p>
+<div class="codehilite"><pre><span></span><code>pi estimate: 3.140557  (inside 3140557 of 4000000)
+</code></pre></div>
+
+<p><strong>跨设备（0.14.11~0.14.13、0.14.18）。</strong><code>tensor.device.deviceCount()</code>查询设备数量，<code>tensor.device.toDevice(a, device)</code>把副本送到指定设备：宿主操作数走上传，设备操作数走跨设备拷贝，硬件支持点对点直连时直接拷贝，否则经锁页内存（不会被操作系统换出的宿主内存）中转。计算跟着操作数走，操作数驻留在哪台设备，内核就在哪台设备上执行。</p>
+<p><code>examples/mnist_ddp</code>在每个训练步内按设备数量切分小批量，分片梯度按均值做全归约（all-reduce，各设备求和后发回每台设备），随后对该步做SGD更新；可用设备不足两块时，示例报告原因并以退出码90结束，这是示例自定义的退出码。0.14.18把跨设备中转改为8个锁页槽的环形周转：槽位轮流出借、用完回到环上，下一个使用者取空闲槽；被回收的槽位组要排到所属流的流尾才真正释放，并发搬运不再竞争同一个槽位。</p>
+<h2>四、Linux：从编译器到IDE</h2>
+<p>把服务端程序迁移到Linux，有三条知识会反复出现：POSIX的进程退出状态只传递8位，SIGPIPE默认会终结进程，TIME_WAIT会占住端口。这次移植逐一暴露了这三种情况，并把相应的处理方式固化进了实现。</p>
+<p><strong>工具链（0.14.10）。</strong> 0.14.10把核心工具链移植到Linux，覆盖编译器、虚拟机、调试器、ncc/nvm/ndb、标准库，以及带CPU后端和CUDA插件的张量包；构建使用GCC与单配置CMake，flex/bison不变。验收在一台带两块RTX 4090的机器上完成，范围包括单元测试套件、全量端到端测试、CUDA后端的张量端到端子集和单卡mnist训练。</p>
+<p>同一版本定型了两处网络语义：<code>SocketException.AddrInUse</code>与<code>SocketException.HostNotFound</code>取运行平台的操作系统错误号，同一份<code>errorCode</code>比较写法在每个操作系统上都成立；SIGPIPE置为忽略，向已断开的对端写入时经<code>SocketException</code>报告可捕获的EPIPE错误，进程不会因此终结。</p>
+<p><strong>IDE（0.14.14）。</strong> 0.14.14把IDE移植到Linux：解决方案树、编辑器、构建与运行、libvterm嵌入终端、Qt WebEngine嵌入帮助浏览器。发布制品是自包含的便携归档，控件测试经Qt的offscreen平台插件无头运行。</p>
+<p><strong>验收发现的问题（0.14.16）。</strong> 0.14.16集中修复了Linux验收发现的问题，其中两处语义由此确定：流式套接字以<code>SO_REUSEADDR</code>绑定，强关保活连接留下的TIME_WAIT不再阻止服务立刻重启，UDP保留严格的重复绑定契约；POSIX的进程退出状态只传递8位，e2e_runner按操作系统可见的宽度比对退出码，Windows保留完整宽度。</p>
+<h2>五、语言层面：新增与收紧</h2>
+<p><strong>枚举是独立类型（0.14.26）。</strong> 枚举值此前可以像整数一样参与运算，现在算术、移位、位运算都拒绝枚举操作数。C++把<code>enum class</code>与C风格的<code>enum</code>分开，针对的是同一个问题：枚举的类型与其底层表示本就是两个不同的概念。顺序比较与相等比较仍按底层整数值进行，字符串拼接仍显示成员名，枚举方法体内的<code>this</code>仍是底层整数。需要底层整数值时，先用<code>as</code>转换到<code>int</code>。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+enum Color {
+    Red = 1,
+    Green = 2
+}
+
+int main() {
+    io.print(Color.Red + Color.Green);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>enum.n(line 10, char 14): Error: operator &#39;+&#39; is not defined for enum values; compare them or cast to their integer value first.
+</code></pre></div>
+
+<p><strong><code>is</code>类型测试与结构体渲染（0.14.31）。</strong><code>expr is T</code>的结果是bool，不产生任何转换：值类型只匹配自身；引用对象匹配其所属的类、祖先类或所实现的接口；阵列匹配元素种类与秩；<code>null</code>与任何类型都不匹配。</p>
+<p>结构体可以参与向<code>string</code>的强制转换，在<code>io.print</code>、字符串相加、<code>string</code>形参、插值、<code>toString()</code>以及容器或阵列元素这些场合都渲染成<code>Name{field=value, ...}</code>：字段按声明顺序排列，字符串加引号，枚举显示成员名，嵌套结构体递归展开。结构体仍然是纯数据，方法写在类里。</p>
+<div class="codehilite"><pre><span></span><code>struct Point {
+    public int x;
+    public int y;
+}
+
+Point p = Point{1, 2};
+io.print(&quot;p = &quot; + p);
+io.print(p == Point{1, 2});
+
+class Base {
+}
+class Sub : Base {
+}
+Base b = Sub();
+io.print(b is Sub);
+io.print(&quot;hi&quot; is int);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>p = Point{x=1, y=2}
+true
+true
+false
+</code></pre></div>
+
+<p><strong>引用比较按值判等。</strong> 引用比较会透过<code>&amp;</code>读取背后的值：两个引用只要所指的值相等即为相等，即使背后是两份存储。类、阵列、函数句柄仍按恒等比较。这条改动会改变已有代码的行为，依赖引用同一性判等的逻辑需要改写。</p>
+<p><strong>插值接受表达式（0.14.28、0.14.30）。</strong><code>${...}</code>内的内容从只认标识符放宽为常见表达式：成员访问、调用、算术与比较、泛型调用都可以用，类型实参也按普通表达式解析；命名实参、<code>out</code>实参和初始化列表仍不支持。词法器在<code>${...}</code>内跟踪花括号深度与字符串边界，因此插值内部可以照常使用字符串，<code>${ f(“ab”) }</code>中的双引号、字符字面量、注释和嵌套插值都按普通表达式解析。<code>$$</code>仍是字面美元符的转义，<code>$${name}</code>得到的就是文本<code>${name}</code>。</p>
+<div class="codehilite"><pre><span></span><code>string shout(string s) {
+    return s + &quot;!&quot;;
+}
+
+int a = 1;
+io.print(&quot;${ shout(&quot;ab&quot;) }&quot;);
+io.print(&quot;${a + 2}&quot;);
+io.print(&quot;$${a}&quot;);
+io.print(&quot;${ &quot;外层 ${a}&quot; }&quot;);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ab!
+3
+${a}
+外层 1
+</code></pre></div>
+
+<p><strong>直接初始化不再支持（0.14.29）。</strong> C++风格的<code>T name(args);</code>写法不再是声明。这种写法曾造成“函数调用还是对象声明”的歧义，干扰顶层声明中第一个参数的解析；<code>Point p(1, 2);</code>这类语句今后会被拒绝。现在统一改写为<code>T name = T(args);</code>，与C#、Java、Kotlin、Swift同形，构造表达式本身没有变化。</p>
+<div class="codehilite"><pre><span></span><code>direct.n(line 10, char 10): Error: direct initialization is retired; write &#39;T name = T(args);&#39;.
+</code></pre></div>
+
+<p><strong>对不可下标的类型做下标访问将被拒绝（0.14.27）。</strong> 对<code>x[0]</code>这类写法，如果基底是标量、结构体、类或枚举的值，此前编译通过、运行期在空阵列句柄上失败；现在编译期直接拒绝并指明实际种类，例如对<code>int</code>做<code>x[0]</code>。赋值与复合赋值适用同一条规则。</p>
+<div class="codehilite"><pre><span></span><code>sub.n(line 6, char 14): Error: subscript requires an array, string, List or Dict base, got &quot;Int32&quot;.
+</code></pre></div>
+
+<p><strong>虚分派按签名，重写必须写<code>override</code>（0.14.32）。</strong> 虚分派的键从“方法名”改成“名字+参数类型（含<code>&amp;</code>/<code>const</code>限定）+方法自身类型参数个数”：子类可以在继承来的虚方法旁声明同名重载，接口实现按签名配对。相应地，所有重写（包括实现接口方法）必须写<code>override</code>：缺少<code>override</code>是编译期错误，<code>override</code>找不到对应的被重写方法也是错误，<code>override</code>成为保留字。C++11的<code>override</code>与C#区分<code>new</code>和<code>override</code>解决的是同一类问题：让重写意图成为可被检查的声明，而不依赖签名恰好一致。<code>toString</code>、<code>equals</code>、<code>getHashCode</code>三个协议方法各有固定签名，同名重载不能改变它们的分派。</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Shape {
+    public virtual int sides() {
+        return 0;
+    }
+}
+
+class Tri : Shape {
+    public int sides() {
+        return 3;
+    }
+}
+
+int main() {
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ovr.n(line 11, char 12): Error: The method &quot;sides(): Int32&quot; overrides &quot;Shape.sides(): Int32&quot;; add the &#39;override&#39; modifier.
+    ovr.n(line 5, char 12): See also the declaration of &quot;Shape.sides(): Int32&quot;.
+</code></pre></div>
+
+<h2>六、库</h2>
+<p>0.14.15新增两个包。<code>web</code>是不依赖外部组件的web框架：<code>App</code>门面、路由表与中间件链、会话与会话存储、静态文件、服务器发送事件、multipart表单，附带两个会自动结束的示例（一个主动发起请求，一个运行结束即退出）；HTTP栈仍然不含自己编写的native代码，沿用0.13系的实现。</p>
+<p><code>json</code>提供<code>json.parse</code>和完整的DOM：<code>JsonValue</code>树、按<code>kind</code>区分的各节点类，<code>JsonException</code>指明每一处解析失败的位置与原因。</p>
+<p>同一版本还提供了编译产物的导入：导入语句可以直接解析编译好的<code>.npkg</code>档案（含native库成员），两条解析规则已记入手册——源码档案优先于编译档案，配置了多个档案目录时取先列出的那个。同时新增的还有<code>fs.writeBytes</code>、<code>fs.modifiedTimeMs</code>和<code>math.randomBytes</code>（取操作系统的密码学安全随机源）。</p>
+<h2>升级须知</h2>
+<ol>
+<li>
+<p>数值阵列的<code>==</code>/<code>!=</code>现在是逐元素比较，不再是恒等比较；非数值种类的阵列仍按恒等比较，<code>a == null</code>仍是空值检查。依赖恒等语义的代码改为逐元素比较或显式判空。</p>
+</li>
+<li>
+<p>引用比较会透过<code>&amp;</code>读取背后的值，所指值相等即为相等；类、阵列、函数句柄仍按恒等比较。依赖引用同一性判等的代码需要改写。</p>
+</li>
+<li>
+<p><code>override</code>与<code>is</code>成为保留字。重写虚方法、抽象方法或实现接口方法必须写<code>override</code>；<code>toString</code>、<code>equals</code>、<code>getHashCode</code>三个协议方法按各自固定签名分派，同名重载不能改变它们的分派。</p>
+</li>
+<li>
+<p><code>T name(args);</code>不再支持，改为<code>T name = T(args);</code>；无构造器的结构体用<code>Point{1, 2}</code>初始化列表。</p>
+</li>
+<li>
+<p>枚举不再参与算术、移位、位运算，需要底层整数值时先用<code>as</code>转换到<code>int</code>。</p>
+</li>
+<li>
+<p>负下标在<code>-len</code>到<code>len-1</code>区间内生效；gather/scatter/takeAlongAxis的单元索引、<code>List.removeAt</code>、<code>charAt</code>、<code>substring</code>、张量函数的<code>axis</code>参数不环绕。</p>
+</li>
+<li>
+<p>标量、结构体、类与枚举值做下标访问，从运行期失败改为编译期拒绝。</p>
+</li>
+<li>
+<p><code>0 / a</code>只在阵列单元含零时抛出；经double载体的大整数（大于2^53）改走精确int64，此前被静默改写的结果将恢复精确。</p>
+</li>
+<li>
+<p>native模块需要重编：宿主ABI升至17（设备选择器钩子），产物格式仍为NCU 2.36。CUDA插件构建需要CUDA 12.6工具链与兼容驱动，宿主运行时自身不依赖GPU。</p>
+</li>
+<li>
+<p>张量包自0.14.25拆分为点分子模块，函数名需按点分模块限定书写：<code>tensor.kernel.sum</code>、<code>tensor.index.where</code>、<code>tensor.device.backend()</code>；被移动的函数族不再有旧的无限定名写法，包的根模块仍保留<code>tensor.seed</code>、<code>tensor.uniform</code>、<code>tensor.relu</code>这类入口。</p>
+</li>
+</ol>
+<h2>仓库和下载</h2>
+<ul>
+<li>
+<p>仓库：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+<p>以上对应NLang 0.15.0；更早的版本见releases页面。</p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/nlang-0-15-0-gpu-tensor-and-linux/</guid></item><item><pubDate>Thu, 31 Dec 2026 00:00:00 +0800</pubDate><title>程序验证基础（五）：用几行代码验证一个函数</title><link>https://dliting.github.io/zh/articles/verification-05-ten-lines-no-overflow/</link><![CDATA[<p>给一个8位无符号整数加一，结果一定比原数大吗？输入254，结果是255。输入255，如果只保留低8位，结果就回绕到了0。</p>
 <p>把输入限制在0到254，能否让计算机证明结果一定更大？本篇用几行Python代码把这个问题交给Z3，再做两次对照实验。去掉输入限制，Z3找到了反例255。恢复限制，只改一下比较运算符，它却给出了127。</p>
 <h2>一、从函数到反例查询</h2>
 <p>沿用上一篇的加一函数<code>inc</code>。下面是伪代码，<code>u8</code>表示8位无符号整数，加法结果按模256回绕。</p>
@@ -3832,242 +4109,4 @@ f.show(Cat());
 </ul>
 <p>文中示例与描述对应NLang 0.13.x。反汇编输出取自NLang 0.13.24，指令偏移和表下标可能随编译版本变化。</p>
 <p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
-<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/generics-impl-4-descriptor-minting/</guid></item><item><pubDate>Sat, 14 Nov 2026 00:00:00 +0800</pubDate><title>泛型实现启示（三）：运行时安全网</title><link>https://dliting.github.io/zh/articles/generics-impl-3-runtime-safety-net/</link><![CDATA[<p>当泛型采用共享代码实现时，模板仅需一套基础元数据，但却会产生大量不同的泛型实例。运行时能否区分这些泛型实例，完全取决于运行时可以访问到哪些元数据。
-下文以 NLang 作为字典（元数据外置）路线的工程样本展开分析，区分泛型通用原理与该样本的特有实现，陌生名词可查阅文末附录。承接前两篇：
-<a href="https://blog.csdn.net/DLite/article/details/170242246">《泛型实现启示（一）：模型的选择》</a>确定了泛型模型，
-<a href="https://blog.csdn.net/DLite/article/details/170657445">《泛型实现启示（二）：实例化共享》</a>把类型实参存成运行时数据；这里看这批数据在安全检查里实际用在哪些地方。</p>
-<h2>一、一份代码，多个类型</h2>
-<p>泛型之前，虚拟机的运行时检查只有两类：类转型比对类记录（class metadata，运行时里描述一个类的条目，相当于 JVM 的 Klass、.NET 的 MethodTable），必要时沿超类链往上走；数组下标查长度，越界抛可捕获的异常。两类都便宜 —— 指令带着表下标，比对就是查表加走链。</p>
-<p>矛盾出在类记录这一层。代码只编一份，一个泛型模板在运行时就只有一条类记录；它的泛型实例却可以有任意多个，<code>Box&lt;int&gt;</code>和<code>Box&lt;string&gt;</code>落在同一条记录上。检查只做到这一层，两类泛型实例就分不开：转型一律放行，异常一律按类记录接住，分不出是哪个泛型实例。</p>
-<p>泛型的几条实现路线里，单态化在前几篇已经讨论过：它只改代码份数、不改判定方式，也不改变运行时能看见什么，所以这里不单独占一列。剩下三条路线决定运行时能看见哪些类型信息，对上面这个矛盾各有各的答法：</p>
-<ul>
-<li>擦除：运行时不留类型实参，承认分不开。检查退化到裸类，错误推迟到真正使用元素的那一刻。</li>
-<li>具现：按泛型实例造出各自独立的运行时类型，分得开。检查落到 “这两个类型是不是同一个”。</li>
-<li>字典：代码只一份，类型实参另存成运行时数据，分得开，代价是多一份存储和查表。</li>
-</ul>
-<p>三条路线对三个判定点各有各的答法，结论和依据放到文末一并列出。<strong>在NLang这个样本实现中，其存储方案如下：</strong> 一个泛型模板只登记一条类记录，用模板的非限定名，全部泛型实例共用。类型实参怎么表示、怎么去重，<a href="https://blog.csdn.net/DLite/article/details/170657445">《泛型实现启示（二）：实例化共享》</a>已经定下：描述符按规范拼写组织，进程级驻留，相等化简成指针比较。细节后面按判定点展开。</p>
-<p>指令侧带两类信息。编译期能完整拼出拼写的位置，带描述符表下标，表随模块存放实例化清单；拼写里含类型参数、编译期拼不出的位置，带一份类型参数绑定记录，运行时照着它现拼。</p>
-<p>这三样都是字典路线的具体落法，其中旁表是一张与堆逐格并行、存对象类型身份的表。“另存一份元数据” 是通用思路，具体有两种落法：类型信息可以附着在对象上（对象头、外置旁表），也可以完全不绑定对象，以隐藏参数随调用传递。不同实现会选择不同方案。</p>
-<h2>二、对象转型：能查到类型实参吗</h2>
-<p>向下转型场景下，运行时是否能够校验到泛型实参，直接决定类型错误的暴露时机：错误是在转型操作当场触发，还是推迟到后续读取元素、调用方法时才显现。</p>
-<p>三条路线的答案差别很大。擦除只能查到裸类；具现能查到泛型实例，每个泛型实例本身就是运行时类型；字典要看元数据里记了什么 —— 记了规范拼写就能查到，只记模板名就只查到裸类。</p>
-<p>变成转型目标里的<code>T</code>，差别更明显。Java 的<code>(T) o</code>编译能过，运行时只按<code>T</code>的上界查，上界是<code>Object</code>就等于没查；C# 的<code>(T) o</code>查的是那个泛型实例真正的类型。</p>
-<p>同一件事在 Java 和 C# 里各写一段，结果不同。Java 这一段编译能过，问题留到取值：</p>
-<div class="codehilite"><pre><span></span><code>List&lt;Integer&gt; li = new ArrayList&lt;&gt;();
-li.add(42);
-Object o = li;
-List&lt;String&gt; ls = (List&lt;String&gt;) o;   // 编译仅警告，转型运行时放行
-String s = ls.get(0);                 // 此处抛出 ClassCastException
-</code></pre></div>
-
-<p>C# 这一段，同一句转型当场就抛：</p>
-<div class="codehilite"><pre><span></span><code>List&lt;int&gt; li = new List&lt;int&gt;{42};
-object o = li;
-List&lt;string&gt; ls = (List&lt;string&gt;)o;    // 当场抛出 InvalidCastException
-</code></pre></div>
-
-<p>差别全出在转型这一步做不做校验。</p>
-<blockquote>
-<p>补充：Go 在泛型函数内部，不允许在类型断言目标中使用函数自身的类型参数组装泛型实例；写死具体实参的泛型实例则可以正常做类型断言。</p>
-</blockquote>
-<p>在NLang样本实现中属于 “记了规范拼写就能查” 这一档。最直接的例子，是拼写在编译期就能完整拼出的泛型实例：</p>
-<div class="codehilite"><pre><span></span><code>class Box&lt;T&gt; {
-    public T value;
-    public Box(T v) { value = v; }
-}
-Box&lt;int&gt; bi = Box(7);
-Object o = bi;
-Box&lt;int&gt; same = o as Box&lt;int&gt;;          // 通过，value读回7
-Box&lt;string&gt; other = o as Box&lt;string&gt;;   // 类型不匹配抛出转型异常
-</code></pre></div>
-
-<p>当类型不匹配时会抛出转型异常，异常信息会同时展示期望与实际的泛型实例类型，而非仅展示裸类名称。</p>
-<p>比对不涉及字符串比较。<code>Box&lt;string&gt;</code>的拼写在编译期就能完整拼出，驻留之后是进程里唯一一条描述符，指令只带它的表下标；被转对象身上那份从旁表里读 —— 堆里第 i 个对象是什么类型，旁表第 i 格就存哪份描述符。读出来的那份也驻留过，两个指针一比：等就过，不等就抛。</p>
-<p>这就是 “对象随身带一份类型身份” 在NLang里的落法。别家的落点并不相同：JVM 把类指针放在对象头，.NET 放 MethodTable 指针，两者都把类型身份附着在对象实例上；Go 的泛型实现不把字典放进对象，而是作为隐藏参数随调用传递。位置和形态各家不同，共同点只有一条：类型身份得先有一份能被取到的地方。</p>
-<p>需要注意样本语言中<code>as</code>运算符的行为：落空会直接抛出异常，行为和Java强制转型相近；C#的<code>as</code>对引用类型落空返回<code>null</code>，二者语义并不相同，阅读示例不要直接套用C#的直觉。</p>
-<p>更复杂的情况是转型目标里带有<code>T</code>。目标写成<code>Box&lt;T&gt;</code>，<code>T</code>是转型表达式所在泛型的类型参数，编译期定不下来，比对参照要到调用时才成形：</p>
-<div class="codehilite"><pre><span></span><code>class Holder&lt;T&gt; {
-    public Object recast(Object o) { return o as Box&lt;T&gt;; }
-}
-Holder&lt;int&gt; h = Holder();
-h.recast(bi);        // 通过，对象原样递出去
-Holder&lt;string&gt; h2 = Holder();
-h2.recast(bi);       // 类型不匹配抛出转型异常
-</code></pre></div>
-
-<p>同一段方法体，两个泛型实例各走各的判定。参照要到调用时才成形，因为目标里的<code>T</code>编译期不可知；NLang 这类位置的指令带着类型参数绑定记录，记录里写的是 “模板名 Box，类型实参取帧描述符的第 0 位”。</p>
-<p>帧描述符随调用帧一起带进来。运行时对着类型参数绑定记录把比对行拼出来，再拿去比。共享模型省下的是代码份数，代价挪到了执行期：同一个方法体每执行一次，都要先拼一次比对参照。</p>
-<p><code>o as T</code>把目标退化成类型参数本身。这时没有泛型实例描述符可比，查的是帧描述符里<code>T</code>那一位实参的种类。实参是<code>int</code>，对象就得是个装箱（boxing，把标量值转成堆对象）的整数，通过时顺手拆箱（unboxing），裸值直接交给<code>T</code>槽；种类对不上，抛出转型异常。</p>
-<div class="codehilite"><pre><span></span><code>class Caster&lt;T&gt; {
-    public T value;
-    public Caster(T v) { value = v; }
-    public void keep(Object o) { value = o as T; }
-}
-Caster&lt;int&gt; c = Caster(0);
-Object n = 3;
-c.keep(n);           // 通过，拆箱后value等于3
-Object s = &quot;ab&quot;;
-c.keep(s);           // 类型不匹配抛出转型异常
-</code></pre></div>
-
-<p>空句柄是特例：<code>null</code>转型到任何类型都成立，结果还是<code>null</code>，<code>o as T</code>也一样直通，不查种类。</p>
-<p>转型场景体现一条核心规律：运行时校验粒度由可读取的元数据决定。同样的权衡逻辑，也体现在异常分派的设计上。</p>
-<h2>三、异常捕获：分派能看见类型实参吗</h2>
-<p>抛出泛型异常对象时，异常分派是否可以按照泛型实例粒度去匹配 catch 子句。该能力并不由泛型语法本身决定，而是取决于异常匹配逻辑读取哪一部分元数据：如果仅读取基础模板类元数据，则无法区分不同泛型实例；如果可以获取实例元数据，则能够完成实例粒度匹配。</p>
-<p>Java 这一侧是两层限制。第一层在类声明上：语言不允许泛型类直接或间接继承<code>Throwable</code>，所以 <code>class Boom&lt;T&gt; extends Exception {}</code> 这种写法本身编译就过不了，泛型异常类根本造不出来。第二层才是 catch 的形态：JLS §14.20 要求 catch 参数是可具现（reifiable）类型，也就是运行时形态能完整定下来的类型，<code>List&lt;String&gt;</code>擦除之后不满足这条，<code>catch (List&lt;String&gt; e)</code>编译同样被拒；能过关的只剩裸类和<code>catch (List&lt;?&gt; e)</code>这类写法。两层理由同一个：分派做不到的事，语言就不允许这样写。</p>
-<p>C# 相反，<code>catch (Boom&lt;int&gt; e)</code>合法。这里没有禁止泛型类继承<code>Exception</code>的限制，而具现机制为每一个泛型实例生成了独立的运行时<code>Type</code>对象，分派读得到实例化身份，写出来就能兑现。</p>
-<p>字典路线的情况不同：描述符已经存在，问题在于分派要不要读它。</p>
-<p><strong>在NLang样本实现中做了工程权衡：实例元数据就在对象身上，异常分派逻辑却选择不读。</strong> 按泛型实例分派技术上做得到，代价是每次异常匹配多读一层元数据，异常表还得支持按泛型实例登记；因此异常匹配仅比对模板类元数据，语言层面随之禁止直接捕获泛型实例异常。</p>
-<p>结果反直觉：直觉做法是给异常类填上实参，单独接住某一个泛型实例。下面示例使用该样本语言的<code>const class</code>语法定义不可变异常类，字段在构造之后不再改动；<code>Exception</code>本身就是<code>const class</code>，编译器要求子类照样声明：</p>
-<div class="codehilite"><pre><span></span><code>const class Boom&lt;T&gt; : Exception {
-    public T value;
-    public Boom(T v) { super(&quot;boom&quot;); value = v; }
-}
-try {
-    Boom&lt;string&gt; b = Boom(&quot;x&quot;);
-    throw b;
-} catch (Boom&lt;int&gt; e) {
-    // 想单独处理填int的那个
-}
-</code></pre></div>
-
-<p>编译器会直接拒绝<code>catch (Boom&lt;int&gt; e)</code>这种写法，提示异常分派仅使用模板类记录，无法区分不同泛型实例。</p>
-<p>消息里的 template row 就是按非限定名登记的类记录。异常分派比的是类记录，具体走三步。try 语句先编译成一张异常表，每一行登记一个类记录号。抛出时，拿对象身上的类记录逐行去比，沿超类链往上算命中，第一条命中的接管。泛型类的类记录只有一条，表行里也只有类记录号，分派从头到尾没有描述符参与 —— 对象身上那份读不读得到，都不影响命中。</p>
-<p>所以假如放行<code>catch (Boom&lt;int&gt; e)</code>，抛<code>Boom&lt;string&gt;</code>会照样落进这个 catch，“只管 int” 名不副实。规则不是怕麻烦，是写出来的判定做不到。</p>
-<p>裸模板名也不行：<code>catch (Boom e)</code>同样被拒，泛型声明在每个使用位置都要给类型实参，catch 不例外 ——Java 留的原类型（raw type）口子这里没有。能写进 catch 的只剩非泛型的 Throwable 子类 ——<code>Exception</code>和<code>Error</code>各自的分支。</p>
-<p>要接住泛型异常，做法是给异常类加一个非泛型基类，catch 捕获基类（下面只列类声明和 catch 子句，try 照常写）：</p>
-<div class="codehilite"><pre><span></span><code>const class BoomBase : Exception {
-    public BoomBase(string m) { super(m); }
-}
-const class Boom&lt;T&gt; : BoomBase {
-    public T value;
-    public Boom(T v) { super(&quot;boom&quot;); value = v; }
-}
-catch (BoomBase e) {
-    // Boom&lt;int&gt;、Boom&lt;string&gt;，全部泛型实例都进这里
-}
-</code></pre></div>
-
-<p>分派沿超类链往上走，每个泛型实例都从这个底座派生，一个 catch 全接住。代价是多一层基类；catch 里也读不到<code>e.value</code>，因为<code>e</code>的静态类型是<code>BoomBase</code>，底座不带类型实参，身上没这个字段。要分泛型实例，得先<code>e as Boom&lt;int&gt;</code>转过去再读 —— 走的是上一节的转型判定，转错了照样抛异常。</p>
-<p>机制不支持某个粒度时，语言有三条路：放宽机制，让使用者自己补一层，或者不提供这个能力。NLang 选第三条，要接住泛型异常，得靠上一段那个非泛型基类中转。</p>
-<p>由此可见，并不在于是否已经存在实例元数据，而在于异常分派逻辑是否选择读取这份元数据，决定能否按泛型实例粒度做异常捕获。</p>
-<h2>四、运行时失败：为什么必须分两层</h2>
-<p>除转型、异常捕获之外，共享泛型整套元数据机制依赖若干运行时不变量，由此引出另一项通用设计原则：运行时错误分层，区分哪些错误交由业务处理，哪些属于运行时内部故障。</p>
-<p>运行时出现异常之后，要先区分两类情况：哪些允许业务程序捕获并恢复执行，哪些需要虚拟机直接终止进程。这条边界由错误本身的性质决定，和错误发生在哪一段代码没有关系。程序自身犯的错该让使用者接住；实现自身的不变量被破坏、资源耗尽，接住也没有意义 —— 继续跑只会让问题扩散。</p>
-<p>最常见的写法是用一个<code>catch (Exception e)</code>包住整段逻辑。它能捕获转型失败，却无法在栈溢出之后让程序继续执行：Java 里<code>catch (Throwable)</code>确实能把<code>Error</code>也接住，可接住之后多数情况什么也补救不了，进程该走还是走。这条线划在哪，不是代码风格问题，是责任归属问题。</p>
-<p>NLang 分两层。上面那些落空都抛业务可捕获的转型异常，程序可以 catch、可以恢复：转型是一句可能落空的猜测，落空了走异常处理，属于正常流程。</p>
-<p>另一层不在异常表里：一类情形代表虚拟机内部状态异常，例如指令遇到不符合预期的存储内容、递归深度触及上限。这类属于运行时内部故障，相关诊断信息面向实现开发者，不会作为业务异常抛给用户代码，进程会直接终止。</p>
-<p>分界线落在 “错的是谁”。转型落空，错在程序的判断或输入，接住之后程序还有话可说；槽里的内容和指令预期的种类对不上，说明虚拟机自己走坏了，再走下去只会把错误带进别的对象；递归深度碰到上限则是资源不够，程序本身没有写错，但虚拟机已经无法继续执行。三种情形里，只有第一种还有 “接着走” 的余地。</p>
-<p>Java 对同样的局面分层：<code>Error</code>这一支代表合理的应用不该试图捕获的严重问题，其中<code>VirtualMachineError</code>子类专门标记虚拟机已损坏、内部实现出错或资源耗尽这类故障；这类故障一般不建议应用程序捕获处理。.NET 把栈溢出做成 catch 不到的失败。两家的分法，与 NLang 这两层大致对得上。这条线不是泛型带出来的，虚拟机领域一直按错误性质这样划。</p>
-<p>对泛型这套实现，这层尤其要紧。这几节依赖的几条性质 —— 描述符驻留后同拼写即同指针、旁表与堆逐格并行、<code>T</code>槽按保守扫描处理 —— 都要求恒真；一旦违例，说明实现自己坏了，不是程序哪里写错。这类违例不表现为接得住的异常，而是直接停机；Debug 构建里的断言还会更早把它们拦下来。</p>
-<p>这套分层规则并非泛型所独有，但共享式泛型高度依赖一系列运行时不变量，因此该约束显得尤其关键。</p>
-<h2>五、结语</h2>
-<p>综合转型、异常捕获、运行时失败分层三个场景，不同实现路线的行为整理为下表：</p>
-<table>
-<thead>
-<tr>
-<th>判定点</th>
-<th>Java（擦除）</th>
-<th>C#（具现）</th>
-<th>NLang（字典路线工程样本）</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>对象转型：还能不能分辨类型实参</td>
-<td>只认裸类，错转到取元素时才暴露</td>
-<td>每个泛型实例是独立运行时类型，直接比类型对象</td>
-<td>比实例化描述符，驻留后同拼写即同指针</td>
-</tr>
-<tr>
-<td>类型参数转型：泛型函数内目标含<code>T</code>怎么办</td>
-<td>擦除到<code>T</code>的上界，只看上界形态</td>
-<td>运行时类型已在，直接查</td>
-<td>类型参数绑定记录现场拼参照；目标就是<code>T</code>时查帧描述符的种类</td>
-</tr>
-<tr>
-<td>catch：能不能按泛型实例捕获</td>
-<td>限定可具现类型，同样写不了实例化</td>
-<td>分得开，可以写</td>
-<td>只比类记录，禁止写实例化</td>
-</tr>
-</tbody>
-</table>
-<p>C# 这一列只给结论，背后的核心原因是：具现路线为每一个泛型实例生成独立的运行时类型元数据。所以能直接比类型对象、能按泛型实例写 catch 也落在运行时。更细的行为要看各自规范，这张表停在 “能不能” 这一层。</p>
-<p>同一个问题，三种解法，三项开销。NLang 把类型实参写进运行时数据，判定在转型当场完成，代价是每处判定都要读一份外置元数据。Java 擦掉了实参，运行时开销最小，只能把开销推到取元素上。C# 让每个泛型实例都成为运行时真类型，检查最直接；引用类型共享代码、值类型各留一份副本，代价落在运行时类型数量和值类型的代码体积上。</p>
-<h3>通用技术启示</h3>
-<ol>
-<li><strong>共享代码会引出同一个矛盾</strong>：代码一份、泛型实例多个，凡是运行时需要区分类型的地方都会撞上它。三条路线各是一种答法 —— 多编代码（单态化）、丢掉类型信息（擦除）、把元数据外置（字典）。</li>
-<li><strong>能分辨多少，取决于手上有什么数据</strong>：转型能查到实参，是因为有描述符；catch 查不到，是因为分派只读类记录。不是类型系统强弱的问题，是判定点读哪份数据的问题。</li>
-<li><strong>底层机制会反向约束上层语法</strong>：异常分派只比类记录，泛型异常就天然写不进 catch；C# 能写，是因为具现路线造出了运行时真类型。语言层的 “不能”，往往只是机制面的 “读不到”。</li>
-<li><strong>错误分层是通用范式</strong>：业务可处理的错误和实现自身的失配，归不同的人管。任何运行时都要划这条线，不只是泛型。</li>
-</ol>
-<p>这套框架可以直接用于几类判断：估序列化、ORM、依赖注入这类框架在运行时到底分辨得到什么粒度；判断一门语言的泛型能不能撑起反射需求；读 JVM、CLR、Go 运行时代码时，知道该去哪找类型身份。反过来，选型时可以先回答三个问题：要分辨到哪一层、愿意为此付多少存储和查表、失败让程序接还是让虚拟机停。它的适用范围也有边界：回答的是运行时能分辨什么，不评价哪门语言的泛型更好用。</p>
-<h3>NLang样本实现小结</h3>
-<ol>
-<li>对象转型比实例化描述符，驻留之后同拼写即同指针；编译期拼不出规范拼写时，用类型参数绑定记录现场拼。</li>
-<li>异常分派只比类记录，语言层禁止按泛型实例捕获，要分泛型实例得靠非泛型基类中转。</li>
-<li>失败分两层：转型落空抛可捕获异常；不变量违例、资源耗尽直接停机。</li>
-</ol>
-<p>这几节的判定读的是同一批数据：旁表、帧描述符、类记录。存储没有新增类别，执行侧只多了一批检查点。问的不是 “在执行哪段代码”，而是 “这个对象是谁”—— 答案贴在对象和调用帧上，指令只带表下标或类型参数绑定记录。</p>
-<p>综上，转型、异常捕获、错误分层三个场景共同印证本文核心：在共享代码泛型体系下，运行时行为并不单纯由语法字面决定，而是取决于各个检查点实际读取哪一部分元数据。</p>
-<p>还有一项开销没有计入：现场拼装的那部分。每次执行都要先拼一次比对参照。只要调用点的类型实参在编译期就能完整拼出，这一步本可以在编译期做完：在编译期生成完整描述符并写进模块，运行时只剩指针比对。怎么让编译器替运行时把实例化提前造出来，是下一步要解决的事。</p>
-<h2>参考</h2>
-<ul>
-<li>Java Language Specification §14.20（try 语句：catch 参数类型必须是可具现类型）
-<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20">https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20</a></li>
-<li>Java Language Specification §8.1.2（泛型类不得直接或间接继承 Throwable）
-<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2">https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.2</a></li>
-<li>Oracle Java SE API：Error（合理的应用不应试图捕获的严重问题）
-<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Error.html">https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Error.html</a></li>
-<li>Oracle Java SE API：VirtualMachineError（虚拟机已损坏或资源耗尽）
-<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/VirtualMachineError.html">https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/VirtualMachineError.html</a></li>
-<li>Microsoft Learn：StackOverflowException（从.NET Framework 2.0 起 try/catch 抓不到，相应进程默认终止）
-<a href="https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception">https://learn.microsoft.com/en-us/dotnet/api/system.stackoverflowexception</a></li>
-</ul>
-<p><a href="https://blog.csdn.net/DLite/article/details/170242246">《泛型实现启示（一）：模型的选择》</a>
-<a href="https://blog.csdn.net/DLite/article/details/170657445">《泛型实现启示（二）：实例化共享》</a></p>
-<h2>附录：术语</h2>
-<blockquote>
-<p>注意：标记【字典路线‑NLang样本构件】的条目，属于本文样本目前NLang的实现方式，并非全行业通用标准。</p>
-</blockquote>
-<ol>
-<li><strong>转型（cast）</strong>：把一个槽里的值按另一个类型来看待。从宽类型转到窄类型也叫向下转型（downcast）：值实际是什么只有运行时知道，需要检查。</li>
-<li><strong>类记录（class metadata）</strong>：运行时里描述一个类的条目，普通类按全限定名登记，泛型类按模板的非限定名登记。一个泛型模板只登记一条，全部泛型实例共用。</li>
-<li><strong>旁表（side table）【字典路线‑NLang样本构件】</strong>：全进程共用的一张宿主内存表，与堆的记录逐格并行：堆里第 i 个记录是对象，旁表第 i 格存它的实例化描述符。</li>
-<li><strong>规范拼写（canonical name）</strong>：泛型实例在运行时的标准写法：模板的非限定名拼上各类型实参的拼写，嵌套与数组递归拼入。两个泛型实例是否相同，就定义为规范拼写是否相同。</li>
-<li><strong>驻留（intern）</strong>：描述符的去重管理：新建前先查进程级的描述符池，同拼写直接复用。驻留之后，同拼写即同指针，类型相等化简为指针比较。</li>
-<li><strong>描述符表（descriptor table）【字典路线‑NLang样本构件】</strong>：随模块存放实例化描述符清单的数据结构，条目是规范拼写或类型参数绑定记录，指令带下标取用。链接把各模块相同的行合并成一条。</li>
-<li><strong>保守扫描（conservative scan）</strong>：对内容种类未知的存储位置的扫描方式：把这些字节同时当成整数和可能的对象句柄看，像活对象句柄就按活对象处理，宁可多留也不误回收。<code>T</code>槽用这个方法，因为槽里放裸值还是句柄，取决于类型实参。</li>
-<li><strong>类型参数绑定记录（type-argument binding record）【字典路线‑NLang样本构件】</strong>：带在指令旁边的组装说明，用在编译期拼不出整份拼写的位置；它记模板名和每个类型参数的来源，执行时对着接收者或调用帧的帧描述符现场拼出比对行。</li>
-<li><strong>帧描述符（frame descriptor）【字典路线‑NLang样本构件】</strong>：存在调用帧记录里的那一位实例化描述符。实例方法携带接收者身上的那份；自由函数和静态方法读调用点送进帧的那份。</li>
-<li><strong>擦除（type erasure）</strong>：泛型的一条实现路线。代码只编一份，编译后类型实参被丢掉，运行时分不清<code>List&lt;String&gt;</code>和<code>List&lt;Integer&gt;</code>。Java 走这条。</li>
-<li><strong>具现（reification）</strong>：泛型实现路线。为每一个泛型实例生成独立的运行时类型元数据。C# 对引用类型共享代码、值类型生成独立实现，两种情形都各有独立的运行时类型对象。与单态化的区别在于侧重不同：单态化复制代码，具现造运行时类型元数据；泛型的值类型实例两者可以同时发生。</li>
-<li><strong>字典（dictionary）</strong>：泛型实现大类。代码只保留一份，实例类型信息作为额外元数据外置；元数据可以放在对象旁、对象头，或者作为隐藏调用参数传入。Go、部分自研虚拟机采用该大类方案。注意两处同词不同物：一是它与键值表那种字典容器无关；二是 Go 实现里随调用传递的那个隐藏参数也叫 “字典”，本篇的 “字典” 只指实现路线。</li>
-<li><strong>槽（slot）</strong>：虚拟机给每个存储位置预留的固定大小一格。标量直接放进槽里，堆对象放的是句柄。</li>
-<li><strong>句柄（handle）</strong>：指向堆上对象的引用值，作用相当于一个受垃圾回收管理的指针。</li>
-<li><strong>装箱（boxing）</strong>：把标量值转成堆对象，让它能存进只放句柄的位置。</li>
-<li><strong>拆箱（unboxing）</strong>：把装箱的堆对象还原成裸值放进槽里，装箱的反操作。</li>
-<li><strong>异常分派（exception dispatch）</strong>：抛出的异常和 catch 子句的匹配过程：按抛出位置查异常表，拿异常身上的类记录和表行登记的类记录号沿超类链比对，第一条命中接管。</li>
-<li><strong>可具现类型（reifiable）</strong>：Java 术语，运行时形态能完整定下来的类型。擦除之后，带实参的参数化类型不合格；catch 能写哪些类型就按这条线划。</li>
-<li><strong>不变量（invariant）</strong>：执行期间应当恒真的结构条件。违例不是程序错误而是实现缺陷，虚拟机直接抛出并终止运行，不给用户代码捕获的机会。</li>
-<li><strong>宿主（host）【字典路线‑NLang样本构件】</strong>：嵌入并驱动 NLang 运行时的程序。宿主内存指本样本运行时直接向系统申请的非GC管理内存，旁表就存放在这里。</li>
-</ol>
-<p>内容基于 NLang 0.13.x 版本，以后可能发生变化。
-仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a>
-版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
-<hr />
-<h3>本轮相对上一版的改动</h3>
-<ol>
-<li><strong>单态化不再展开</strong>：第一章只留一句&rdquo;前几篇已经讨论过、只改代码份数、不占一列&rdquo;，删掉原有的括注解释。</li>
-<li><strong>Go 类型断言</strong>：改为准确的&rdquo;泛型函数内不能用函数自身类型参数构造断言目标&rdquo;，固定实参的实例可以断言。</li>
-<li><strong>Go 类型身份</strong>：删掉&rdquo;思路是同一个：类型身份跟着对象走&rdquo;这一误述，改为明确区分 JVM/.NET 附着对象、Go 走隐藏参数两条路。</li>
-<li><strong>Java 异常</strong>：补上第一层限制，泛型类本身不得继承 <code>Throwable</code>，<code>class Boom&lt;T&gt; extends Exception</code> 编译即失败；catch 可具现性限制是第二层。</li>
-<li><strong>C# 异常</strong>：说明 C# 不禁止泛型类继承 Exception，能写 catch 的依据是每个实例有独立运行时 Type 对象。</li>
-<li><strong>Java Error 表述</strong>：改为 <code>Error</code> 是大类、<code>VirtualMachineError</code> 专指虚拟机损坏/资源耗尽/内部实现错误。</li>
-<li><strong>表格表头</strong>：<code>专栏样本</code> → <code>工程样本</code>。</li>
-<li><strong>结语句</strong>：<code>依据是同一条</code> → <code>背后的核心原因是</code>。</li>
-<li><strong>元数据外置</strong>：明确两种落法（附着对象 / 隐藏参数），不再混在&rdquo;字典路线&rdquo;一种说法里。</li>
-<li><strong>附录</strong>：具现与单态化改为侧重区分；字典词条拆清两处同词不同物；标记说明去掉了&rdquo;专栏&rdquo;字样。</li>
-<li><strong>参考区</strong>：新增 JLS §8.1.2，支撑泛型类不得继承 Throwable 这一条事实。</li>
-</ol>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/generics-impl-3-runtime-safety-net/</guid></item></channel></rss>
+<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/generics-impl-4-descriptor-minting/</guid></item></channel></rss>

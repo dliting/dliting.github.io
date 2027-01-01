@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port · DLite's Blog</title>
+<meta name="description" content="The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads. The first is a device backend for tensor computation: a new CUDA backend moves ten">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23fbbf24'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="canonical" href="https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/">
+<meta property="og:site_name" content="DLite's Blog">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port · DLite's Blog">
+<meta property="og:description" content="The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads. The first is a device backend for tensor computation: a new CUDA backend moves ten">
+<meta property="og:url" content="https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="DLite's Blog RSS" href="/feed.xml">
+<link rel="stylesheet" href="../../../assets/css/site.css">
+<link rel="stylesheet" href="../../../assets/css/pygments.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <a class="brand" href="/">DLite's Blog</a>
+    <nav><a href="/">Home</a><a href="/articles/">Articles</a><a href="/about/">About</a><a href="/zh/">中文</a><a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <article class="post">
+    <header class="post-head">
+      <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/nlang/">NLang</a> · 2027-01-01 ·
+        19 min read <a class="langpill on" href="/zh/articles/nlang-0-15-0-gpu-tensor-and-linux/">中文版</a></p>
+      <h1>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port</h1>
+    </header>
+    
+    <p>The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads.</p>
+<p>The first is a device backend for tensor computation: a new CUDA backend moves tensor operations onto the GPU, with no change to the program text, and machines without a GPU still compute on the CPU. Around the same device abstraction, the tensor operations gained a batch of capabilities: element-wise comparisons that produce masks, selection by position list, stable sorting and dedup-with-counts, scatter-add, slice writes with compound updates on views, and batched matrix multiply. Negative subscripts now work in every subscript position in the language; stream orchestration with private random-number windows makes multi-stream concurrent programs immune to execution interleaving — seed once and the result replays byte for byte.</p>
+<p>The second is the Linux port: compiler, virtual machine, debugger, standard library, and IDE are all available.</p>
+<p>The language itself gained a batch of changes as well: a new <code>is</code> type test, default struct rendering, and string interpolation that accepts expressions; at the same time several rules were tightened — enums are no longer integer types, overriding must say <code>override</code>, direct initialization is retired, and subscripting a type that cannot be subscripted is now rejected at compile time.</p>
+<p>Sections 1–3 cover the device backend and tensor operations, section 4 the Linux port, and sections 5–6 the language and the libraries. How to migrate the breaking changes is concentrated in the upgrade notes at the end.</p>
+<h2>1. Device backends: swap the plugin, not the program</h2>
+<p>Running tensor computation on a GPU, the kernel itself is not the hard part; the hard part is how one program serves both kinds of machine, with and without a GPU. The mainstream answer is layering: the core runtime knows only a unified device interface, and everything vendor-specific becomes a swappable back end. PyTorch puts this layering in a dispatcher, ONNX Runtime calls it execution providers; NLang makes the entire backend a plugin library.</p>
+<p><strong>Plugin architecture (0.14.1).</strong> The CUDA backend is a standalone dynamic library (<code>nlang_tensor_cuda.dll</code> on Windows, <code>.so</code> on Linux), and construction, element-wise operations, reductions, and matrix multiply all execute on the device through it. The host runtime never links a GPU driver, so an install without the plugin runs on a GPU-less machine with no configuration at all. Onboarding another class of accelerator later (ROCm/HIP, say) means dropping a new plugin library into the same directory; the core code does not change.</p>
+<p><strong>Backend selection.</strong> <code>nvm --tensor-backend=NAME</code> and the environment variable <code>NLANG_TENSOR_BACKEND</code> accept four values — <code>cpu</code>, <code>mirror</code>, <code>cuda</code>, <code>auto</code> — and the command-line flag outranks the environment variable. <code>mirror</code> is a self-check back end that simulates device semantics over host memory, used to verify the device-independent contracts on machines with no GPU. The default is <code>auto</code>: probe the installed device back ends, take the first one whose driver starts; when none is usable, fall back to <code>cpu</code> silently.</p>
+<p>Naming <code>cuda</code> explicitly while the plugin is absent fails fast without falling back, exiting before the program begins. A misspelled value behaves differently along the two paths: the command-line flag refuses to start outright, while the environment variable prints one warning to stderr and then continues on <code>cpu</code>. The example below uses POSIX shell:</p>
+<div class="codehilite"><pre><span></span><code>$ nvm --tensor-backend=cud backend.ncu
+nvm: invalid --tensor-backend value &#39;cud&#39; (cpu|mirror|cuda|auto)
+
+$ NLANG_TENSOR_BACKEND=cud nvm backend.ncu
+tensor: unknown backend &#39;cud&#39; — running on cpu
+</code></pre></div>
+
+<p><code>tensor.device.backend()</code> reports the name of the backend actually in effect, so a program can confirm which backend it got and avoid the case where <code>auto</code> falls back to CPU with nobody noticing. Since 0.14.25 the Windows installer ships the plugin by default, and the plugin is loaded only when <code>auto</code> selects <code>cuda</code>; on a GPU-less machine the driver probe fails and the plugin never enters the process, so one installer serves both kinds of machine.</p>
+<p><strong>Residency.</strong> The first question in GPU programming is which side of memory the data sits on: host memory is addressed by the CPU, device memory can be accessed directly only by kernels, and the side an array lives on is its residency. With a device backend active, arrays of the four numeric element kinds <code>int</code>, <code>long</code>, <code>float</code>, and <code>double</code> are built directly on the device; <code>byte</code>/<code>ubyte</code> arrays are I/O buffers and always stay in host memory.</p>
+<p><code>tensor.device.toDevice(a)</code> and <code>tensor.device.toHost(a)</code> explicitly move a copy; when the residency already matches they return the array itself instead of a new copy, so writes through the return value show up on both sides. Both functions may be called unconditionally. An operand whose residency disagrees enters kernel computation and throws, naming the state on each side and the transfer still owed.</p>
+<p><strong>Asynchronous execution.</strong> A device operation enqueues its kernel and returns immediately; a chain of operations becomes a pipeline instead of paying one synchronous wait per operation. Results are guaranteed ready at observation points: element access, printing and serialization, <code>toHost</code>/<code>toDevice</code>, and scalar reductions. Errors such as integer division by zero, gather&rsquo;s negative index, and oneHot&rsquo;s out-of-range label value are unaffected by queueing and still throw synchronously at the operation, with the same exception classes and messages as the host path.</p>
+<p>Accessing a device-resident array means every subscript access crosses the device boundary to move a single element (the same semantics as PyTorch and CuPy), so hot loops should be written as tensor operations rather than element loops. <code>examples/mnist_mlp</code> device-side training went from 10.7 seconds to 3.0 (two consecutive timings on the same machine, a 3.6x gain); the host path is bit-for-bit unchanged in result, and its timing is the same as before the device backend existed (1.52 seconds).</p>
+<p><strong>State and error contract (0.14.4).</strong> The six device hooks (allocate, zero, free, upload copy, download copy, synchronize) return a vendor-neutral status record whose state is one of ok, out of memory, bad index, division by zero, or fault, accompanied by the offending unit and a static explanation provided by the vendor. Vendor error codes never cross the shared header; the virtual machine translates failed states into the corresponding language exceptions at the call site, and the mapping from state category to exception family lives in one place.</p>
+<p>A fault that cannot be reported while executing (a free failure during garbage-collection sweep, say) goes into a sticky register; every later observation point drains it first, then performs its own action, so faults are never silently dropped. Before 0.14.4 there was a window where a failure was lost: if a transfer failed and the program afterwards only printed, the fault disappeared. That window is now closed.</p>
+<p><strong>Memory allocation and transfer (0.14.5).</strong> The hand-written device memory pool is gone, replaced by CUDA&rsquo;s stream-ordered allocator <code>cudaMallocAsync</code>/<code>cudaFreeAsync</code>: requests and releases enter the stream queue and stay ordered like kernels, and reuse within one queue is guaranteed by the driver&rsquo;s own serialization. The hand-written pool once misread the NULL from <code>cudaMalloc(0)</code> as out of memory; that class of problem vanished with its removal. Whole-array transfers above 64 KiB (<code>toDevice</code>/<code>toHost</code>) ride a side stream, overlapping with the kernels already queued on the compute stream; event handshakes preserve the consumption order.</p>
+<h2>2. Tensor operations: element-wise loops no longer necessary</h2>
+<p>In NumPy, <code>a &gt; 0</code> produces a boolean mask, <code>a[a &gt; 0]</code> is boolean filtering, and taking values by an index list is gather. Three spellings with similar names and different semantics, and mixing them up is a common source of errors. NLang interprets masks uniformly as position lists — worth keeping in mind when reading this kind of code. The snippets in this section assume <code>io</code> and <code>tensor</code> with its submodules imported.</p>
+<p><strong>Comparison operators produce masks (0.14.2).</strong> On numeric arrays, <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, and <code>&lt;=</code> compare element-wise and produce an int 0/1 mask; either side may be a scalar. <code>tensor.kernel.sum(a &gt; 0)</code> counts the positive entries, <code>tensor.index.where</code> selects by mask, and algorithms that used to need loops — relu, counting, zeroing — no longer do.</p>
+<p>The subscript write <code>a[indices] = values</code> writes once by position list on rank-1 numeric arrays, and a mask produced by a comparison is interpreted as a position list too, so <code>a[a &gt; 0] = 0</code> zeroes the entries at positions 0 and 1 rather than every positive element. Rewriting under a condition needs <code>where</code>, for example <code>a = tensor.index.where(a &gt; 0, 0, a)</code>; position lists only suit the cases where the code genuinely holds an index list. The same program prints byte-identical output under both the <code>cpu</code> and <code>cuda</code> back ends:</p>
+<div class="codehilite"><pre><span></span><code>import io;
+import tensor;
+import tensor.kernel;
+import tensor.index;
+
+int main() {
+    int[] a = [-2, 3, -1, 4];
+    io.print(a &gt; 0);
+    io.print(tensor.kernel.sum(a &gt; 0));
+    double[] f = [-1.0, 2.0, 0.5];
+    io.print(tensor.index.where(f &gt; 0, f, 0.0));
+    a[a &gt; 0] = 0;
+    io.print(a);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 1, 0, 1]
+2
+[0, 2, 0.5]
+[0, 0, -1, 4]
+</code></pre></div>
+
+<p>The same version also changed one semantic: <code>==</code>/<code>!=</code> on numeric arrays used to be identity comparison (true when two names refer to the same array) and now compare element-wise. Arrays of non-numeric element kinds still compare by identity, and <code>a == null</code> is still a null check.</p>
+<p><strong>Scatter-add (0.14.7).</strong> <code>tensor.index.scatterAdd</code> and its in-place form <code>scatterAddInto</code> accumulate values into a target array by index; values at repeated indices are summed. Summing several contributions to the same position during gradient backprop is the typical use. The device path accumulates with atomic operations, the host path serially; integer results agree across both paths, while floating-point accumulation depends on summation order, so cross-backend comparison needs a tolerance. Out-of-range indices throw an exception that names the reason; nothing wraps.</p>
+<div class="codehilite"><pre><span></span><code>int[] grad = [0, 0, 0, 0];
+tensor.index.scatterAddInto(grad, [0, 0, 2], [5, 7, 1]);
+io.print(grad);   // [12, 0, 1, 0]: index 0 receives 5+7
+</code></pre></div>
+
+<p><strong>Sorting, dedup, and selection (0.14.6, 0.14.7, 0.14.21).</strong> <code>tensor.index.sort</code> and <code>argsort</code> sort along a given axis, with each line along that axis sorted independently; the sort is stable and ascending, and NaN lands at the end of a floating-point line. <code>argsort</code> returns the permutation order of each line: on a rank-1 array you hand it to <code>gather</code> as indices and get the sorted array; on higher-rank arrays you hand the permutation, the original array, and the axis to <code>tensor.index.takeAlongAxis</code> (computing <code>out[line, k] = a[line, indices[line, k]]</code> per line, the counterpart of NumPy&rsquo;s <code>take_along_axis</code>), with the same result.</p>
+<p><code>unique</code> and <code>uniqueCounts</code> return the sorted, deduplicated values of the flattened array, along with counts in one-to-one correspondence with the values. Subscript reads also accept a rank-1 <code>int[]</code> index list: on a rank-1 numeric array <code>a[indices]</code> produces a new copy with <code>out[i] = a[indices[i]]</code>, sharing the same position-list machinery as the write form <code>a[indices] = values</code>. Because the result is a copy, a write like <code>a[indices][0] = v</code> does not affect the original array — consistent with NumPy&rsquo;s advanced indexing.</p>
+<div class="codehilite"><pre><span></span><code>int[] a = [3, 1, 2, 1];
+io.print(tensor.index.sort(a, 0));
+io.print(tensor.index.argsort(a, 0));
+io.print(tensor.index.unique(a));
+io.print(tensor.index.uniqueCounts(a));
+
+int[] b = [50, 30, 40];
+io.print(b[[2, 0]]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[1, 1, 2, 3]
+[1, 3, 2, 0]
+[1, 2, 3]
+[2, 1, 1]
+[40, 50]
+</code></pre></div>
+
+<p><strong>Slice writes (0.14.8, 0.14.17, 0.14.19).</strong> Subscript assignment accepts slice fragments: <code>m[0:2, 1:3] = blk</code> writes straight into the base array through the slice view, whose shape, strides, and writability are all decided by the read path&rsquo;s normalization, validation, and residency. A view that lands on a broadcast axis is read-only, and assigning to it throws; a broadcast axis is a dimension of length 1 that gets stretched to the other side&rsquo;s length during an operation, with the pairing rules below.</p>
+<p>Compound assignment works directly on views — <code>m[1, :] += row</code> — with the base and the subscript fragments each evaluated once. Integer scalar subscripts fold into the view, so <code>m[:, 1] = v</code> replaces a whole column. Assignment right-hand sides are relaxed to broadcast-compatible: every dimension either matches or one side is 1, paired right-aligned, the same as the operator broadcast rules.</p>
+<div class="codehilite"><pre><span></span><code>int[,] m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+int[,] blk = [[10, 11], [12, 13]];
+m[0:2, 1:3] = blk;
+io.print(m);
+m[1, :] += [100, 100, 100];
+io.print(m[1, :]);
+io.print(m[-1, 0:2]);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[[1, 10, 11], [4, 12, 13], [7, 8, 9]]
+[104, 112, 113]
+[7, 8]
+</code></pre></div>
+
+<p><strong>Batched matrix multiply (0.14.23).</strong> For matrix multiply operands of rank 3 and above, the matrices live in the last two dimensions and the preceding dimensions form batch dimensions; the two sides&rsquo; batch dimensions pair by right-aligned broadcast, so a single rank-2 weight multiplies a whole batch of inputs. Batch dimension lengths are either equal or one of them is 1. A rank-1 operand throws an exception naming the reason and suggesting <code>dot</code> instead.</p>
+<div class="codehilite"><pre><span></span><code>int[,] w = [[1, 2], [3, 4]];
+int[,,] batch = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]];
+int[,,] q = tensor.kernel.matmul(batch, w);
+io.print(q[0, 0, 0] + &quot; &quot; + q[1, 0, 0]);   // 7 23
+</code></pre></div>
+
+<p><strong>Negative subscripts (0.14.22).</strong> Every subscript position in the language accepts negative values: <code>a[-1]</code> is the last element, <code>s[-1]</code> the last byte, <code>m[-1, 0:2]</code> the last row; the legal range is <code>-len</code> through <code>len-1</code>, and out of range throws a catchable <code>IndexOutOfBoundsException</code>. Where a subscript targets a unit of data rather than a position in an array, negatives do not apply: the unit indices of gather/scatter/takeAlongAxis, <code>List.removeAt</code>, <code>charAt</code>, <code>substring</code>, and the <code>axis</code> parameter of tensor functions keep the strict range.</p>
+<p><strong>Two division fixes and the intermediate-type fix.</strong> 0.14.1 corrected two errors in scalar reverse division. <code>2 / a</code> hitting a zero unit used to end the process on both back ends: on the host a hardware division trap, on the device an out-of-range write. Now it throws <code>DivByZeroException</code> per unit. <code>0 / a</code> used to test whether the scalar was zero and throw; in <code>0 / a</code> the scalar is the dividend and the real divisors are the array units, so it now throws only when some unit is zero.</p>
+<div class="codehilite"><pre><span></span><code>int[] b = [3, 2];
+io.print(0 / b);                  // [0, 0]: legal
+int[] a = [0, 2];
+try {
+    io.print(2 / a);
+} catch (Exception e) {
+    io.print(&quot;caught: &quot; + e.message);
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>[0, 0]
+caught: tensor.div: integer division by zero
+</code></pre></div>
+
+<p>0.14.2 also fixed the intermediate type: when integer scalars (a <code>long</code>, say) enter scalar comparisons, <code>where</code>, or scatter kernels, they used to travel through the double carrier — the intermediate type for handing a scalar to a kernel — and values above 2^53 were silently rewritten, 9007199254740993 becoming 9007199254740992; the carrier is now an exact int64, verified end-to-end on both back ends.</p>
+<p><strong>Runtime-produced array shapes need no declaration (0.14.24).</strong> The virtual machine pre-registers array types when loading a program: the 12 io-streamable scalar element kinds plus <code>string</code>, one set per rank. A program that never writes out a tensor result of a given rank (a rank-3 comparison mask, a rank-5 broadcast view) no longer aborts on a type-creation failure, and an array written by an io stream can be read back by a program that never declared the writer&rsquo;s shape. Arrays with <code>struct</code> or <code>class</code> elements still require the reader to declare the element kind.</p>
+<h2>3. Streams, randomness, and determinism</h2>
+<p>In concurrent programs, randomness is the easiest link to break reproducibility. curand carves windows out of one global sequence using offsets; JAX uses explicit PRNG keys; the shared idea is to decouple which slice of random numbers you take from when it executes. NLang settles the window at enqueue time.</p>
+<p><strong>Stream primitives (0.14.9).</strong> The interface is four actions and one handshake: <code>tensor.device.streamCreate()</code> creates a stream, destroyed by <code>streamDestroy</code> when it is done with; <code>streamPush</code>/<code>streamPop</code> bracket a region of code whose enqueued operations all land in that stream, with nesting exactly like braces, the outermost level being the default main stream, and a surplus <code>streamPop</code> throwing; <code>streamJoin</code> arranges the handoff — the main stream&rsquo;s later operations see everything that stream wrote.</p>
+<p><strong>Private random windows.</strong> Inside a concurrent region (bracketed by <code>streamPush</code>/<code>streamPop</code>), several streams draw random numbers, and under interleaved execution there is no determined order for which stream takes which window — a common source of non-reproducibility in concurrent programs. The implementation fixes the window at enqueue time: each <code>tensor.uniform</code> inside a concurrent region gets a private, non-overlapping window of the global sequence, its position determined by enqueue order and independent of execution order, so concurrent regions never consume each other&rsquo;s random numbers.</p>
+<p><code>tensor.seed(s)</code> resets the global random-number engine. Unseeded, every run starts from an arbitrary seed; once seeded, the whole extraction sequence — the main stream&rsquo;s draws and every stream&rsquo;s private windows included — replays in the same order on every run. On the <code>cpu</code> and <code>mirror</code> back ends all stream calls are no-ops: the same program text with the same batch of draws yields the same result, and only the wall-clock time differs, so reproducibility does not depend on whether a GPU exists.</p>
+<p><code>examples/mc_streams</code>, delivered with the installer, runs four-way Monte Carlo pi estimation with the seed fixed by <code>tensor.seed(7)</code>. Two consecutive runs on this machine and a third with the <code>cpu</code> back end: all three outputs are byte-identical:</p>
+<div class="codehilite"><pre><span></span><code>pi estimate: 3.140557  (inside 3140557 of 4000000)
+</code></pre></div>
+
+<p><strong>Cross-device (0.14.11–0.14.13, 0.14.18).</strong> <code>tensor.device.deviceCount()</code> queries the number of devices, and <code>tensor.device.toDevice(a, device)</code> sends the copy to a specific device: host operands go out as uploads, device operands as cross-device copies — a direct copy when the hardware supports point-to-point, otherwise staged through pinned memory (host memory the operating system will not page out). Computation follows the operands: whichever device they reside on is where the kernel runs.</p>
+<p><code>examples/mnist_ddp</code> splits each mini-batch across the devices within every training step, all-reduces the sharded gradients by mean (each device sums and the sum goes back to every device), and then applies the SGD update for that step; with fewer than two devices available the example reports why and exits with code 90, its own exit code. 0.14.18 changed cross-device staging to a ring of 8 pinned slots: slots are lent round-robin and return to the ring when done, and the next user takes a free slot; a reclaimed group of slots waits until the tail of its stream before actually releasing, so concurrent transfers no longer fight over one slot.</p>
+<h2>4. Linux: from compiler to IDE</h2>
+<p>Porting a server-side program to Linux, three pieces of knowledge keep recurring: the POSIX process exit status carries only 8 bits, SIGPIPE kills the process by default, and TIME_WAIT holds onto a port. This port exposed each of the three in turn, and the handling is now baked into the implementation.</p>
+<p><strong>Toolchain (0.14.10).</strong> 0.14.10 ported the core toolchain to Linux: compiler, virtual machine, debugger, ncc/nvm/ndb, the standard library, and the tensor package with its CPU back end and CUDA plugin; the build uses GCC and a single-configuration CMake, with flex/bison unchanged. Acceptance ran on a machine with two RTX 4090s, covering the unit-test suites, the full end-to-end suite, a CUDA-backend tensor end-to-end subset, and single-GPU mnist training.</p>
+<p>The same version settled two network semantics: <code>SocketException.AddrInUse</code> and <code>SocketException.HostNotFound</code> carry the operating-system error number of the running platform, so one <code>errorCode</code> comparison holds on every operating system; SIGPIPE is set to ignore, and writing to an already-disconnected peer reports a catchable EPIPE error through <code>SocketException</code> without the process dying.</p>
+<p><strong>IDE (0.14.14).</strong> 0.14.14 ported the IDE to Linux: the solution tree, the editor, build and run, an embedded terminal via libvterm, and an embedded help browser via Qt WebEngine. The release artifact is a self-contained portable archive, and the widget tests run headless through Qt&rsquo;s offscreen platform plugin.</p>
+<p><strong>Findings from acceptance (0.14.16).</strong> 0.14.16 collected fixes for problems found during Linux acceptance, and two semantics were settled there: streaming sockets bind with <code>SO_REUSEADDR</code>, so TIME_WAIT left by a forcibly-closed keep-alive connection no longer stops a service from restarting immediately, while UDP keeps its strict duplicate-bind contract; and since the POSIX process exit status carries only 8 bits, e2e_runner compares exit codes at the width the operating system exposes, while Windows keeps the full width.</p>
+<h2>5. The language: additions and tightenings</h2>
+<p><strong>Enums are their own type (0.14.26).</strong> Enum values used to participate in arithmetic like integers; now arithmetic, shifts, and bitwise operations all reject enum operands. C++ separates <code>enum class</code> from the C-style <code>enum</code> for the same reason: an enum&rsquo;s type and its underlying representation are two different concepts. Ordering and equality comparisons still go by the underlying integer, string concatenation still shows member names, and <code>this</code> inside an enum method body is still the underlying integer. To get the underlying integer, <code>as</code> to <code>int</code> first.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+enum Color {
+    Red = 1,
+    Green = 2
+}
+
+int main() {
+    io.print(Color.Red + Color.Green);
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>enum.n(line 10, char 14): Error: operator &#39;+&#39; is not defined for enum values; compare them or cast to their integer value first.
+</code></pre></div>
+
+<p><strong><code>is</code> type test and struct rendering (0.14.31).</strong> <code>expr is T</code> produces a bool and performs no conversion: value types match only themselves; reference objects match their own class, an ancestor class, or an interface they implement; arrays match element kind and rank; <code>null</code> matches nothing.</p>
+<p>Structs can participate in conversion to <code>string</code>, rendering as <code>Name{field=value, ...}</code> in <code>io.print</code>, string addition, <code>string</code> parameters, interpolation, <code>toString()</code>, and as elements of containers or arrays: fields appear in declaration order, strings are quoted, enums show member names, and nested structs expand recursively. Structs remain plain data; methods still live in classes.</p>
+<div class="codehilite"><pre><span></span><code>struct Point {
+    public int x;
+    public int y;
+}
+
+Point p = Point{1, 2};
+io.print(&quot;p = &quot; + p);
+io.print(p == Point{1, 2});
+
+class Base {
+}
+class Sub : Base {
+}
+Base b = Sub();
+io.print(b is Sub);
+io.print(&quot;hi&quot; is int);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>p = Point{x=1, y=2}
+true
+true
+false
+</code></pre></div>
+
+<p><strong>Reference comparison reads through <code>&amp;</code>.</strong> Reference comparison reads the value behind <code>&amp;</code>: two references are equal when the values they point to are equal, even if there are two separate storages behind them. Classes, arrays, and function handles still compare by identity. This changes the behavior of existing code; logic that judged equality by reference identity needs rewriting.</p>
+<p><strong>Interpolation accepts expressions (0.14.28, 0.14.30).</strong> Inside <code>${...}</code> the accepted content widened from bare identifiers to common expressions: member access, calls, arithmetic and comparison, generic calls; type arguments parse as ordinary expressions too; named arguments, <code>out</code> arguments, and initializer lists remain unsupported. The lexer tracks brace depth and string boundaries inside <code>${...}</code>, so strings work normally within interpolation — the double quotes in <code>${ f("ab") }</code>, character literals, comments, and nested interpolations all parse as ordinary expressions. <code>$$</code> remains the escape for a literal dollar sign, and <code>$${name}</code> yields exactly the text <code>${name}</code>.</p>
+<div class="codehilite"><pre><span></span><code>string shout(string s) {
+    return s + &quot;!&quot;;
+}
+
+int a = 1;
+io.print(&quot;${ shout(&quot;ab&quot;) }&quot;);
+io.print(&quot;${a + 2}&quot;);
+io.print(&quot;$${a}&quot;);
+io.print(&quot;${ &quot;outer ${a}&quot; }&quot;);
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ab!
+3
+${a}
+outer 1
+</code></pre></div>
+
+<p><strong>Direct initialization is retired (0.14.29).</strong> The C++-style spelling <code>T name(args);</code> is no longer a declaration. It created ambiguity between function call and object declaration and interfered with parsing the first argument in top-level declarations; statements like <code>Point p(1, 2);</code> are rejected from now on. Rewrite uniformly as <code>T name = T(args);</code> — the same shape as C#, Java, Kotlin, and Swift — and the construction expression itself is unchanged.</p>
+<div class="codehilite"><pre><span></span><code>direct.n(line 10, char 10): Error: direct initialization is retired; write &#39;T name = T(args);&#39;.
+</code></pre></div>
+
+<p><strong>Subscripting a non-subscriptable type is rejected (0.14.27).</strong> For a spelling like <code>x[0]</code> whose base is a scalar, struct, class, or enum value, what used to compile and fail at runtime on an empty array handle is now rejected at compile time, naming the actual kind — <code>x[0]</code> on an <code>int</code>, for example. Assignment and compound assignment follow the same rule.</p>
+<div class="codehilite"><pre><span></span><code>sub.n(line 6, char 14): Error: subscript requires an array, string, List or Dict base, got &quot;Int32&quot;.
+</code></pre></div>
+
+<p><strong>Virtual dispatch keys on signature; overriding requires <code>override</code> (0.14.32).</strong> The key of virtual dispatch moved from &ldquo;method name&rdquo; to &ldquo;name + parameter types (including <code>&amp;</code>/<code>const</code> qualifiers) + the method&rsquo;s own type-parameter count&rdquo;: subclasses may declare same-named overloads beside an inherited virtual method, and interface implementations pair by signature. Accordingly, every override (implementing an interface method included) must say <code>override</code>: a missing <code>override</code> is a compile-time error, and an <code>override</code> with nothing to override is an error too — <code>override</code> becomes a reserved word. C++11&rsquo;s <code>override</code> and C#&rsquo;s split between <code>new</code> and <code>override</code> address the same class of problem: make the intent to override a checkable declaration instead of relying on signatures happening to match. The three protocol methods <code>toString</code>, <code>equals</code>, and <code>getHashCode</code> each have a fixed signature; same-named overloads cannot change how they dispatch.</p>
+<div class="codehilite"><pre><span></span><code>import io;
+
+class Shape {
+    public virtual int sides() {
+        return 0;
+    }
+}
+
+class Tri : Shape {
+    public int sides() {
+        return 3;
+    }
+}
+
+int main() {
+    return 0;
+}
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>ovr.n(line 11, char 12): Error: The method &quot;sides(): Int32&quot; overrides &quot;Shape.sides(): Int32&quot;; add the &#39;override&#39; modifier.
+    ovr.n(line 5, char 12): See also the declaration of &quot;Shape.sides(): Int32&quot;.
+</code></pre></div>
+
+<h2>6. Libraries</h2>
+<p>0.14.15 added two packages. <code>web</code> is a web framework that depends on no external components: the <code>App</code> facade, a route table with a middleware chain, sessions and session storage, static files, server-sent events, multipart forms, plus two examples that end by themselves (one initiates a request on purpose, one exits when the run finishes); the HTTP stack still contains no native code of its own, keeping the 0.13-line implementation.</p>
+<p><code>json</code> provides <code>json.parse</code> and a complete DOM: the <code>JsonValue</code> tree, node classes distinguished by <code>kind</code>, and <code>JsonException</code> naming the position and the reason of every parse failure.</p>
+<p>The same version also brought imports of compiled artifacts: an import statement can resolve a compiled <code>.npkg</code> archive directly (native library members included), and the two resolution rules are recorded in the manual — a source archive outranks a compiled one, and with several archive directories configured the first listed one wins. New in the same release: <code>fs.writeBytes</code>, <code>fs.modifiedTimeMs</code>, and <code>math.randomBytes</code> (from the operating system&rsquo;s cryptographically secure source).</p>
+<h2>Upgrade notes</h2>
+<ol>
+<li>
+<p><code>==</code>/<code>!=</code> on numeric arrays are now element-wise comparison, not identity; arrays of non-numeric element kinds still compare by identity, and <code>a == null</code> is still a null check. Code that relied on identity semantics moves to element-wise comparison or an explicit null check.</p>
+</li>
+<li>
+<p>Reference comparison reads through <code>&amp;</code>: equal pointed-to values mean equal references; classes, arrays, and function handles still compare by identity. Code that relied on reference identity for equality needs rewriting.</p>
+</li>
+<li>
+<p><code>override</code> and <code>is</code> are reserved words. Overriding a virtual or abstract method, or implementing an interface method, requires <code>override</code>; <code>toString</code>, <code>equals</code>, and <code>getHashCode</code> dispatch by their own fixed signatures, and same-named overloads cannot change that.</p>
+</li>
+<li>
+<p><code>T name(args);</code> is retired in favor of <code>T name = T(args);</code>; structs without constructors initialize with the <code>Point{1, 2}</code> initializer list.</p>
+</li>
+<li>
+<p>Enums no longer take part in arithmetic, shifts, or bitwise operations; to get the underlying integer, <code>as</code> to <code>int</code> first.</p>
+</li>
+<li>
+<p>Negative subscripts work within <code>-len</code> through <code>len-1</code>; the unit indices of gather/scatter/takeAlongAxis, <code>List.removeAt</code>, <code>charAt</code>, <code>substring</code>, and the <code>axis</code> parameter of tensor functions do not wrap.</p>
+</li>
+<li>
+<p>Subscripting a scalar, struct, class, or enum value moved from a runtime failure to a compile-time rejection.</p>
+</li>
+<li>
+<p><code>0 / a</code> throws only when some array unit is zero; big integers that traveled through the double carrier (above 2^53) now take an exact int64, and results previously rewritten are restored to exactness.</p>
+</li>
+<li>
+<p>Native modules must be rebuilt: the host ABI rises to 17 (the device-selector hook), and the artifact format stays NCU 2.36. Building the CUDA plugin needs the CUDA 12.6 toolchain and a compatible driver; the host runtime itself does not depend on a GPU.</p>
+</li>
+<li>
+<p>The tensor package split into dotted submodules starting 0.14.25, and function names must be qualified by their dotted submodule: <code>tensor.kernel.sum</code>, <code>tensor.index.where</code>, <code>tensor.device.backend()</code>; the moved function families have no old unqualified spellings left, and the package&rsquo;s root module keeps entries like <code>tensor.seed</code>, <code>tensor.uniform</code>, and <code>tensor.relu</code>.</p>
+</li>
+</ol>
+<h2>Getting and updating</h2>
+<ul>
+<li>
+<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
+</li>
+<li>
+<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
+</li>
+</ul>
+<p>The above corresponds to NLang 0.15.0; earlier versions are on the releases page.</p>
+    <p class="post-end">&#8212; the end &#8212;</p>
+    <nav class="post-nav"><a class="prev" href="/articles/verification-06-when-solver-says-unknown/"><i>↓ · Earlier · 上一篇</i>Foundations of Program Verification (Part 6): How to Judge Whether a Verification Result Is Trustworthy</a><span class="next"></span></nav>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>&copy; 2006–2027 dliting ·
+      <a href="https://github.com/dliting" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://blog.csdn.net/DLite" target="_blank" rel="noopener">CSDN</a> ·
+      <a href="https://www.zhihu.com/people/dliting" target="_blank" rel="noopener">知乎</a> ·
+      <a href="/feed.xml">RSS</a></p>
+  </div>
+</footer>
+</body>
+</html>
