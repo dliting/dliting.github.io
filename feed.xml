@@ -1,5 +1,184 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port</title><link>https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/</link><![CDATA[<p>The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads.</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Sat, 02 Jan 2027 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 7): Eliminating Inequalities and Proving Unsatisfiability</title><link>https://dliting.github.io/articles/verification-07-not-one-value-tried/</link><![CDATA[<p>Tests never enter a certain branch. How can you tell whether the test cases were chosen badly, or whether no input could ever satisfy the conditions along the path?</p>
+<p>This part uses one unreachable branch to introduce the <strong>Fourier–Motzkin elimination</strong> method. It turns a set of inequalities over several variables, step by step, into inequalities containing only constants. We will work one example out by hand, implement the process in Python, and finally see how four numbers are enough to double-check a proof of unsatisfiability.</p>
+<h2>1. Proving a branch is unreachable</h2>
+<p>Suppose a program first checks a relation between two inputs, and then decides whether to run <code>work()</code> based on the size of <code>x</code>. To see the inequalities clearly on their own, <code>x</code> and <code>y</code> in this part&rsquo;s pseudocode are read as real numbers: arithmetic is exact, with no integer wraparound and no floating-point rounding.</p>
+<div class="codehilite"><pre><span></span><code>if x &gt;= 0 and y &gt;= 2*x + 1 and x + y &lt;= 7:
+    if 2*x &gt;= 5:
+        work()
+</code></pre></div>
+
+<p>Look at the outer condition alone. Since <code>y</code> is at least <code>2x + 1</code>, <code>x + y</code> is at least <code>3x + 1</code>. The outer condition also requires <code>x + y ≤ 7</code>, so <code>3x + 1 ≤ 7</code>, that is, <code>x ≤ 2</code>.</p>
+<p>The inner condition, however, demands <code>x ≥ 2.5</code>. So no matter what values come in, the program never calls <code>work()</code>.</p>
+<p>There is a detail worth noticing in that argument. The program checks two variables, yet we never picked a concrete value for either one. After deriving <code>x ≤ 2</code>, we no longer even need to mention <code>y</code>. This process of removing a variable from a set of constraints is called <strong>elimination</strong>.</p>
+<h2>2. What survives after a variable is eliminated</h2>
+<p>If all you want is to decide whether this branch can run, the contradiction above is enough. To turn elimination into a general algorithm, one more question has to be answered. Does the range <code>0 ≤ x ≤ 2</code> obtained after eliminating <code>y</code> contain a value for which no suitable <code>y</code> exists at all?</p>
+<p>Writing the two inequalities about <code>y</code> from the outer condition side by side makes the question visible.</p>
+<div class="codehilite"><pre><span></span><code>2x + 1 ≤ y ≤ 7 − x
+</code></pre></div>
+
+<p>For a given <code>x</code>, any <code>y</code> can be picked as long as the left end does not exceed the right end. With <code>x = 1</code>, <code>y</code> may be any real number between 3 and 6. At <code>x = 2</code> both bounds equal 5, and one value is still left. Move further right and the lower bound passes the upper bound: no such <code>y</code> exists any more.</p>
+<p><img alt="The outer conditions form a triangle with vertices (0, 1), (0, 7) and (2, 5). At x = 1, y can range from 3 to 6, and the whole triangle projects onto the closed interval from 0 to 2 on the x-axis." src="/assets/img/verification-07-not-one-value-tried/fig-07-projection-en.png" /></p>
+<p><em>Figure 1. After eliminating y, exactly the x values that pass the outer checks remain</em></p>
+<p>In the figure, the points satisfying all outer conditions form the <strong>feasible region</strong>. Dropping each point vertically onto the <code>x</code>-axis yields an interval: the <strong>projection</strong> of the feasible region onto that axis.</p>
+<p>From a programmer&rsquo;s point of view, if you only know <code>x</code>, the eliminated constraint answers the question &ldquo;does some <code>y</code> exist that makes the outer condition true&rdquo;. The word &ldquo;exists&rdquo; cannot be dropped. <code>x = 1</code> lies inside the projection: pairing it with <code>y = 4</code> passes the checks, while pairing it with <code>y = 7</code> does not.</p>
+<h2>3. Why every lower bound must meet every upper bound</h2>
+<p>With a single upper bound and a single lower bound, one comparison suffices. What if there are two lower bounds and two upper bounds?</p>
+<div class="codehilite"><pre><span></span><code>x ≥ 1       x ≤ 3
+x ≥ 5       x ≤ 8
+</code></pre></div>
+
+<p>Checking row by row, both <code>1 ≤ 3</code> and <code>5 ≤ 8</code> hold. Taken together, the two rows demand that <code>x</code> be at least 5 and at most 3. Comparing only within each row misses this contradiction.</p>
+<p>Here the bounds are constants, so comparing the largest lower bound with the smallest upper bound is enough. When eliminating one of several variables, the bounds usually still contain other variables. Given <code>y ≥ x</code> and <code>y ≥ 2 − x</code>, which lower bound is larger depends on which side of 1 <code>x</code> lies on.</p>
+<p>Fourier–Motzkin elimination pairs every lower bound with every upper bound and requires each lower bound not to exceed its paired upper bound. Two directions of reasoning make this sound.</p>
+<ul>
+<li>If the original constraints have a solution, then in that solution every lower bound is at most the variable&rsquo;s actual value and every upper bound is at least it. So every paired condition must hold.</li>
+<li>Conversely, if values for the remaining variables satisfy the kept constraints and all paired conditions, the largest lower bound never exceeds the smallest upper bound. Taking the largest lower bound as the eliminated variable&rsquo;s value satisfies both sides at once.</li>
+</ul>
+<p>With only lower bounds, take the largest; with only upper bounds, take the smallest. Constraints that do not mention the variable are always kept, such as <code>x ≥ 0</code> from Section 1.</p>
+<p>This reasoning covers finite sets of linear inequalities written with <code>≤</code> and <code>≥</code>, over the reals and also when coefficients and variables are rational. If the variable must be an integer, a nonempty interval may still contain no integer. Two conditions show the gap:</p>
+<div class="codehilite"><pre><span></span><code>2x ≥ 1
+2x ≤ 1
+</code></pre></div>
+
+<p>Both bounds equal 0.5, and pairing gives <code>0 ≤ 0</code>. A real solution exists, but no integer solution does. So on integer constraints this method can still prove unsatisfiability when it derives a contradiction, yet failing to derive one does not guarantee an integer solution.</p>
+<h2>4. Implementing elimination in Python</h2>
+<p>By hand we first move <code>y</code> alone to one side of the inequality. A program can skip division and instead cancel the <code>y</code> coefficients in two inequalities directly.</p>
+<p>Rewrite all four conditions as <code>ax + by + c ≤ 0</code>. With the variable order fixed, one tuple <code>(a, b, c)</code> stores one constraint.</p>
+<table>
+<thead>
+<tr>
+<th>No.</th>
+<th>Condition in the program</th>
+<th>Inequality, normalized</th>
+<th>Coefficients</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>x ≥ 0</code></td>
+<td><code>−x ≤ 0</code></td>
+<td><code>(-1, 0, 0)</code></td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>y ≥ 2x + 1</code></td>
+<td><code>2x − y + 1 ≤ 0</code></td>
+<td><code>(2, -1, 1)</code></td>
+</tr>
+<tr>
+<td>C</td>
+<td><code>x + y ≤ 7</code></td>
+<td><code>x + y − 7 ≤ 0</code></td>
+<td><code>(1, 1, -7)</code></td>
+</tr>
+<tr>
+<td>D</td>
+<td><code>2x ≥ 5</code></td>
+<td><code>−2x + 5 ≤ 0</code></td>
+<td><code>(-2, 0, 5)</code></td>
+</tr>
+</tbody>
+</table>
+<p>To eliminate <code>y</code>, note its coefficient is −1 in B and 1 in C, so adding the two rows gives <code>3x − 6 ≤ 0</code>. Place this new constraint next to the inner condition D: the <code>x</code> coefficients are 3 and −2, and plain addition no longer cancels them.</p>
+<p>The trick is to multiply the first row by 2 and the second by 3. Both multipliers are positive, so the inequality direction is unchanged. When adding, <code>6x</code> and <code>−6x</code> cancel, and the constants leave <code>−12 + 15 = 3</code>. The result is the impossible inequality <code>3 ≤ 0</code>.</p>
+<p>Below is the core routine for eliminating one column. <code>col</code> names the column to eliminate: 0 for <code>x</code>, 1 for <code>y</code>. A positive coefficient marks an upper bound, a negative one a lower bound, and rows with a zero coefficient pass straight through. The eliminated column is kept (as zeros) so later rounds can reuse the same column numbers.</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+</code></pre></div>
+
+<p>In the inner loop, <code>hi</code> supplies an upper bound and <code>lo</code> a lower bound. Taking the other row&rsquo;s coefficient in this column as the multiplier yields exactly the <code>a = 2</code> and <code>b = 3</code> from before. <code>zip</code> pairs up numbers at the same positions, so the final column, the constant, participates too. When upper or lower bounds are missing, the loop creates no rows, which matches the one-sided constraints of the previous section.</p>
+<p>The full listing at the end first eliminates <code>y</code> from the outer conditions, then adds the inner condition D and eliminates <code>x</code>. Run under Python 3.13, it prints:</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
+</code></pre></div>
+
+<p>Why does the second round produce two results? Eliminating <code>x</code>, the row <code>3x − 6 ≤ 0</code> gives one upper bound, while A and D each give a lower bound. Pairing with A yields <code>−6 ≤ 0</code>, always true. Pairing with D yields <code>3 ≤ 0</code>, always false. All constraints must hold at once, so a single contradiction is enough to declare the branch unreachable.</p>
+<h2>5. Checking the proof with four numbers</h2>
+<p>Suppose the program that checks the proof was handed only the original four constraints. Does it have to run the elimination algorithm again?</p>
+<p>Read backwards from <code>3 ≤ 0</code>: the first step used B and C, the second multiplied their sum by 2 and added 3 times D. In total that is <code>2B + 2C + 3D</code>. Writing the multiplier for each constraint in the order A, B, C, D gives <code>(0, 2, 2, 3)</code>.</p>
+<p><img alt="The outer constraints imply x is at most 2, while the inner one requires x to be at least 2.5. Multiplying the four constraints by 0, 2, 2 and 3 cancels both variable columns and leaves the constant 3." src="/assets/img/verification-07-not-one-value-tried/fig-07-certificate-en.png" /></p>
+<p><em>Figure 2. Intervals with no overlap on the number line mirror the algebraic contradiction 3 ≤ 0</em></p>
+<p>The checker only has to confirm that the multipliers are all nonnegative, form the weighted sum of the original inequalities with them, and confirm that every variable coefficient became zero while the constant is positive. If the original constraints had a solution, plugging it in would make every left-hand side at most zero. A weighted sum with nonnegative multipliers could then only be less than or equal to zero—never 3.</p>
+<p>Those four numbers form an <strong>infeasibility certificate</strong>. The final <code>True</code> printed by the program comes from the certificate checker, which reads only the original constraints and the multipliers; it never needs to know the elimination order.</p>
+<p>This certificate is not luck specific to the example. One equivalent form of Farkas&rsquo; lemma says a finite system of real linear inequalities <code>Ax ≤ b</code> is infeasible exactly when a contradiction in the constants can be derived by a nonnegative linear combination. The integer example <code>2x = 1</code> from Section 3 has a real solution, so of course no such certificate exists for it.</p>
+<h2>6. Fourier&rsquo;s other line of work</h2>
+<p>The Fourier here is the same mathematician who studied heat conduction and introduced Fourier series. As early as the 1820s he described systems of linear inequalities in three variables with polyhedra in three-dimensional space. Replace the triangle in Figure 1 with a 3-D polyhedron: eliminating one variable leaves its projection onto a coordinate plane.</p>
+<p>In 1826 Fourier published a short paper on inequalities. He had also planned a chapter on the theory of inequalities in a book on equations, but did not finish it before his death.</p>
+<p>Nearly a century later, a second line of descent came from ballot counting. In 1917 Lloyd L. Dines studied this question: with the ballots already cast and different weights assigned to first, second and third choices, which scoring schemes make a given candidate win? With the ballots known, a candidate&rsquo;s total is a linear function of the weights, and comparing two candidates produces an inequality over the weights. Dines used elimination to study whether such inequalities could hold simultaneously.</p>
+<p>Theodore Motzkin&rsquo;s doctoral dissertation, completed in 1934 and published in 1936, studied linear inequalities systematically. Today the variable-by-variable method carries both names.</p>
+<h2>7. The cost of elimination</h2>
+<p>If one variable has 10 lower bounds and 10 upper bounds, eliminating it produces 100 constraints. If those 100 constraints happen to give the next variable 50 upper and 50 lower bounds, the next round makes 2500 pairings. This says nothing yet about the cost of multiplication inflating the coefficients.</p>
+<p>If some column has <code>p</code> positive coefficients and <code>q</code> negative ones, with <code>r</code> rows whose coefficient is zero, the code creates <code>p × q</code> rows and keeps <code>r</code> rows unchanged. The next round then handles <code>p × q + r</code> rows.</p>
+<p>Take constraints A, B, C, D. Eliminating <code>x</code> first pairs two upper bounds with two lower bounds, creating 4 rows. Eliminating <code>y</code> first: one upper-lower pair creates 1 row, 2 rows are kept as-is, 3 rows in total. Counting the positive, negative and zero coefficients of each column before elimination tells you which order is cheaper for the next step.</p>
+<p>If you only care whether the constraints are satisfiable, materializing the whole projection round after round may do a lot of extra work. For linear real arithmetic, Z3 mainly uses the dual simplex method: it maintains a candidate assignment, repairs violated constraints one at a time, and avoids generating all pairings explicitly. Z3 also ships the <code>fm</code> tactic, ready to use when elimination is what you need.</p>
+<p>The programs in this part use only integer coefficients. Although the variables range over the reals, elimination performs only integer multiplications and additions, so Python computes the final constant 3 exactly. But what if coefficients were floating-point—could an inequality that should collapse to <code>0 ≤ 0</code> be misjudged as a contradiction? The next part looks at exactly such an example.</p>
+<h2>Further reading</h2>
+<ul>
+<li><a href="https://www.cse.iitb.ac.in/~rgurjar/CS602_2020/LectureNotes/lec6.pdf">Linear inequalities and Farkas&rsquo; lemma</a>, deriving infeasibility certificates through elimination.</li>
+<li>Tinne Hoff Kjeldsen, <a href="https://old.math.nsc.ru/LBRT/g2/english/ssk/kjeldsen_farkas.pdf">Different motivations and goals in the development of the theory of linear inequalities</a>, on the work of Fourier, Farkas, Motzkin and others.</li>
+<li>The Z3 Guide, <a href="https://microsoft.github.io/z3guide/docs/theories/Arithmetic/">Algorithms for theories of arithmetic</a> and the <a href="https://microsoft.github.io/z3guide/docs/strategies/summary/#tactic-fm">fm elimination tactic</a>.</li>
+</ul>
+<h2>Full program listing</h2>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_contradiction</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
+    <span class="c1"># A positive constant with no variables means c &lt;= 0 is false.</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">a</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="ow">and</span> <span class="n">row</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">verify_certificate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">weights</span><span class="p">):</span>
+    <span class="c1"># Check the proposed proof using only the original inequalities.</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">v</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="n">column</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+                  <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">rows</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">is_contradiction</span><span class="p">(</span><span class="n">total</span><span class="p">)</span>
+
+
+<span class="c1"># Columns are x, y, and the constant, in that order.</span>
+<span class="n">bounds</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">0</span><span class="p">,</span>  <span class="mi">0</span><span class="p">),</span>  <span class="c1"># x &gt;= 0</span>
+    <span class="p">(</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">),</span>  <span class="c1"># y &gt;= 2x + 1</span>
+    <span class="p">(</span> <span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">7</span><span class="p">),</span>  <span class="c1"># y &lt;= 7 - x</span>
+<span class="p">]</span>
+<span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># x &gt;= 5/2</span>
+
+<span class="c1"># First project onto x, then check whether the branch is reachable.</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
+<span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Unreachable:&quot;</span><span class="p">,</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_contradiction</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">final</span><span class="p">))</span>
+
+<span class="c1"># The checker does not need to know the elimination order.</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Certificate:&quot;</span><span class="p">,</span> <span class="n">verify_certificate</span><span class="p">(</span><span class="n">bounds</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+</code></pre></div>]]><guid isPermaLink="true">https://dliting.github.io/articles/verification-07-not-one-value-tried/</guid></item><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port</title><link>https://dliting.github.io/articles/nlang-0-15-0-gpu-tensor-and-linux/</link><![CDATA[<p>The updates from NLang 0.14.1 to 0.15.0 concentrate on two threads.</p>
 <p>The first is a device backend for tensor computation: a new CUDA backend moves tensor operations onto the GPU, with no change to the program text, and machines without a GPU still compute on the CPU. Around the same device abstraction, the tensor operations gained a batch of capabilities: element-wise comparisons that produce masks, selection by position list, stable sorting and dedup-with-counts, scatter-add, slice writes with compound updates on views, and batched matrix multiply. Negative subscripts now work in every subscript position in the language; stream orchestration with private random-number windows makes multi-stream concurrent programs immune to execution interleaving — seed once and the result replays byte for byte.</p>
 <p>The second is the Linux port: compiler, virtual machine, debugger, standard library, and IDE are all available.</p>
 <p>The language itself gained a batch of changes as well: a new <code>is</code> type test, default struct rendering, and string interpolation that accepts expressions; at the same time several rules were tightened — enums are no longer integer types, overriding must say <code>override</code>, direct initialization is retired, and subscripting a type that cannot be subscripted is now rejected at compile time.</p>
@@ -1262,7 +1441,7 @@ z = 100 / y
 </ul>
 <h3>Part 2 · Principles (8 articles)</h3>
 <ul>
-<li>(7) DPLL and the earliest elimination ideas</li>
+<li><a href="/articles/verification-07-not-one-value-tried/">(7) Eliminating inequalities and proving unsatisfiability</a></li>
 <li>(8) Choosing integer, floating-point, and bignum semantics</li>
 <li>(9) Writing constraints in conjunctive normal form</li>
 <li>(10) Boolean abstraction and the split with theory solvers</li>
@@ -3991,136 +4170,4 @@ io.print(&quot;length = ${m.length()}&quot;); // 4
 <p>The above corresponds to NLang 0.12.0; later versions may adjust it. Every release from 0.11.1 onward is on the releases page.</p>
 <h2>Closing</h2>
 <p>What this release fills in is &ldquo;usable&rdquo;: arrays have a complete type, the common operations have interfaces, and shape problems surface at compile time. The speed came along as a side effect of these changes, not as their purpose.</p>
-<p>Coming releases will keep extending the multidimensional-array and tensor layer: <code>string</code> and the class-form arrays move to source declarations in the prelude, and user generics get filled in.</p>]]><guid isPermaLink="true">https://dliting.github.io/articles/nlang-0-12-0-basic-tensors/</guid></item><item><pubDate>Sat, 14 Nov 2026 00:00:00 +0800</pubDate><title>Generic Types in NLang (Part 4): Minting and Binding the Generic Type Descriptor</title><link>https://dliting.github.io/articles/generics-impl-4-descriptor-minting/</link><![CDATA[<p>Inside the same method of the generic class <code>Factory&lt;T&gt;</code> sit two lines of code that look almost identical.</p>
-<div class="codehilite"><pre><span></span><code>Box&lt;int&gt; a = Box(7);
-Box&lt;T&gt; b = Box(v);
-</code></pre></div>
-
-<p>When <code>T</code> is <code>int</code> and <code>v</code> is also 7, the two objects have exactly the same type and contents. Yet in NLang&rsquo;s disassembly the first construction instruction reads <code>boxes.Box&lt;int&gt;</code>, while the second carries only a number: <code>composition#2</code>.</p>
-<p>The compiler plainly knows the caller passed an <code>int</code> — so why is the second object&rsquo;s type left undecided until runtime?</p>
-<h2>1. Type Information in Shared Code</h2>
-<p>Suppose the program also uses <code>Factory&lt;string&gt;</code>. If the compiler generated two separate method bodies, one for <code>Factory&lt;int&gt;</code> and one for <code>Factory&lt;string&gt;</code>, it could replace <code>T</code> with the concrete type in each one. That is exactly monomorphization, the scheme Rust uses when it compiles generic functions.</p>
-<p>If the two calls share a single method body, the <code>T</code> on the second line has two possible values. Looking at that line alone, the virtual machine cannot tell whether it should create a <code>Box&lt;int&gt;</code> or a <code>Box&lt;string&gt;</code> this time.</p>
-<p>One fix is for the caller to pass the needed type information along with the call. Go 1.18&rsquo;s generic implementation is one example: the compiler prepares dictionaries for the shared code. If a function body needs the runtime type of <code>[]T</code>, the dictionary can carry the slice&rsquo;s type information with the arguments already substituted, so the function can look up the type it needs while executing.</p>
-<p>NLang also lets shared code take its type arguments from the calling context, but it splits the information needed to construct <code>Box&lt;T&gt;</code> across two places. The compiler records in the module how to compose the type; the virtual machine fetches the value of <code>T</code> from the current call frame when it executes the construction instruction. The payoff is that one record can be reused by different calls. The price is that when execution reaches this point, the virtual machine still has to complete a type binding.</p>
-<h2>2. Two Construction Instructions</h2>
-<p>Complete the opening snippet and save it as <code>boxes.n</code>. <code>Box</code>&rsquo;s <code>name()</code> method returns its own generic type name, which makes the result of each construction easy to observe.</p>
-<div class="codehilite"><pre><span></span><code>import io;
-
-class Box&lt;T&gt; {
-    public T value;
-    public Box(T v) { value = v; }
-    public string name() { return typeName(Box&lt;T&gt;); }
-}
-
-class Factory&lt;T&gt; {
-    public void show(T v) {
-        Box&lt;int&gt; a = Box(7);
-        Box&lt;T&gt; b = Box(v);
-        io.print(a.name());
-        io.print(b.name());
-    }
-}
-
-int main() {
-    Factory&lt;int&gt; fi = Factory&lt;int&gt;();
-    Factory&lt;string&gt; fs = Factory&lt;string&gt;();
-    fi.show(7);
-    fs.show(&quot;abc&quot;);
-    return 0;
-}
-</code></pre></div>
-
-<p>Run <code>ncc build boxes.n</code> to compile, then <code>nvm boxes.ncu</code> to run it. The first two lines come from <code>fi.show(7)</code>, the last two from <code>fs.show("abc")</code>. The <code>boxes</code> in the output is the module name.</p>
-<div class="codehilite"><pre><span></span><code>boxes.Box&lt;int&gt;
-boxes.Box&lt;int&gt;
-boxes.Box&lt;int&gt;
-boxes.Box&lt;string&gt;
-</code></pre></div>
-
-<p>The first call shows no difference. On the second call, <code>a</code> is still a <code>Box&lt;int&gt;</code>, and only <code>b</code> follows <code>Factory</code>&rsquo;s type argument and becomes a <code>Box&lt;string&gt;</code>.</p>
-<p>Run <code>ndisasm -func show boxes.ncu</code> and pull the two object-allocating instructions out of the single <code>show</code> method body.</p>
-<div class="codehilite"><pre><span></span><code>0008: new 64 class=0 Box desc=boxes.Box&lt;int&gt;
-0035: new 64 class=0 Box desc=composition#2
-</code></pre></div>
-
-<p>Both instructions read <code>class=0 Box</code>. The 0 locates <code>Box</code>&rsquo;s class definition, but it cannot tell <code>Box&lt;int&gt;</code> from <code>Box&lt;string&gt;</code>. Telling the two apart takes a piece of metadata that records the concrete type arguments: a <strong>type descriptor</strong>.</p>
-<p>The <code>desc</code> field of both instructions actually holds an index into the module&rsquo;s descriptor table. The disassembler looks the entry up and chooses how to display it based on what the entry contains.</p>
-<ul>
-<li>A <strong>static entry</strong> records a type that is already settled. The entry referenced by the first instruction stores the full type name <code>boxes.Box&lt;int&gt;</code>, so the disassembler prints it directly.</li>
-<li>A <strong>composition record</strong> describes how to build a type. The record referenced by the second instruction names the template <code>boxes.Box</code> and says the first type argument must come from the current <code>Factory</code> instance&rsquo;s type information. The 2 in <code>composition#2</code> is that record&rsquo;s index in the table.</li>
-</ul>
-<p><img alt="Two new instructions in the same show method body. The first takes the descriptor for Box&lt;int&gt; directly; the second derives the descriptor for Box&lt;int&gt; or Box&lt;string&gt; from the T in the current call frame." src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding-en.png" /></p>
-<p>The easiest thing to confuse here is <strong>where the object&rsquo;s value and the type arguments come from</strong>. The <code>v</code> in <code>Box(v)</code> supplies the value to store in the object; the <code>Box&lt;T&gt;</code> on the left gives the type being constructed. Even though the runtime can see which object <code>v</code> points at, it cannot infer <code>T</code> from that.</p>
-<p>Add two classes to the same file, then put the following two calls before <code>return 0;</code> in <code>main</code>.</p>
-<div class="codehilite"><pre><span></span><code>// class definitions go before main
-class Animal { }
-class Cat : Animal { }
-
-// the following two lines go inside main
-Factory&lt;Animal&gt; f = Factory&lt;Animal&gt;();
-f.show(Cat());
-</code></pre></div>
-
-<p>The last output line is <code>boxes.Box&lt;boxes.Animal&gt;</code>. The object passed in is a <code>Cat</code> instance, but <code>Factory</code>&rsquo;s type argument is <code>Animal</code>. If the virtual machine constructed a <code>Box&lt;Cat&gt;</code> from the object&rsquo;s actual type, it would change what <code>Box&lt;T&gt;</code> means in the source.</p>
-<h2>3. When Type Parameters Are Bound</h2>
-<p>Back to the original two lines. They sit in the same method of the same generic class, yet only one of the instructions needs a composition record. The compiler&rsquo;s test is <strong>whether the target type still contains a type parameter that must come from the calling context</strong>.</p>
-<p>Nested types obey the same rule. For example, write <code>Box&lt;Box&lt;T&gt;&gt; c = Box(b);</code> after <code>b</code> is created. The outer and inner templates are both settled, but as long as there is a <code>T</code> anywhere inside, the whole type waits for runtime. Change it to <code>Box&lt;Box&lt;int&gt;&gt;</code> and the compiler writes out the full type name directly.</p>
-<p>Restore the original program, change only <code>a</code>&rsquo;s declaration to <code>Box&lt;T&gt; a = Box(v);</code>, recompile, and look at the two <code>new</code> instructions again.</p>
-<div class="codehilite"><pre><span></span><code>0006: new 64 class=0 Box desc=composition#1
-0033: new 64 class=0 Box desc=composition#1
-</code></pre></div>
-
-<p>Now both constructions read <code>T</code> from the same place and substitute it into <code>Box</code>. The compiler keeps a single composition record and both instructions reference it. The record&rsquo;s number changes from 2 to 1 as well. That number is meaningful only within the current artifact&rsquo;s table; it cannot be used to decide whether two compilations produced the same type.</p>
-<h2>4. Merging Descriptors Across Modules</h2>
-<p>Suppose modules A and B both reference <code>boxes.Box</code> defined in the same library. They compile separately, each numbering its descriptor table from 0. When the linker merges the two tables, it runs into both cases at once.</p>
-<p><img alt="The two modules' local descriptor tables merged into one. Entry 0 of A and entry 0 of B stand for different types, while A's entry 1 and B's entry 0 merge into a single Box&lt;string&gt; entry." src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking-en.png" /></p>
-<p>Take the two entry 0s first. A&rsquo;s entry 0 means <code>Box&lt;int&gt;</code>, B&rsquo;s means <code>Box&lt;string&gt;</code>. If the original indices were reused as-is, B&rsquo;s instructions meant to create a <code>Box&lt;string&gt;</code> would end up with the descriptor for <code>Box&lt;int&gt;</code>.</p>
-<p>Now look at the two green records in the picture. Their local indices are 1 and 0, but both record <code>boxes.Box&lt;string&gt;</code>. The linker keeps one copy and rewrites B&rsquo;s instructions that referenced local entry 0 to point at entry 1 of the merged table. This step is <strong>relocation</strong>.</p>
-<p>How the linker decides whether two records can merge depends on what they record.</p>
-<table>
-<thead>
-<tr>
-<th>Entry</th>
-<th>What the linker compares</th>
-<th>Why</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Static entry</td>
-<td>The canonical type name, covering the template&rsquo;s qualified name and all type arguments</td>
-<td>Different packages can each define their own <code>Box</code></td>
-</tr>
-<tr>
-<td>Composition record</td>
-<td>The record&rsquo;s full encoding, including the template and where each type parameter comes from</td>
-<td>Taking the first type parameter and taking the second can give different results</td>
-</tr>
-</tbody>
-</table>
-<p>For example, one method of <code>Pair&lt;K, V&gt;</code> constructs both <code>Box&lt;K&gt;</code> and <code>Box&lt;V&gt;</code>. Even if some call happens to bind <code>K</code> and <code>V</code> both to <code>int</code>, the linker must not merge those two composition records. Switch to <code>Pair&lt;int, string&gt;</code> and the two constructions need different descriptors.</p>
-<h2>5. What the Runtime Can Cache</h2>
-<p>The opening program leaves one question. On the first call to <code>show</code>, the static entry and the composition record both end up with <code>Box&lt;int&gt;</code>. Will the virtual machine keep two identical descriptors for them?</p>
-<p>NLang builds a cache aligned with the descriptor-table indices when it loads a module. For a static entry, the virtual machine looks up the descriptor by canonical type name, creates it only when the lookup misses, and stores the pointer in the cache. Making the same type reuse one descriptor is called <strong>interning</strong>.</p>
-<p>The cache slot for a composition record is left empty. When the second <code>new</code> runs, the virtual machine reads <code>T</code> from the current call frame, composes the full type name, and looks it up in the same intern pool. The first call yields <code>boxes.Box&lt;int&gt;</code> and reuses exactly the descriptor the static entry already obtained. The two <code>Box</code> objects are allocated separately; only the descriptor is shared.</p>
-<p>Why not just write the pointer it just looked up back into the cache slot for <code>composition#2</code>? Because the second call still goes through this instruction, only now <code>T</code> has become <code>string</code>. A cache keyed on index 2 alone would wrongly reuse <code>Box&lt;int&gt;</code> on the second call.</p>
-<p>So the composition record itself can be reused, but the bound result depends on the calling context. To cache bound results, the cache key has to identify the record and also carry the type arguments it actually used.</p>
-<h2>References</h2>
-<ul>
-<li><a href="https://doc.rust-lang.org/book/ch10-01-syntax.html#performance-of-code-using-generics">The Rust Programming Language · Monomorphization of Generic Code</a></li>
-<li><a href="https://go.googlesource.com/proposal/+/master/design/generics-implementation-dictionaries-go1.18.md">Go 1.18 Generic Implementation · Dictionaries and Code Sharing</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170242246">Generic Types in NLang (Part 1): Choosing a Model</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170657445">Generic Types in NLang (Part 2): Instantiation Sharing</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170770343">Generic Types in NLang (Part 3): The Runtime Safety Net</a></li>
-</ul>
-<p>The examples and descriptions in this post correspond to NLang 0.13.x and may change. The disassembly output comes from NLang 0.13.24; instruction offsets and table indices may shift with compiler versions.</p>
-<h2>Getting and updating</h2>
-<ul>
-<li>
-<p>Repository: <a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
-</li>
-<li>
-<p>Downloads: <a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>
-</li>
-</ul>]]><guid isPermaLink="true">https://dliting.github.io/articles/generics-impl-4-descriptor-minting/</guid></item></channel></rss>
+<p>Coming releases will keep extending the multidimensional-array and tensor layer: <code>string</code> and the class-form arrays move to source declarations in the prelude, and user generics get filled in.</p>]]><guid isPermaLink="true">https://dliting.github.io/articles/nlang-0-12-0-basic-tensors/</guid></item></channel></rss>

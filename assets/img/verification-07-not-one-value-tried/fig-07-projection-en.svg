@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">From a 2-D feasible region to a 1-D projection</title>
+<desc id="desc">The outer condition requires x >= 0, y at least 2x + 1 and at most 7 - x. The triangle's vertices are (0, 1), (0, 7) and (2, 5). Projected along the vertical direction, x lies exactly between 0 and 2.</desc>
+<style>
+text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+.code {font-family:Consolas,"Liberation Mono",monospace}
+</style>
+<rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
+<text x="640" y="50" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="1130">After eliminating y, which values can x take?</text>
+<path d="M108 476L660 476" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="484" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">1</text>
+<path d="M108 422L660 422" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="430" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">2</text>
+<path d="M108 368L660 368" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="376" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">3</text>
+<path d="M108 314L660 314" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="322" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">4</text>
+<path d="M108 260L660 260" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="268" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">5</text>
+<path d="M108 206L660 206" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="214" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">6</text>
+<path d="M108 152L660 152" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="79" y="160" text-anchor="middle" font-size="21" fill="#415e76" font-weight="400" class="label" data-width="556">7</text>
+<path d="M292 530L292 119.6" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="292" y="563" text-anchor="middle" font-size="22" fill="#18334e" font-weight="400" class="label" data-width="556">1</text>
+<path d="M476 530L476 119.6" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="476" y="563" text-anchor="middle" font-size="22" fill="#18334e" font-weight="400" class="label" data-width="556">2</text>
+<path d="M660 530L660 119.6" fill="none" stroke="#e0e9f1" stroke-width="1.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="660" y="563" text-anchor="middle" font-size="22" fill="#18334e" font-weight="400" class="label" data-width="556">3</text>
+<path d="M108 476V152L476 260Z" fill="#dcebf7" stroke="none" stroke-width="0" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M108 104V530H706M100 115l8 -12l8 12M694 522l12 8l-12 8" fill="none" stroke="#18334e" stroke-width="2.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="82" y="99" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="code" data-width="556">y</text>
+<text x="720" y="539" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="code" data-width="556">x</text>
+<text x="103" y="563" text-anchor="middle" font-size="22" fill="#18334e" font-weight="400" class="label" data-width="556">0</text>
+<path d="M108 476L660 152" fill="none" stroke="#185887" stroke-width="3.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M108 152L660 314" fill="none" stroke="#076c60" stroke-width="3.5" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="322" y="139" text-anchor="middle" font-size="24" fill="#076c60" font-weight="700" class="label" data-width="556">y = 7 − x</text>
+<text x="593" y="118" text-anchor="middle" font-size="24" fill="#185887" font-weight="700" class="label" data-width="556">y = 2x + 1</text>
+<text x="191" y="316" text-anchor="middle" font-size="24" fill="#185887" font-weight="700" class="label" data-width="556">Feasible region</text>
+<path d="M292 368L292 206" fill="none" stroke="#18334e" stroke-width="5" stroke-dasharray="none" stroke-linejoin="round"/>
+<circle cx="108" cy="476" r="6.5" fill="#18334e"/>
+<circle cx="108" cy="152" r="6.5" fill="#18334e"/>
+<circle cx="292" cy="368" r="6.5" fill="#18334e"/>
+<circle cx="292" cy="206" r="6.5" fill="#18334e"/>
+<circle cx="476" cy="260" r="6.5" fill="#18334e"/>
+<path d="M292 378.8L292 530" fill="none" stroke="#185887" stroke-width="2" stroke-dasharray="5 6" stroke-linejoin="round"/>
+<path d="M476 270V530" fill="none" stroke="#185887" stroke-width="2" stroke-dasharray="5 6" stroke-linejoin="round"/>
+<path d="M108 570V599m-6 -8l6 9l6 -9" fill="none" stroke="#185887" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M292 570V599m-6 -8l6 9l6 -9" fill="none" stroke="#185887" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M476 570V599m-6 -8l6 9l6 -9" fill="none" stroke="#185887" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<path d="M108 611H476" fill="none" stroke="#185887" stroke-width="7" stroke-dasharray="none" stroke-linejoin="round"/>
+<circle cx="108" cy="611" r="8" fill="#185887"/>
+<circle cx="476" cy="611" r="8" fill="#185887"/>
+<text x="292" y="658" text-anchor="middle" font-size="25" fill="#185887" font-weight="700" class="label" data-width="556">Projection   0 ≤ x ≤ 2</text>
+<path d="M752 89V660" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
+<text x="1003" y="133" text-anchor="middle" font-size="27" fill="#18334e" font-weight="700" class="label" data-width="556">Fix x, compare the bounds</text>
+<rect x="790" y="166" width="444" height="145" rx="14" fill="#edf4fb" stroke="none" stroke-width="2"/>
+<text x="1012" y="204" text-anchor="middle" font-size="25" fill="#18334e" font-weight="700" class="code" data-width="556">x = 1</text>
+<text x="1012" y="251" text-anchor="middle" font-size="29" fill="#185887" font-weight="700" class="label" data-width="556">3 ≤ y ≤ 6</text>
+<text x="1012" y="287" text-anchor="middle" font-size="22" fill="#185887" font-weight="400" class="label" data-width="556">a range of choices remains</text>
+<rect x="790" y="333" width="444" height="145" rx="14" fill="#e5f5f1" stroke="none" stroke-width="2"/>
+<text x="1012" y="371" text-anchor="middle" font-size="25" fill="#18334e" font-weight="700" class="code" data-width="556">x = 2</text>
+<text x="1012" y="418" text-anchor="middle" font-size="29" fill="#076c60" font-weight="700" class="label" data-width="556">5 ≤ y ≤ 5</text>
+<text x="1012" y="454" text-anchor="middle" font-size="22" fill="#076c60" font-weight="400" class="label" data-width="556">only y = 5 is left</text>
+<rect x="790" y="500" width="444" height="145" rx="14" fill="#fff0e9" stroke="none" stroke-width="2"/>
+<text x="1012" y="538" text-anchor="middle" font-size="25" fill="#18334e" font-weight="700" class="code" data-width="556">x = 3</text>
+<text x="1012" y="585" text-anchor="middle" font-size="29" fill="#a93825" font-weight="700" class="label" data-width="556">7 ≤ y ≤ 4</text>
+<text x="1012" y="621" text-anchor="middle" font-size="22" fill="#a93825" font-weight="400" class="label" data-width="556">lower bound passes the upper: unsat</text>
+</svg>

@@ -1,5 +1,184 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>程序验证基础（六）：怎样判断验证结果是否可信</title><link>https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>把同一条反例查询交给Z3，每次限时1毫秒。20次中，16次返回<code>unsat</code>，4次超时。那16次的结论还可信吗？</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite 的技术博客</title><link>https://dliting.github.io/zh/</link><description>二十年工程手记 · 系统、编译与并发</description><language>zh-cn</language><item><pubDate>Sat, 02 Jan 2027 00:00:00 +0800</pubDate><title>程序验证基础（七）：不等式消元与无解证明</title><link>https://dliting.github.io/zh/articles/verification-07-not-one-value-tried/</link><![CDATA[<p>测试始终进不了一个分支，怎样判断是测试用例没选好，还是根本没有输入能同时满足沿途的条件？</p>
+<p>本篇用一个不可达分支介绍<strong>傅里叶–莫茨金消元法</strong>（Fourier–Motzkin elimination）。它把涉及多个变量的不等式逐步化成只含常数的不等式。我们会手算一遍，再用Python实现这个过程，最后看看怎样用四个数复核无解的结论。</p>
+<h2>一、怎样证明一个分支不可达</h2>
+<p>假设程序先检查两个输入之间的关系，再根据<code>x</code>的大小决定是否执行<code>work()</code>。为了单独看清不等式之间的关系，本篇伪代码中的<code>x</code>和<code>y</code>都按实数解释，算术运算精确，没有整数回绕和浮点舍入。</p>
+<div class="codehilite"><pre><span></span><code>if x &gt;= 0 and y &gt;= 2*x + 1 and x + y &lt;= 7:
+    if 2*x &gt;= 5:
+        work()
+</code></pre></div>
+
+<p>先只看外层条件。既然<code>y</code>至少是<code>2x + 1</code>，那么<code>x + y</code>至少是<code>3x + 1</code>。而外层条件还规定<code>x + y ≤ 7</code>，所以<code>3x + 1 ≤ 7</code>，也就是<code>x ≤ 2</code>。</p>
+<p>内层条件却要求<code>x ≥ 2.5</code>。可见，无论传入什么值，程序都不会调用<code>work()</code>。</p>
+<p>刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出<code>x ≤ 2</code>以后，甚至不需要再提到<code>y</code>。总所周知，这种从一组约束中消去变量的过程，就叫<strong>消元</strong>（elimination）。</p>
+<h2>二、消去一个变量，保留了什么</h2>
+<p>如果只想判断这个分支能否执行，找到刚才的矛盾已经足够。要把消元写成通用算法，还得回答另一个问题。消去<code>y</code>后得到的范围<code>0 ≤ x ≤ 2</code>，会不会包含某个根本找不到合适的<code>y</code>的值？</p>
+<p>把外层条件中涉及<code>y</code>的两条不等式写在一起，就能看清这个问题。</p>
+<div class="codehilite"><pre><span></span><code>2x + 1 ≤ y ≤ 7 − x
+</code></pre></div>
+
+<p>给定一个<code>x</code>，只要左端不超过右端，就能从中选出一个<code>y</code>。例如，<code>x = 1</code>时，<code>y</code>可以取3到6之间的任意实数。到了<code>x = 2</code>，上下界都等于5，仍有一个值可选。再往右走，下界超过了上界，就找不到这样的<code>y</code>了。</p>
+<p><img alt="外层条件围成一个三角形，三个顶点为(0,1)、(0,7)和(2,5)。在x等于1处，y可以从3取到6，整个三角形在x轴上的投影为闭区间0到2。" src="/assets/img/verification-07-not-one-value-tried/fig-07-projection.png" /></p>
+<p><em>图1　消去y后，留下的恰好是能通过外层检查的所有x</em></p>
+<p>图中满足全部外层条件的点组成<strong>可行域</strong>（feasible region）。把每个点沿竖直方向投到<code>x</code>轴上，所得的区间就是可行域在这条轴上的<strong>投影</strong>（projection）。</p>
+<p>从程序员的角度看，如果只知道<code>x</code>，消元后的约束就能回答&rdquo;是否存在某个<code>y</code>能让外层条件成立&rdquo;。这里的&rdquo;存在&rdquo;不能省略。例如<code>x = 1</code>落在投影内，配上<code>y = 4</code>能通过检查，配上<code>y = 7</code>却通不过。</p>
+<h2>三、为什么要把上下界两两配对</h2>
+<p>只有一个上界和一个下界时，比较一次就够了。要是有两条下界和两条上界呢？</p>
+<div class="codehilite"><pre><span></span><code>x ≥ 1       x ≤ 3
+x ≥ 5       x ≤ 8
+</code></pre></div>
+
+<p>按行检查，<code>1 ≤ 3</code>和<code>5 ≤ 8</code>都成立。两行合起来却要求<code>x</code>既不小于5，又不大于3。只检查同行的条件就会漏掉这个矛盾。</p>
+<p>这里的界都是常数，直接比较最大的下界和最小的上界就行。消去多个变量中的一个时，上下界往往还含有其他变量。例如<code>y ≥ x</code>和<code>y ≥ 2 − x</code>，哪条下界更大，要看<code>x</code>在1的哪一侧。</p>
+<p>傅里叶–莫茨金消元法把每条下界都与每条上界配对，要求下界不超过上界。这样做之所以可行，有两个方向的理由。</p>
+<ul>
+<li>如果原约束有解，在这组解中，每条下界都不超过变量的实际值，每条上界都不小于它。因此，配对得到的条件必然全部成立。</li>
+<li>反过来，若其余变量的取值满足保留下来的约束和所有配对条件，最大的下界就不会超过最小的上界。取最大的下界作为被消去变量的值，就能同时满足两侧要求。</li>
+</ul>
+<p>如果只有下界，取最大的下界即可。只有上界时同理。与这个变量无关的约束始终要保留，例如第一节的<code>x ≥ 0</code>。</p>
+<p>以上推理针对有限组只含<code>≤</code>和<code>≥</code>的线性不等式，适用于实数，也适用于系数和变量都是有理数的情况。若变量必须是整数，区间非空却未必有整数可选。例如下面两个条件就能说明这一点。</p>
+<div class="codehilite"><pre><span></span><code>2x ≥ 1
+2x ≤ 1
+</code></pre></div>
+
+<p>上下界都等于0.5，配对后得到<code>0 ≤ 0</code>。实数解确实存在，却没有整数解。所以用这种方法处理整数约束，推出矛盾仍能证明无解，没推出矛盾却不能保证有整数解。</p>
+<h2>四、用Python实现消元</h2>
+<p>手算时，我们先把<code>y</code>单独移到不等号一边。程序可以省去除法，直接把两条不等式中<code>y</code>的系数抵消。</p>
+<p>先把四个条件统一写成<code>ax + by + c ≤ 0</code>。固定变量顺序后，用一个元组<code>(a, b, c)</code>就能保存一条约束。</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>程序中的条件</th>
+<th>整理后的不等式</th>
+<th>系数与常数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>x ≥ 0</code></td>
+<td><code>−x ≤ 0</code></td>
+<td><code>(-1, 0, 0)</code></td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>y ≥ 2x + 1</code></td>
+<td><code>2x − y + 1 ≤ 0</code></td>
+<td><code>(2, -1, 1)</code></td>
+</tr>
+<tr>
+<td>C</td>
+<td><code>x + y ≤ 7</code></td>
+<td><code>x + y − 7 ≤ 0</code></td>
+<td><code>(1, 1, -7)</code></td>
+</tr>
+<tr>
+<td>D</td>
+<td><code>2x ≥ 5</code></td>
+<td><code>−2x + 5 ≤ 0</code></td>
+<td><code>(-2, 0, 5)</code></td>
+</tr>
+</tbody>
+</table>
+<p>消去<code>y</code>时，它在B中的系数是−1，在C中是1，两式相加就得到<code>3x − 6 ≤ 0</code>。把这条新约束和内层条件D放在一起，<code>x</code>的系数分别是3和−2，直接相加就消不掉了。</p>
+<p>办法是把第一条乘2，第二条乘3。两个乘数都是正数，不等号方向不变。相加时，<code>6x</code>和<code>−6x</code>抵消，常数项留下<code>−12 + 15 = 3</code>。于是得到一条不可能成立的不等式<code>3 ≤ 0</code>。</p>
+<p>下面是消去一列的核心代码。<code>col</code>是要消去的变量所在的列，0代表<code>x</code>，1代表<code>y</code>。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+</code></pre></div>
+
+<p>在内层循环里，<code>hi</code>和<code>lo</code>分别提供上界和下界。取另一行在该列的系数绝对值作为乘数，便得到了刚才的<code>a = 2</code>和<code>b = 3</code>。<code>zip</code>把两行相同位置上的数配在一起，最后一列的常数也参与运算。缺少上界或下界时，循环不会生成新行，恰好对应上一节的单侧约束。</p>
+<p>文末的完整程序先消去外层条件中的<code>y</code>，再加入内层条件D，消去<code>x</code>。用Python 3.13运行，输出如下。</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
+</code></pre></div>
+
+<p>第二行为什么有两个结果？消去<code>x</code>时，<code>3x − 6 ≤ 0</code>提供一个上界，A和D各提供一个下界。与A配对得到<code>−6 ≤ 0</code>，恒成立。与D配对得到<code>3 ≤ 0</code>，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。</p>
+<h2>五、用四个数复核无解证明</h2>
+<p>假设负责检查证明的程序只拿到了最初的四条约束。它有没有必要再运行一遍消元算法？</p>
+<p>沿着<code>3 ≤ 0</code>往回看，第一步用到了B和C，第二步把它们的和乘2，再加上D的3倍。合起来就是<code>2B + 2C + 3D</code>。按A、B、C、D的顺序记下每一条的乘数，得到<code>(0, 2, 2, 3)</code>。</p>
+<p><img alt="外层条件允许x在0到2之间，内层要求x至少为2.5。用乘数0、2、2、3对四条约束加权，两列变量系数都抵消，常数项为3。" src="/assets/img/verification-07-not-one-value-tried/fig-07-certificate.png" /></p>
+<p><em>图2　数轴上的区间没有交集，对应于代数推导中的矛盾3 ≤ 0</em></p>
+<p>检查器只需确认乘数都非负，按这些乘数把原不等式相加，再确认所有变量系数都变成了零，而常数项为正。如果原约束有解，代入这组解后，每条不等式的左端都不大于零。用非负乘数加权求和，结果也只能小于或等于零，不可能等于3。</p>
+<p>这四个数就是一份<strong>无解证书</strong>（infeasibility certificate）。程序最后一行的<code>True</code>来自证书检查函数，它只读原始约束和乘数，不需要知道消元的次序。</p>
+<p>这样的证书并非这个例子碰巧才有。法尔卡斯引理（Farkas&rsquo; lemma）的一种等价表述是，有限实线性不等式组<code>Ax ≤ b</code>无解，当且仅当可以通过非负线性组合推出常数矛盾。第三节中<code>2x = 1</code>的整数例子在实数域上有解，自然找不到这样的证书。</p>
+<h2>六、傅里叶的另一项工作</h2>
+<p>这里的傅里叶，正是研究热传导、提出傅里叶级数的那位数学家。早在19世纪20年代，他就用三维空间中的多面体描述三个变量的线性不等式组。图1里的三角形换成三维的多面体，消去一个变量，留下的就是它在一个坐标平面上的投影。</p>
+<p>1826年，傅里叶发表了一篇关于不等式的短文。他原本还计划在一本讨论方程的著作中专门介绍不等式理论，但去世前没能完成这部分。</p>
+<p>近一个世纪后，另一条线索来自选举计票。1917年，Lloyd L. Dines研究了这样一个问题。选票已经投完，给第一、第二、第三志愿分别赋予不同的权重，哪些计分方式能让指定候选人胜出？选票已知时，候选人的总分是权重的线性函数，要比较两人的得分，就得到一条关于权重的不等式。Dines用消元法研究了这些不等式能否同时成立。</p>
+<p>莫茨金（Theodore Motzkin）在1934年完成的博士论文中系统研究了线性不等式，这篇论文于1936年出版。今天，这种逐个消去变量的方法同时带着两人的名字。</p>
+<h2>七、消元的代价</h2>
+<p>一个变量有10条下界和10条上界，消去它会生成100条约束。如果这100条约束对下一个变量恰好给出50条上界和50条下界，下一轮就有2500次配对。这还没有考虑乘法使系数变大带来的计算成本。</p>
+<p>如果某一列有<code>p</code>个正系数、<code>q</code>个负系数，另有<code>r</code>行的系数为零，代码会生成<code>p × q</code>行，原样保留<code>r</code>行。下一轮要处理的就是<code>p × q + r</code>行。</p>
+<p>以A、B、C、D四条约束为例，先消<code>x</code>，两条上界与两条下界会生成4行。先消<code>y</code>，一对上下界生成1行，另有2行原样保留，合计3行。消元之前数一数每列的正负系数和零，就能比较不同顺序下一步的开销。</p>
+<p>如果只关心约束有没有解，逐轮生成整个投影就可能做了许多额外的工作。Z3处理线性实数算术时主要使用对偶单纯形法（dual simplex）。这种方法维护一组候选取值，逐步处理被违反的约束，避免显式生成全部配对。Z3也提供<code>fm</code>策略，需要消去变量时可以直接使用。</p>
+<p>本篇的程序只用到了整数系数。尽管变量可以取实数，消元只做整数乘法和加法，Python能够精确地算出最后的常数3。如果系数改用浮点数，一条本应化成<code>0 ≤ 0</code>的不等式会不会被判成矛盾？下一篇就看一个这样的例子。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.cse.iitb.ac.in/~rgurjar/CS602_2020/LectureNotes/lec6.pdf">线性不等式与法尔卡斯引理</a>，从消元推导无解证书。</li>
+<li>Tinne Hoff Kjeldsen，<a href="https://old.math.nsc.ru/LBRT/g2/english/ssk/kjeldsen_farkas.pdf">线性不等式理论发展的不同动机与目标</a>，介绍傅里叶、法尔卡斯和莫茨金等人的工作。</li>
+<li>Z3官方指南，<a href="https://microsoft.github.io/z3guide/docs/theories/Arithmetic/">算术求解算法</a>与<a href="https://microsoft.github.io/z3guide/docs/strategies/summary/#tactic-fm">消元策略fm</a>。</li>
+</ul>
+<h2>完整程序清单</h2>
+<div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
+    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+
+    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">p</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="n">q</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">hi</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_contradiction</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
+    <span class="c1"># A positive constant with no variables means c &lt;= 0 is false.</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">a</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="ow">and</span> <span class="n">row</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">verify_certificate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">weights</span><span class="p">):</span>
+    <span class="c1"># Check the proposed proof using only the original inequalities.</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">v</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="n">column</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+                  <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">rows</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">is_contradiction</span><span class="p">(</span><span class="n">total</span><span class="p">)</span>
+
+
+<span class="c1"># Columns are x, y, and the constant, in that order.</span>
+<span class="n">bounds</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">0</span><span class="p">,</span>  <span class="mi">0</span><span class="p">),</span>  <span class="c1"># x &gt;= 0</span>
+    <span class="p">(</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">),</span>  <span class="c1"># y &gt;= 2x + 1</span>
+    <span class="p">(</span> <span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">7</span><span class="p">),</span>  <span class="c1"># y &lt;= 7 - x</span>
+<span class="p">]</span>
+<span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># x &gt;= 5/2</span>
+
+<span class="c1"># First project onto x, then check whether the branch is reachable.</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
+<span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Unreachable:&quot;</span><span class="p">,</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_contradiction</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">final</span><span class="p">))</span>
+
+<span class="c1"># The checker does not need to know the elimination order.</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Certificate:&quot;</span><span class="p">,</span> <span class="n">verify_certificate</span><span class="p">(</span><span class="n">bounds</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+</code></pre></div>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-07-not-one-value-tried/</guid></item><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>程序验证基础（六）：怎样判断验证结果是否可信</title><link>https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>把同一条反例查询交给Z3，每次限时1毫秒。20次中，16次返回<code>unsat</code>，4次超时。那16次的结论还可信吗？</p>
 <p>本篇沿用8位无符号整数加1的例子，先看超时会不会影响已经得到的结论，再看另一种更容易忽略的情况。即使每次都返回<code>unsat</code>，验证脚本也可能漏掉最容易出错的输入。</p>
 <h2>一、同一个问题，两种答复</h2>
 <p>假设<code>x</code>是8位无符号整数，加法只保留低8位。要验证<code>x &lt; 255</code>时加1不会回绕，可以反过来问，是否存在一个小于255的输入，加1后反而小于或等于原值？</p>
@@ -1263,7 +1442,7 @@ z = 100 / y
 </ul>
 <h3>第二部分·原理（8篇）</h3>
 <ul>
-<li>（七）DPLL与早期消元思路</li>
+<li><a href="/zh/articles/verification-07-not-one-value-tried/">（七）不等式消元与无解证明</a></li>
 <li>（八）整数、浮点与大整数语义取舍</li>
 <li>（九）把约束写成合取范式</li>
 <li>（十）布尔抽象与理论求解分工</li>
@@ -3984,129 +4163,4 @@ io.print(&quot;length = ${m.length()}&quot;); // 4
 <p>以上描述对应NLang 0.12.0，后续版本可能调整；0.11.1及以后的各版本见releases页面。</p>
 <h2>最后</h2>
 <p>这一版补的是“能用”：数组有了完整的类型，常用运算有了接口，形状问题在编译期就能发现。速度是这些改动顺带的结果，不是目的。</p>
-<p>后续版本会继续扩展多维数组与张量这层能力：把<code>string</code>与类形式的数组改成预置包里的源码声明，并补全用户泛型。</p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/nlang-0-12-0-basic-tensors/</guid></item><item><pubDate>Sat, 14 Nov 2026 00:00:00 +0800</pubDate><title>泛型实现启示（四）：编译期条目生成</title><link>https://dliting.github.io/zh/articles/generics-impl-4-descriptor-minting/</link><![CDATA[<p>在泛型类<code>Factory&lt;T&gt;</code>的同一个方法里，有两行看起来很相似的代码。</p>
-<div class="codehilite"><pre><span></span><code>Box&lt;int&gt; a = Box(7);
-Box&lt;T&gt; b = Box(v);
-</code></pre></div>
-
-<p>当<code>T</code>是<code>int</code>、<code>v</code>也是7时，两个对象的类型和内容完全相同。可是在NLang的反汇编里，第一条构造指令写着<code>boxes.Box&lt;int&gt;</code>，第二条却只有一个编号<code>composition#2</code>。</p>
-<p>编译器明明知道调用者传入了<code>int</code>，为什么还要把第二个对象的类型留到运行时才能确定？</p>
-<h2>一、共享代码中的类型信息</h2>
-<p>假设程序里还用到了<code>Factory&lt;string&gt;</code>。如果编译器分别为<code>Factory&lt;int&gt;</code>和<code>Factory&lt;string&gt;</code>生成两份方法体，就能在每一份里把<code>T</code>替换成具体类型。Rust编译泛型函数时采用的单态化（monomorphization）就是这种做法。</p>
-<p>如果两个调用共用一份方法体，第二行的<code>T</code>就有了两个可能的取值。只看这行代码，虚拟机无法判断这次该创建<code>Box&lt;int&gt;</code>还是<code>Box&lt;string&gt;</code>。</p>
-<p>一种办法是由调用者把所需的类型信息一并传进来。以Go 1.18的泛型实现为例，编译器为共享代码准备字典。假如函数体里需要用到<code>[]T</code>的运行时类型，字典里可以直接存放代入实参后的切片类型信息。这样，函数执行时就能从字典中查到所需的类型。</p>
-<p>NLang也让共享代码从调用上下文取得类型实参，但它把构造<code>Box&lt;T&gt;</code>所需的信息分在两处。编译器在模块中记录怎样组成这个类型，虚拟机执行构造指令时再从当前调用帧取得<code>T</code>的值。这样做的好处是，一条记录可以供不同的调用复用。代价是执行到这里时，虚拟机还要完成一次类型绑定。</p>
-<h2>二、两条构造指令</h2>
-<p>把开头的代码补全，保存为<code>boxes.n</code>。<code>Box</code>的<code>name()</code>方法返回自身的泛型类型名，便于观察每次构造的结果。</p>
-<div class="codehilite"><pre><span></span><code>import io;
-
-class Box&lt;T&gt; {
-    public T value;
-    public Box(T v) { value = v; }
-    public string name() { return typeName(Box&lt;T&gt;); }
-}
-
-class Factory&lt;T&gt; {
-    public void show(T v) {
-        Box&lt;int&gt; a = Box(7);
-        Box&lt;T&gt; b = Box(v);
-        io.print(a.name());
-        io.print(b.name());
-    }
-}
-
-int main() {
-    Factory&lt;int&gt; fi = Factory&lt;int&gt;();
-    Factory&lt;string&gt; fs = Factory&lt;string&gt;();
-    fi.show(7);
-    fs.show(&quot;abc&quot;);
-    return 0;
-}
-</code></pre></div>
-
-<p>执行<code>ncc build boxes.n</code>编译，再用<code>nvm boxes.ncu</code>运行。前两行来自<code>fi.show(7)</code>，后两行来自<code>fs.show("abc")</code>。输出中的<code>boxes</code>是模块名。</p>
-<div class="codehilite"><pre><span></span><code>boxes.Box&lt;int&gt;
-boxes.Box&lt;int&gt;
-boxes.Box&lt;int&gt;
-boxes.Box&lt;string&gt;
-</code></pre></div>
-
-<p>第一次调用看不出区别。第二次调用时，<code>a</code>仍然是<code>Box&lt;int&gt;</code>，只有<code>b</code>跟着<code>Factory</code>的类型实参变成了<code>Box&lt;string&gt;</code>。</p>
-<p>执行<code>ndisasm -func show boxes.ncu</code>，从同一份<code>show</code>方法体中摘出两条分配对象的指令。</p>
-<div class="codehilite"><pre><span></span><code>0008: new 64 class=0 Box desc=boxes.Box&lt;int&gt;
-0035: new 64 class=0 Box desc=composition#2
-</code></pre></div>
-
-<p>两条指令都写着<code>class=0 Box</code>。其中的0能定位到<code>Box</code>的类定义，却无法区分<code>Box&lt;int&gt;</code>和<code>Box&lt;string&gt;</code>。区分两者还需要一份记录具体类型实参的元数据，称为<strong>类型描述符</strong>。</p>
-<p>两条指令的<code>desc</code>字段实际保存的都是模块描述符表的下标。反汇编器查表后，根据条目的内容选择显示方式。</p>
-<ul>
-<li><strong>静态条目</strong>记录已经确定的类型。第一条指令引用的条目保存了完整类型名<code>boxes.Box&lt;int&gt;</code>，反汇编器直接把它显示出来。</li>
-<li><strong>组合记录</strong>描述怎样构造类型。第二条指令引用的记录指定了模板<code>boxes.Box</code>，还指定第一个类型实参要从当前<code>Factory</code>实例的类型信息中取得。<code>composition#2</code>中的2就是这条记录在表中的下标。</li>
-</ul>
-<p><img alt="同一份show方法体中的两条new指令。第一条直接取得Box&lt;int&gt;的描述符，第二条根据当前调用帧里的T取得Box&lt;int&gt;或Box&lt;string&gt;的描述符。" src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_binding.png" /></p>
-<p>这里最容易混淆的是<strong>对象的值和类型实参的来源</strong>。<code>Box(v)</code>里的<code>v</code>提供要存进对象的值，左边的<code>Box&lt;T&gt;</code>给出了构造的目标类型。即使运行时能看到<code>v</code>指向哪个对象，也不能靠它猜出<code>T</code>。</p>
-<p>可以在同一文件里增加两个类，再把下面两条调用语句放到<code>main</code>的<code>return 0;</code>之前。</p>
-<div class="codehilite"><pre><span></span><code>// 类定义放在 main 之前
-class Animal { }
-class Cat : Animal { }
-
-// 以下两行放在 main 中
-Factory&lt;Animal&gt; f = Factory&lt;Animal&gt;();
-f.show(Cat());
-</code></pre></div>
-
-<p>最后一行输出是<code>boxes.Box&lt;boxes.Animal&gt;</code>。传入的对象是<code>Cat</code>的实例，但<code>Factory</code>的类型实参是<code>Animal</code>。如果虚拟机根据对象的实际类型构造<code>Box&lt;Cat&gt;</code>，就改变了源码中<code>Box&lt;T&gt;</code>的含义。</p>
-<h2>三、类型参数的绑定时机</h2>
-<p>回到最初的两行代码。它们都在泛型类的同一个方法里，却只有一条指令需要组合记录。编译器判断的依据是<strong>目标类型里是否还含有必须从调用上下文取得的类型参数</strong>。</p>
-<p>嵌套类型也遵守这条规则。例如，在创建<code>b</code>之后再写一句<code>Box&lt;Box&lt;T&gt;&gt; c = Box(b);</code>。外层和内层的模板都已确定，但只要内层还有一个<code>T</code>，整个类型就得等到运行时才能确定。若改为<code>Box&lt;Box&lt;int&gt;&gt;</code>，编译器就能直接写出完整的类型名。</p>
-<p>恢复最初的程序，只把<code>a</code>的声明改成<code>Box&lt;T&gt; a = Box(v);</code>，重新编译，再看两条<code>new</code>指令。</p>
-<div class="codehilite"><pre><span></span><code>0006: new 64 class=0 Box desc=composition#1
-0033: new 64 class=0 Box desc=composition#1
-</code></pre></div>
-
-<p>现在两处构造都需要从同一位置读取<code>T</code>，再把它代入<code>Box</code>。编译器只保留一条组合记录，两条指令都引用它。记录的编号也从原来的2变成了1。这个编号只在当前产物的表里有意义，不能用来判断两次编译得到的类型是否相同。</p>
-<h2>四、跨模块的描述符合并</h2>
-<p>假设模块A和B都引用了同一个库里定义的<code>boxes.Box</code>。它们分别编译，各自从0开始给描述符表编号。链接器合并两张表时，会同时遇到两种情况。</p>
-<p><img alt="两个模块的本地描述符表合并为一张表。A和B的0号条目代表不同类型，A的1号条目与B的0号条目则合并为同一个Box&lt;string&gt;条目。" src="/assets/img/generics-impl-4-descriptor-minting/generics_minting_linking.png" /></p>
-<p>先看两个0号条目。A的0号表示<code>Box&lt;int&gt;</code>，B的0号表示<code>Box&lt;string&gt;</code>。如果直接沿用原来的下标，B中本来要创建<code>Box&lt;string&gt;</code>的指令就会拿到<code>Box&lt;int&gt;</code>的描述符。</p>
-<p>再看图中两条绿色的记录。它们的本地下标分别是1和0，记录的却都是<code>boxes.Box&lt;string&gt;</code>。链接器只需保留一份，并把B中引用本地0号条目的指令改为引用合并表的1号条目。这一步称为<strong>重定位</strong>。</p>
-<p>具体怎样判断两条记录能否合并，取决于它们记录了什么。</p>
-<table>
-<thead>
-<tr>
-<th>条目</th>
-<th>链接器比较的内容</th>
-<th>原因</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>静态条目</td>
-<td>包含模板限定名和全部类型实参的规范类型名</td>
-<td>不同包可以各自定义同名的<code>Box</code></td>
-</tr>
-<tr>
-<td>组合记录</td>
-<td>记录的完整编码，包括模板和类型参数的来源</td>
-<td>取第一个类型参数与取第二个类型参数可能得到不同结果</td>
-</tr>
-</tbody>
-</table>
-<p>例如，<code>Pair&lt;K, V&gt;</code>的某个方法里同时构造了<code>Box&lt;K&gt;</code>和<code>Box&lt;V&gt;</code>。即使碰巧有一次调用让<code>K</code>和<code>V</code>都是<code>int</code>，链接器也不能合并这两条组合记录。换成<code>Pair&lt;int, string&gt;</code>，这两处构造就需要不同的描述符。</p>
-<h2>五、运行时能缓存什么</h2>
-<p>开头的程序还留下一个问题。第一次调用<code>show</code>时，静态条目和组合记录最终都得到<code>Box&lt;int&gt;</code>。虚拟机会为它们保留两份相同的描述符吗？</p>
-<p>NLang在加载模块时建立一张与描述符表下标对应的缓存。对于静态条目，虚拟机按规范类型名查找描述符，找不到才创建，然后把指针填入缓存。这种让相同类型复用同一份描述符的做法称为<strong>驻留</strong>（interning）。</p>
-<p>组合记录对应的缓存位置则留空。执行第二条<code>new</code>时，虚拟机从当前调用帧读取<code>T</code>，组成完整类型名，再到同一个驻留池里查找。第一次调用得到<code>boxes.Box&lt;int&gt;</code>，正好复用静态条目已经取得的描述符。两个<code>Box</code>对象各自分配，只有描述符共享。</p>
-<p>为什么不顺手把这次查到的指针填回<code>composition#2</code>对应的缓存位置？因为第二次调用仍会经过这条指令，<code>T</code>却已经变成了<code>string</code>。如果只按下标2查缓存，第二次就会错误地复用<code>Box&lt;int&gt;</code>。</p>
-<p>因此，同一条组合记录可以复用，绑定后的结果却取决于调用上下文。如果要为绑定结果增加缓存，缓存键除了标识这条记录，还得包含它实际用到的类型实参。</p>
-<h2>参考</h2>
-<ul>
-<li><a href="https://doc.rust-lang.org/book/ch10-01-syntax.html#performance-of-code-using-generics">Rust程序设计语言 · 泛型代码的单态化</a></li>
-<li><a href="https://go.googlesource.com/proposal/+/master/design/generics-implementation-dictionaries-go1.18.md">Go 1.18泛型实现 · 字典与代码共享</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170242246">《泛型实现启示（一）：模型的选择》</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170657445">《泛型实现启示（二）：实例化共享》</a></li>
-<li><a href="https://blog.csdn.net/DLite/article/details/170770343">《泛型实现启示（三）：运行时安全网》</a></li>
-</ul>
-<p>文中示例与描述对应NLang 0.13.x。反汇编输出取自NLang 0.13.24，指令偏移和表下标可能随编译版本变化。</p>
-<p>仓库地址：<a href="https://github.com/dliting/nlang">github.com/dliting/nlang</a></p>
-<p>版本下载：<a href="https://github.com/dliting/nlang/releases">github.com/dliting/nlang/releases</a></p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/generics-impl-4-descriptor-minting/</guid></item></channel></rss>
+<p>后续版本会继续扩展多维数组与张量这层能力：把<code>string</code>与类形式的数组改成预置包里的源码声明，并补全用户泛型。</p>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/nlang-0-12-0-basic-tensors/</guid></item></channel></rss>

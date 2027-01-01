@@ -136,7 +136,7 @@ The first layer's value is routinely underestimated. For most engineering teams,
 
 ### Part 2 · Principles (8 articles)
 
-- (7) DPLL and the earliest elimination ideas
+- [(7) Eliminating inequalities and proving unsatisfiability](/articles/verification-07-not-one-value-tried/)
 - (8) Choosing integer, floating-point, and bignum semantics
 - (9) Writing constraints in conjunctive normal form
 - (10) Boolean abstraction and the split with theory solvers
