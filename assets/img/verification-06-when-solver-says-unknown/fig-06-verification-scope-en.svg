@@ -8,7 +8,7 @@ text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 </style>
 <rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
 <text x="640" y="53" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="1170">The same 8 bits under two comparisons</text>
-<text x="640" y="99" text-anchor="middle" font-size="25" fill="#415e76" font-weight="400" class="label" data-width="1180">The goal covers all 256 inputs; the only value whose increment wraps is 255</text>
+<text x="640" y="99" text-anchor="middle" font-size="25" fill="#415e76" font-weight="400" class="label" data-width="1180">Among 0 to 255, only 255 wraps to 0 when 1 is added</text>
 <text x="619.5" y="172" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">0 to 127</text>
 <text x="619.5" y="220" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">0 to 127</text>
 <text x="1038.5" y="172" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="556">128 to 255</text>
@@ -16,7 +16,7 @@ text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 <text x="60" y="172" text-anchor="start" font-size="24" fill="#415e76" font-weight="700" class="label" data-width="556">Unsigned reading</text>
 <text x="60" y="220" text-anchor="start" font-size="24" fill="#415e76" font-weight="700" class="label" data-width="556">Signed reading</text>
 <path d="M829 141V235" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
-<text x="60" y="289" text-anchor="start" font-size="28" fill="#18334e" font-weight="700" class="code" data-width="330">ULE(x, 255)</text>
+<text x="60" y="289" text-anchor="start" font-size="28" fill="#18334e" font-weight="700" class="code" data-width="330">UGE(x, 0)</text>
 <text x="60" y="330" text-anchor="start" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">unsigned compare</text>
 <rect x="410" y="253" width="414" height="98" rx="9" fill="#e5f5f1" stroke="none" stroke-width="2"/>
 <text x="616" y="312" text-anchor="middle" font-size="26" fill="#076c60" font-weight="700" class="label" data-width="556">128 values kept</text>
@@ -33,7 +33,7 @@ text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 <text x="60" y="618" text-anchor="start" font-size="32" fill="#18334e" font-weight="700" class="code" data-width="556">11111111</text>
 <path d="M268 588H324V552H393M324 588V618H393M385 545l8 7l-8 7M385 611l8 7l-8 7" fill="none" stroke="#185887" stroke-width="3" stroke-dasharray="none" stroke-linejoin="round"/>
 <text x="504" y="561" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="556">unsigned compare</text>
-<text x="760" y="561" text-anchor="middle" font-size="24" fill="#18334e" font-weight="700" class="label" data-width="556">255 ≤ 255</text>
+<text x="760" y="561" text-anchor="middle" font-size="24" fill="#18334e" font-weight="700" class="label" data-width="556">255 ≥ 0 holds</text>
 <text x="1052" y="561" text-anchor="middle" font-size="24" fill="#076c60" font-weight="700" class="label" data-width="556">counterexample kept, answer sat</text>
 <text x="504" y="627" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="556">signed compare</text>
 <text x="760" y="627" text-anchor="middle" font-size="24" fill="#18334e" font-weight="700" class="label" data-width="556">−1 ≥ 0 is false</text>

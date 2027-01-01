@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="688" viewBox="0 0 1280 688" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
 <title id="title">同一条反例查询的两次实验</title>
-<desc id="desc">不设时限得到unsat。限定每次一毫秒，二十次中两次得到unsat，十八次超时，没有一次得到sat。</desc>
+<desc id="desc">不设时限得到unsat。每次限时1毫秒，20次中16次得到unsat，4次超时。</desc>
 <style>
 text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 .code {font-family:Consolas,"Liberation Mono",monospace}
@@ -9,7 +9,7 @@ text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 <rect x="0" y="0" width="1280" height="688" rx="0" fill="#fff" stroke="none" stroke-width="2"/>
 <text x="640" y="55" text-anchor="middle" font-size="32" fill="#18334e" font-weight="700" class="label" data-width="1150">同一条反例查询，时限不同</text>
 <rect x="33" y="88" width="1214" height="99" rx="14" fill="#edf4fb" stroke="none" stroke-width="2"/>
-<text x="640" y="127" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="1190">8位无符号整数 x 小于255，加一后能否小于或等于原值？</text>
+<text x="640" y="127" text-anchor="middle" font-size="26" fill="#18334e" font-weight="700" class="label" data-width="1190">8位无符号整数 x 小于255，加1后能否小于或等于原值？</text>
 <text x="640" y="166" text-anchor="middle" font-size="26" fill="#185887" font-weight="400" class="code" data-width="1160">ULT(x, 255)   ∧   ULE(x + 1, x)</text>
 <path d="M640 187V211H266V237M640 211H891V237" fill="none" stroke="#415e76" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
 <path d="M259 230l7 8l7 -8" fill="none" stroke="#415e76" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
@@ -24,26 +24,26 @@ text {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
 <text x="888" y="348" text-anchor="middle" font-size="23" fill="#415e76" font-weight="400" class="label" data-width="556">20次查询，按结果分组</text>
 <rect x="589" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
 <rect x="619" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
-<rect x="649" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="679" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="709" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="739" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="769" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="799" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="829" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="859" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="889" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="919" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="949" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="979" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="1009" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<rect x="1039" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
+<rect x="649" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="679" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="709" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="739" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="769" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="799" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="829" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="859" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="889" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="919" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="949" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="979" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="1009" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
+<rect x="1039" y="380" width="24" height="47" rx="4" fill="#076c60" stroke="none" stroke-width="2"/>
 <rect x="1069" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
 <rect x="1099" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
 <rect x="1129" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
 <rect x="1159" y="380" width="24" height="47" rx="4" fill="#dfac54" stroke="none" stroke-width="2"/>
-<text x="683" y="476" text-anchor="middle" font-size="25" fill="#076c60" font-weight="700" class="label" data-width="556">unsat  ·  2次</text>
-<text x="1004" y="476" text-anchor="middle" font-size="25" fill="#8b5315" font-weight="700" class="label" data-width="556">unknown  ·  18次超时</text>
+<text x="683" y="476" text-anchor="middle" font-size="25" fill="#076c60" font-weight="700" class="label" data-width="556">unsat  ·  16次</text>
+<text x="1004" y="476" text-anchor="middle" font-size="25" fill="#8b5315" font-weight="700" class="label" data-width="556">unknown  ·  4次超时</text>
 <path d="M34 559H1246" fill="none" stroke="#b0c6d6" stroke-width="2" stroke-dasharray="none" stroke-linejoin="round"/>
 <text x="222" y="605" text-anchor="middle" font-size="29" fill="#a93825" font-weight="700" class="code" data-width="556">sat</text>
 <text x="222" y="650" text-anchor="middle" font-size="23" fill="#18334e" font-weight="400" class="label" data-width="392">有反例，本次实验未出现</text>

@@ -1,128 +1,132 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 6): How to Judge Whether a Verification Result Is Trustworthy</title><link>https://dliting.github.io/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>Hand the same verification condition to Z3 twenty times: eighteen runs time out, while the other two return a definite answer. Can those two answers be trusted?</p>
-<p>Using an 8-bit increment as the example, this part first looks at how a time limit affects solving, then compares several queries that all return <code>unsat</code>. Some of them prove the property we wanted to verify; others never even reach the inputs where errors are most likely.</p>
+<rss version="2.0"><channel><![CDATA[]]><title>DLite's Blog</title><link>https://dliting.github.io/</link><description>Systems, compilers, and the craft of debugging.</description><language>en-us</language><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>Foundations of Program Verification (Part 6): How to Judge Whether a Verification Result Is Trustworthy</title><link>https://dliting.github.io/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>Hand the same counterexample query to Z3 with a time limit of one millisecond per run. Out of 20 runs, 16 return <code>unsat</code> and 4 time out. Can the conclusion from those 16 runs be trusted?</p>
+<p>This part keeps the 8-bit unsigned increment example. First we look at whether timeouts affect conclusions that have already been reached; then we turn to a subtler case that is easier to miss. Even when every run answers <code>unsat</code>, a verification script can still miss the inputs where errors are most likely.</p>
 <h2>1. One Question, Two Kinds of Answer</h2>
-<p>Suppose <code>x</code> is an 8-bit unsigned integer and addition wraps on overflow. To prove that incrementing never wraps when <code>x &lt; 255</code>, we can submit a counterexample query to the solver: is there any input below 255 whose incremented value comes out less than or equal to the original?</p>
-<p>Running the code below in Python requires <code>z3-solver</code>. <code>ULT</code> and <code>ULE</code> are unsigned less-than and less-or-equal. The first query sets no time limit; the next twenty each get one millisecond, and each builds a fresh solver.</p>
+<p>Suppose <code>x</code> is an 8-bit unsigned integer and addition keeps only the low 8 bits. To verify that adding 1 never wraps when <code>x &lt; 255</code>, we can ask the opposite question: is there an input below 255 whose value after adding 1 comes out less than or equal to the original?</p>
+<p>The program below makes one query with no time limit, then runs the same query 20 times under a limit. <code>ULT</code> and <code>ULE</code> compare as unsigned: &ldquo;less than&rdquo; and &ldquo;less than or equal&rdquo;. Install <code>z3-solver</code> before running.</p>
 <div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">unknown</span>
 
-<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
-<span class="n">bad</span> <span class="o">=</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>  <span class="c1"># addition keeps only the low 8 bits</span>
 
-<span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">limit_ms</span><span class="p">):</span>
-    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">limit_ms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">s</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">limit_ms</span><span class="p">)</span>
-    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">bad</span><span class="p">)</span>
-    <span class="n">r</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">r</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="n">ms</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>  <span class="c1"># every query starts from the same initial state</span>
+    <span class="k">if</span> <span class="n">ms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">ms</span><span class="p">)</span>  <span class="c1"># time limit for one solve, in milliseconds</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>    <span class="c1"># premise: x &lt; 255</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>  <span class="c1"># counterexample: adding 1 does not increase the value</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">result</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;unknown (</span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">()</span><span class="si">}</span><span class="s2">)&quot;</span>
-    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">(</span><span class="kc">None</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">())</span>  <span class="c1"># no time limit, as a control</span>
+<span class="c1"># 1 millisecond per run, count the outcomes</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">check</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">20</span><span class="p">)))</span>
 </code></pre></div>
 
 <p>One measured run (Python 3.13, z3-solver 5.5.0) produced the following.</p>
 <div class="codehilite"><pre><span></span><code>unsat
-Counter({&#39;unknown (timeout)&#39;: 18, &#39;unsat&#39;: 2})
+Counter({&#39;unsat&#39;: 16, &#39;unknown (timeout)&#39;: 4})
 </code></pre></div>
 
-<p>With no time limit, Z3 returns <code>unsat</code>: no input satisfies all the constraints. Under the limit, two runs still reach that answer; the other eighteen return <code>unknown</code>. The reason reported by <code>s.reason_unknown()</code> is <code>timeout</code> — the solver ran out of time.</p>
-<p>Re-running this script on the same machine may give 12 timeouts and 8 <code>unsat</code> out of twenty. A reader may also see all runs finish, or all time out. The property itself, though, can be checked directly. The largest input is 254, adding one gives at most 255, and no wrap occurs. <strong>The time limit affects whether this particular run finishes the decision; the truth of the claim itself is untouched.</strong></p>
-<p><img alt="Figure 1. One counterexample query: without a time limit the answer is unsat. Across 20 measured runs at a 1-millisecond limit, 2 returned unsat and 18 timed out undecided." src="/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued-en.png" /></p>
-<p>If the same query returned <code>unsat</code> once and <code>sat</code> another time, that would be a genuine contradiction. <code>sat</code> means some assignment satisfies all the constraints, and it excludes <code>unsat</code>. Should that ever happen, first check that the two submissions used exactly the same formula, variable types, and premises.</p>
+<p>With no time limit, Z3 returns <code>unsat</code>: no input satisfies all the constraints. Under the limit, 16 runs reach the same conclusion and the other 4 return <code>unknown</code>. Calling <code>s.reason_unknown()</code> shows the reason is <code>timeout</code> — the solver ran out of time.</p>
+<p><img alt="Figure 1. The four timeouts gave no decision; the other 16 runs agree with the unlimited query." src="/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued-en.png" /></p>
+<p>On a re-run the counts may differ, and it may even happen that all runs finish or all time out. This example can be checked directly: the largest legal input is 254, adding 1 gives at most 255, and no wrap occurs. <strong>A timeout only says this run did not finish the decision; it does not overturn the conclusions the other runs reached.</strong></p>
+<p>A contradiction appears only when the same query returns <code>unsat</code> one time and <code>sat</code> another. <code>sat</code> means some value satisfies all the constraints. Should that happen, first check that the two submissions used exactly the same formula, variable types, and premises.</p>
 <h2>2. Does Removing the Time Limit Guarantee an Answer?</h2>
-<p>For the 8-bit increment, even with nothing better, enumerating all 256 values settles the question. Switch to mathematical integers with no bounds, and enumeration stops working.</p>
-<p>For instance, to learn whether an equation holds for all integers, substituting values one by one can stop as soon as a counterexample appears. But if the equation truly always holds, that search never ends. Switching to algebraic derivation may then prove it in a few steps.</p>
-<p>When a solver handles formulas with quantifiers like &ldquo;for all&rdquo;, it may also reason over only a selection of values. When that information does not settle the formula and the available methods cannot continue, the tool may return <code>unknown</code> before the time limit runs out. Such a method has no completeness guarantee for the formulas it handles, and a longer time limit may not help.</p>
+<p>For the 8-bit increment, even plain enumeration need only check 256 values. Switch to mathematical integers with no bound, and that method stops working.</p>
+<p>For instance, to verify that <code>x + 1 &gt; x</code> holds for every integer <code>x</code>, substituting values one by one never finishes. But subtract <code>x</code> from both sides of the inequality and only <code>1 &gt; 0</code> is left — settled at once.</p>
+<p>So when one method cannot produce an answer, another may settle it quickly. When a solver handles formulas with quantifiers like &ldquo;for all&rdquo;, it may reason over only a selection of values. If that information does not settle the formula and the available methods cannot continue, the solver may return <code>unknown</code> before the time limit runs out. Merely extending the limit may not help.</p>
 <p>If algorithms keep improving, can every problem eventually get an answer?</p>
 <p>In 1900, Hilbert asked, in his tenth problem, whether an algorithm exists that decides, in finite time, whether an arbitrary integer-coefficient polynomial equation has integer solutions.</p>
-<p>In 1970, building on the work of Martin Davis, Hilary Putnam and Julia Robinson, Yuri Matiyasevich proved that no such universal algorithm exists. In the terminology of computability theory, the problem is <strong>undecidable</strong>.</p>
-<p>What is undecidable here is a whole class of problems. An equation like <code>x² + y² = 3</code> belongs to the class, yet it is easy to see it has no integer solutions: the square of an even number leaves remainder 0 when divided by 4, the square of an odd number leaves 1, so a sum of two squares can only leave 0, 1, or 2 — never 3.</p>
-<p>So one timeout says only that this run did not finish within the limit. A different reasoning method might answer quickly. Conversely, knowing that a class of problems is undecidable says nothing about why one particular query timed out.</p>
+<p>In 1970, building on the work of Martin Davis, Hilary Putnam and Julia Robinson, Yuri Matiyasevich proved that no such universal algorithm exists. In the terminology of computability theory, such problems are <strong>undecidable</strong>.</p>
+<p>A particular equation in the class, though, may be easy to decide. <code>x² + y² = 3</code> has no integer solutions: the square of an even number leaves remainder 0 when divided by 4, the square of an odd number leaves 1, so <code>x² + y²</code> can only leave 0, 1, or 2 when divided by 4 — never 3.</p>
+<p>So one timeout cannot show that a class of problems is undecidable. Conversely, knowing that a class of problems is undecidable says nothing about why one particular query timed out.</p>
 <h2>3. What Two unsat Answers Actually Prove</h2>
-<p>Suppose a function&rsquo;s entry requires <code>x &lt; 255</code>, and inside there is a branch that executes only when <code>x == 255</code>. The branch contains an assertion requiring that the incremented unsigned value exceed the original. The tool can prove this assertion never fails. Yet 255 plus one visibly wraps to 0 — how did the proof pass?</p>
-<p>Split the verification into two queries and the reason is clear. The first submits only the premises that must hold when execution reaches this point, and checks whether any such input exists. The second keeps those premises and adds the assertion-negating condition, checking whether a counterexample exists among them.</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">And</span><span class="p">,</span> <span class="n">sat</span><span class="p">,</span> <span class="n">unknown</span>
+<p>Suppose a function&rsquo;s entry requires <code>x &lt; 255</code>, yet the function contains a branch that handles exactly 255. Look at the pseudocode below. Addition still keeps only the low 8 bits, and all comparisons are unsigned.</p>
+<div class="codehilite"><pre><span></span><code>requires x &lt; 255
 
-<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
-<span class="n">bad</span> <span class="o">=</span> <span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">inspect</span><span class="p">(</span><span class="n">pre</span><span class="p">):</span>
-    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">pre</span><span class="p">)</span>
-    <span class="n">first</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">first</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;precondition:&quot;</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">())</span>
-        <span class="k">return</span>
-    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span>
-    <span class="n">second</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">second</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>
-    <span class="k">elif</span> <span class="n">second</span> <span class="o">==</span> <span class="n">unknown</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">reason_unknown</span><span class="p">())</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)</span>
-
-<span class="n">inspect</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
-<span class="n">inspect</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">))</span>
-<span class="n">inspect</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
+if (x == 255) {
+    assert(x + 1 &gt; x)
+}
 </code></pre></div>
 
-<p>Running this code gives the following results for the three premises.</p>
-<div class="codehilite"><pre><span></span><code>sat unsat
-unsat unsat
-sat sat [x = 255]
+<p>Substitute 255 into the assertion: adding 1 gives 0, and the assertion fails. Why can a verification tool still prove that this assertion never fails?</p>
+<p>Splitting the problem into two queries makes it clear. First check the premise alone: does any input reach the assertion? Then add <code>x + 1 ≤ x</code>: among the inputs that can reach it, is there a counterexample?</p>
+<p>The code below checks whether <code>x + 1 &gt; x</code> holds at the function entry, inside the branch, and with the entry restriction removed. <code>And</code> requires both conditions to hold, and <code>UGE</code> compares as unsigned: &ldquo;greater than or equal&rdquo;.</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">And</span><span class="p">,</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULT</span><span class="p">,</span> <span class="n">ULE</span><span class="p">,</span> <span class="n">UGE</span><span class="p">,</span> <span class="n">sat</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">inspect</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">condition</span><span class="p">):</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span>
+    <span class="n">reachable</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>  <span class="c1"># premise alone: can the assertion be reached?</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">failure</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">()</span>    <span class="c1"># premise kept: can the assertion fail?</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">&quot;premise&quot;</span><span class="p">,</span> <span class="n">reachable</span><span class="p">,</span> <span class="s2">&quot;counterexample&quot;</span><span class="p">,</span> <span class="n">failure</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">failure</span> <span class="o">==</span> <span class="n">sat</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">model</span><span class="p">())</span>   <span class="c1"># read an input only when a counterexample is found</span>
+
+<span class="n">allowed</span> <span class="o">=</span> <span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">)</span>      <span class="c1"># compare as unsigned, x &lt; 255</span>
+<span class="n">inspect</span><span class="p">(</span><span class="s2">&quot;entry&quot;</span><span class="p">,</span> <span class="n">allowed</span><span class="p">)</span>
+<span class="n">inspect</span><span class="p">(</span><span class="s2">&quot;branch&quot;</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">allowed</span><span class="p">,</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">))</span>
+<span class="n">inspect</span><span class="p">(</span><span class="s2">&quot;all inputs&quot;</span><span class="p">,</span> <span class="n">UGE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>  <span class="c1"># compare as unsigned, x &gt;= 0</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code>entry premise sat counterexample unsat
+branch premise unsat counterexample unsat
+all inputs premise sat counterexample sat
+[x = 255]
 </code></pre></div>
 
 <table>
 <thead>
 <tr>
-<th>Premise at the assertion</th>
-<th>Is the premise satisfiable</th>
+<th>Where the assertion is checked</th>
+<th>Inputs that can reach it</th>
 <th>Any counterexample</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>x &lt; 255</code></td>
-<td>yes, 0 through 254</td>
+<td>function entry, requiring <code>x &lt; 255</code></td>
+<td>0 through 254</td>
 <td>no</td>
 </tr>
 <tr>
-<td><code>x &lt; 255</code> and <code>x == 255</code></td>
-<td>no</td>
+<td>inside the branch, also requiring <code>x == 255</code></td>
+<td>none</td>
 <td>no</td>
 </tr>
 <tr>
-<td><code>x ≤ 255</code></td>
-<td>yes, 0 through 255</td>
+<td>entry restriction removed, all inputs allowed</td>
+<td>0 through 255</td>
 <td>yes, <code>x = 255</code></td>
 </tr>
 </tbody>
 </table>
-<p>In the first row, <code>unsat</code> shows that the 255 inputs from 0 through 254 never trigger the failing assertion. In the second row, no legal input can even enter the branch. Replace the in-branch assertion with <code>assert false</code> and the counterexample query still has no solution. This is <strong>vacuous truth</strong>.</p>
-<p>The third row relaxes the premise, 255 becomes a legal input, and the solver finds the counterexample. If we had meant to verify the branch that handles 255, the second row&rsquo;s premise check warns us that the entry condition excludes the case we wanted to examine. And if that branch was never supposed to execute, then proving it unreachable is itself valuable.</p>
+<p>The first two rows both return <code>unsat</code> for the counterexample query, for different reasons. The first says every input from 0 through 254 becomes larger after adding 1. In the second, <code>x</code> cannot be both below 255 and equal to 255, so no input can even reach the assertion. Replace the assertion with <code>assert false</code>, and no execution triggers a failure. This is <strong>vacuous truth</strong>.</p>
+<p>If the branch was never supposed to execute, proving it unreachable is valuable. If we want to know whether adding 1 can handle 255, the second row does not answer that question. The third row allows all inputs, and Z3 immediately finds the counterexample 255.</p>
 <h2>4. The Premise Is Satisfiable, So Why Was the Error Missed?</h2>
-<p>The third row&rsquo;s <code>ULE(x, 255)</code> admits all 256 inputs. Since unsigned integers are never below 0, replacing the premise with <code>x &gt;= 0</code> should still find the same counterexample, right? Append this one line to the end of the previous snippet and look at the new output.</p>
-<div class="codehilite"><pre><span></span><code><span class="n">inspect</span><span class="p">(</span><span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
+<p>The <code>UGE(x, 0)</code> above allows all 256 inputs. Replace it with <code>x &gt;= 0</code>, which looks like it means the same thing — can 255 still be found? Append this call to the end of the previous snippet.</p>
+<div class="codehilite"><pre><span></span><code><span class="c1"># keep the counterexample condition, change only the comparison in the premise</span>
+<span class="n">inspect</span><span class="p">(</span><span class="s2">&quot;signed compare&quot;</span><span class="p">,</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 
-<div class="codehilite"><pre><span></span><code>sat unsat
+<div class="codehilite"><pre><span></span><code>signed compare premise sat counterexample unsat
 </code></pre></div>
 
-<p>Inputs satisfying the premise do exist, yet the counterexample vanished.</p>
-<p>The cause lies in how Z3 compares bit vectors. A bit vector holds a string of binary digits; whether they are read as signed or unsigned is decided by the comparison operator. Z3&rsquo;s Python interface reads <code>x &gt;= 0</code> as a signed comparison. In an 8-bit vector, every value whose top bit is 1 is treated as negative, and the premise keeps only the unsigned values 0 through 127.</p>
-<p>For example, the binary pattern <code>11111111</code> reads as 255 unsigned but as −1 signed. That is exactly the value <code>x &gt;= 0</code> shuts out.</p>
-<p><img alt="Figure 2. The intent was to check all inputs 0 to 255, but a signed comparison selects only 0 to 127, missing 255 — the one input whose increment wraps." src="/assets/img/verification-06-when-solver-says-unknown/fig-06-verification-scope-en.png" /></p>
-<p>To check all 256 values, use <code>inspect(True)</code> directly — <code>BitVec("x", 8)</code> already fixes the width. The output then returns to <code>sat sat [x = 255]</code>.</p>
-<p>A verification report passes through at least three steps from requirements to conclusion: fix the property and its scope, translate the program&rsquo;s behavior and those requirements into constraints, then let the solver decide whether the constraints are satisfiable. Each step can introduce a bias.</p>
-<p>Some solvers can output unsatisfiability proofs for an independent checker to audit — the last step. Even if the checker confirms that the derivation is perfectly sound, it cannot notice the misused comparison here, because those 128 inputs were excluded before the query was ever submitted.</p>
+<p>The premise is still satisfiable, yet the counterexample has vanished.</p>
+<p>A bit vector holds a string of bits, and the comparison decides how to read them. Z3&rsquo;s Python interface treats <code>&gt;=</code> on bit vectors as a signed comparison. Every value whose top bit is 1 counts as negative, so <code>x &gt;= 0</code> keeps only the unsigned values 0 through 127.</p>
+<p>For example, <code>11111111</code> reads as 255 unsigned but as −1 signed. 255 is greater than or equal to 0, while −1 is less than 0. The same bits are simply excluded by the second spelling.</p>
+<p><img alt="Figure 2. Both premises are satisfiable, yet the input ranges they cover differ by half." src="/assets/img/verification-06-when-solver-says-unknown/fig-06-verification-scope-en.png" /></p>
+<p>To check every input, call <code>inspect("all inputs", True)</code> directly. <code>BitVec("x", 8)</code> already fixes the width, so no extra range condition is needed.</p>
+<p>Some solvers can output unsatisfiability proofs for an independent checker to audit. Even if the checker confirms the derivation is perfectly sound, it cannot notice the misused comparison here, because those 128 inputs were excluded before the query was submitted.</p>
 <h2>5. How to Handle Verification Results</h2>
-<p>In the <code>inspect</code> output, the first column&rsquo;s <code>sat</code> says the premise is satisfiable, while the second column&rsquo;s <code>sat</code> means a value violating the property was found. When recording a solver&rsquo;s result, also record which question it answered.</p>
-<p>To wire counterexample queries into an automated build, treat the three answers as follows.</p>
+<p>In the <code>inspect</code> output, <code>premise sat</code> says some input can reach the assertion, while <code>counterexample sat</code> means some input can make the assertion fail. When recording a solver&rsquo;s result, also record which question it answered.</p>
+<p>For counterexample queries, treat the three answers as follows.</p>
 <table>
 <thead>
 <tr>
@@ -133,35 +137,34 @@ sat sat [x = 255]
 <tbody>
 <tr>
 <td><code>sat</code></td>
-<td>read the model, tell external inputs apart from intermediate values; run the program on the actual inputs and check whether the execution matches the model</td>
+<td>read the model, telling external inputs apart from intermediate values; run the program on the actual inputs and check whether the execution matches the model</td>
 </tr>
 <tr>
 <td><code>unsat</code></td>
-<td>confirm the premise is satisfiable, then test with boundary values whether the constraints exclude inputs that should have been covered</td>
+<td>confirm the premise is satisfiable, then test with boundary values whether the constraints excluded inputs that should have been covered</td>
 </tr>
 <tr>
 <td><code>unknown</code></td>
-<td>record the reason; if it is a timeout, retry with a relaxed limit; when rewriting constraints, check they still cover the original question</td>
+<td>record why nothing was decided; if it is a timeout, retry with a relaxed limit; when rewriting constraints, check they still cover the original question</td>
 </tr>
 </tbody>
 </table>
-<p>Comparing the return value of <code>check()</code> in code is more reliable than grepping for <code>"unsat"</code> in logs — logs may mix the output of several queries. Even with a single query, if the script only fails when it finds a counterexample and exits normally on timeout, the pipeline may show an unfinished check as passed.</p>
-<p>If a release gate demands that some property be proven, <code>unknown</code> must not pass it. It means the proof is unfinished; whether the code has an error remains unanswered. Keep the actual query, the solver version, the resource limits, and the running time, so that later you can tell whether the formula changed or the same formula simply did not finish that time.</p>
-<p>Back to the opening: eighteen timeouts do not weaken the <code>unsat</code> that the other two runs obtained. But to catch the miswritten <code>x &gt;= 0</code> from section 4, re-solving the same formula accomplishes nothing. The more useful move is to check directly whether boundary values pass the premise.</p>
-<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">ULE</span>
+<p>Wired into an automated build, the script should judge the return value of <code>check()</code> directly. If it fails only when it finds a counterexample and exits normally after a timeout, the pipeline may show an unfinished check as passed. And if a release gate demands that some property be proven, <code>unknown</code> must not pass it.</p>
+<p>Back to the opening: four timeouts do not weaken the <code>unsat</code> that the other 16 runs obtained. But to catch the miswritten <code>x &gt;= 0</code> from section 4, re-solving the same formula accomplishes nothing. The more useful question is direct: does the premise allow the input 255?</p>
+<div class="codehilite"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">z3</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">Solver</span><span class="p">,</span> <span class="n">UGE</span>
 
 <span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
-<span class="k">for</span> <span class="n">pre</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ULE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">255</span><span class="p">),</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">):</span>
+<span class="k">for</span> <span class="n">condition</span> <span class="ow">in</span> <span class="p">(</span><span class="n">UGE</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">):</span>
     <span class="n">s</span> <span class="o">=</span> <span class="n">Solver</span><span class="p">()</span>
-    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">pre</span><span class="p">,</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">x</span> <span class="o">==</span> <span class="mi">255</span><span class="p">)</span>  <span class="c1"># check only whether the premise allows 255</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">condition</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">check</span><span class="p">())</span>
 </code></pre></div>
 
-<div class="codehilite"><pre><span></span><code>sat
-unsat
+<div class="codehilite"><pre><span></span><code>UGE(x, 0) sat
+x &gt;= 0 unsat
 </code></pre></div>
 
-<p>This time the <code>unsat</code> exposes exactly the problem: 255, which the requirement demands to check, cannot even enter the range fixed by the second premise.</p>
+<p>This time the <code>unsat</code> exposes exactly the problem: 255, which the requirement demands we check, cannot enter the range fixed by the second premise at all.</p>
 <p>The next part starts from a set of simple inequalities and shows how the solver derives unsatisfiability from contradictions among a few conditions.</p>
 <h2>Further reading</h2>
 <ul>

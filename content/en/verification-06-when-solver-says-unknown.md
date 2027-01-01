@@ -10,34 +10,35 @@ source:
   date: 2027-01-01
 translated: 2027-01-01
 ---
-Hand the same verification condition to Z3 twenty times: eighteen runs time out, while the other two return a definite answer. Can those two answers be trusted?
+Hand the same counterexample query to Z3 with a time limit of one millisecond per run. Out of 20 runs, 16 return `unsat` and 4 time out. Can the conclusion from those 16 runs be trusted?
 
-Using an 8-bit increment as the example, this part first looks at how a time limit affects solving, then compares several queries that all return `unsat`. Some of them prove the property we wanted to verify; others never even reach the inputs where errors are most likely.
+This part keeps the 8-bit unsigned increment example. First we look at whether timeouts affect conclusions that have already been reached; then we turn to a subtler case that is easier to miss. Even when every run answers `unsat`, a verification script can still miss the inputs where errors are most likely.
 
 ## 1. One Question, Two Kinds of Answer
 
-Suppose `x` is an 8-bit unsigned integer and addition wraps on overflow. To prove that incrementing never wraps when `x < 255`, we can submit a counterexample query to the solver: is there any input below 255 whose incremented value comes out less than or equal to the original?
+Suppose `x` is an 8-bit unsigned integer and addition keeps only the low 8 bits. To verify that adding 1 never wraps when `x < 255`, we can ask the opposite question: is there an input below 255 whose value after adding 1 comes out less than or equal to the original?
 
-Running the code below in Python requires `z3-solver`. `ULT` and `ULE` are unsigned less-than and less-or-equal. The first query sets no time limit; the next twenty each get one millisecond, and each builds a fresh solver.
+The program below makes one query with no time limit, then runs the same query 20 times under a limit. `ULT` and `ULE` compare as unsigned: "less than" and "less than or equal". Install `z3-solver` before running.
 
 ```python
 from collections import Counter
 from z3 import BitVec, Solver, ULT, ULE, unknown
 
-x = BitVec("x", 8)
-bad = ULE(x + 1, x)
+x = BitVec("x", 8)  # addition keeps only the low 8 bits
 
-def check(limit_ms):
-    s = Solver()
-    if limit_ms is not None:
-        s.set(timeout=limit_ms)
-    s.add(ULT(x, 255), bad)
-    r = s.check()
-    if r == unknown:
+def check(ms=None):
+    s = Solver()  # every query starts from the same initial state
+    if ms is not None:
+        s.set(timeout=ms)  # time limit for one solve, in milliseconds
+    s.add(ULT(x, 255))    # premise: x < 255
+    s.add(ULE(x + 1, x))  # counterexample: adding 1 does not increase the value
+    result = s.check()
+    if result == unknown:
         return f"unknown ({s.reason_unknown()})"
-    return str(r)
+    return str(result)
 
-print(check(None))
+print(check())  # no time limit, as a control
+# 1 millisecond per run, count the outcomes
 print(Counter(check(1) for _ in range(20)))
 ```
 
@@ -45,146 +46,148 @@ One measured run (Python 3.13, z3-solver 5.5.0) produced the following.
 
 ```text
 unsat
-Counter({'unknown (timeout)': 18, 'unsat': 2})
+Counter({'unsat': 16, 'unknown (timeout)': 4})
 ```
 
-With no time limit, Z3 returns `unsat`: no input satisfies all the constraints. Under the limit, two runs still reach that answer; the other eighteen return `unknown`. The reason reported by `s.reason_unknown()` is `timeout` — the solver ran out of time.
+With no time limit, Z3 returns `unsat`: no input satisfies all the constraints. Under the limit, 16 runs reach the same conclusion and the other 4 return `unknown`. Calling `s.reason_unknown()` shows the reason is `timeout` — the solver ran out of time.
 
-Re-running this script on the same machine may give 12 timeouts and 8 `unsat` out of twenty. A reader may also see all runs finish, or all time out. The property itself, though, can be checked directly. The largest input is 254, adding one gives at most 255, and no wrap occurs. **The time limit affects whether this particular run finishes the decision; the truth of the claim itself is untouched.**
+![Figure 1. The four timeouts gave no decision; the other 16 runs agree with the unlimited query.](/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued-en.png)
 
-![Figure 1. One counterexample query: without a time limit the answer is unsat. Across 20 measured runs at a 1-millisecond limit, 2 returned unsat and 18 timed out undecided.](/assets/img/verification-06-when-solver-says-unknown/fig-06-three-valued-en.png)
+On a re-run the counts may differ, and it may even happen that all runs finish or all time out. This example can be checked directly: the largest legal input is 254, adding 1 gives at most 255, and no wrap occurs. **A timeout only says this run did not finish the decision; it does not overturn the conclusions the other runs reached.**
 
-If the same query returned `unsat` once and `sat` another time, that would be a genuine contradiction. `sat` means some assignment satisfies all the constraints, and it excludes `unsat`. Should that ever happen, first check that the two submissions used exactly the same formula, variable types, and premises.
+A contradiction appears only when the same query returns `unsat` one time and `sat` another. `sat` means some value satisfies all the constraints. Should that happen, first check that the two submissions used exactly the same formula, variable types, and premises.
 
 ## 2. Does Removing the Time Limit Guarantee an Answer?
 
-For the 8-bit increment, even with nothing better, enumerating all 256 values settles the question. Switch to mathematical integers with no bounds, and enumeration stops working.
+For the 8-bit increment, even plain enumeration need only check 256 values. Switch to mathematical integers with no bound, and that method stops working.
 
-For instance, to learn whether an equation holds for all integers, substituting values one by one can stop as soon as a counterexample appears. But if the equation truly always holds, that search never ends. Switching to algebraic derivation may then prove it in a few steps.
+For instance, to verify that `x + 1 > x` holds for every integer `x`, substituting values one by one never finishes. But subtract `x` from both sides of the inequality and only `1 > 0` is left — settled at once.
 
-When a solver handles formulas with quantifiers like "for all", it may also reason over only a selection of values. When that information does not settle the formula and the available methods cannot continue, the tool may return `unknown` before the time limit runs out. Such a method has no completeness guarantee for the formulas it handles, and a longer time limit may not help.
+So when one method cannot produce an answer, another may settle it quickly. When a solver handles formulas with quantifiers like "for all", it may reason over only a selection of values. If that information does not settle the formula and the available methods cannot continue, the solver may return `unknown` before the time limit runs out. Merely extending the limit may not help.
 
 If algorithms keep improving, can every problem eventually get an answer?
 
 In 1900, Hilbert asked, in his tenth problem, whether an algorithm exists that decides, in finite time, whether an arbitrary integer-coefficient polynomial equation has integer solutions.
 
-In 1970, building on the work of Martin Davis, Hilary Putnam and Julia Robinson, Yuri Matiyasevich proved that no such universal algorithm exists. In the terminology of computability theory, the problem is **undecidable**.
+In 1970, building on the work of Martin Davis, Hilary Putnam and Julia Robinson, Yuri Matiyasevich proved that no such universal algorithm exists. In the terminology of computability theory, such problems are **undecidable**.
 
-What is undecidable here is a whole class of problems. An equation like `x² + y² = 3` belongs to the class, yet it is easy to see it has no integer solutions: the square of an even number leaves remainder 0 when divided by 4, the square of an odd number leaves 1, so a sum of two squares can only leave 0, 1, or 2 — never 3.
+A particular equation in the class, though, may be easy to decide. `x² + y² = 3` has no integer solutions: the square of an even number leaves remainder 0 when divided by 4, the square of an odd number leaves 1, so `x² + y²` can only leave 0, 1, or 2 when divided by 4 — never 3.
 
-So one timeout says only that this run did not finish within the limit. A different reasoning method might answer quickly. Conversely, knowing that a class of problems is undecidable says nothing about why one particular query timed out.
+So one timeout cannot show that a class of problems is undecidable. Conversely, knowing that a class of problems is undecidable says nothing about why one particular query timed out.
 
 ## 3. What Two unsat Answers Actually Prove
 
-Suppose a function's entry requires `x < 255`, and inside there is a branch that executes only when `x == 255`. The branch contains an assertion requiring that the incremented unsigned value exceed the original. The tool can prove this assertion never fails. Yet 255 plus one visibly wraps to 0 — how did the proof pass?
-
-Split the verification into two queries and the reason is clear. The first submits only the premises that must hold when execution reaches this point, and checks whether any such input exists. The second keeps those premises and adds the assertion-negating condition, checking whether a counterexample exists among them.
-
-```python
-from z3 import BitVec, Solver, ULT, ULE, And, sat, unknown
-
-x = BitVec("x", 8)
-bad = ULE(x + 1, x)
-
-def inspect(pre):
-    s = Solver()
-    s.add(pre)
-    first = s.check()
-    if first == unknown:
-        print("precondition:", s.reason_unknown())
-        return
-    s.add(bad)
-    second = s.check()
-    if second == sat:
-        print(first, second, s.model())
-    elif second == unknown:
-        print(first, second, s.reason_unknown())
-    else:
-        print(first, second)
-
-inspect(ULT(x, 255))
-inspect(And(ULT(x, 255), x == 255))
-inspect(ULE(x, 255))
-```
-
-Running this code gives the following results for the three premises.
+Suppose a function's entry requires `x < 255`, yet the function contains a branch that handles exactly 255. Look at the pseudocode below. Addition still keeps only the low 8 bits, and all comparisons are unsigned.
 
 ```text
-sat unsat
-unsat unsat
-sat sat [x = 255]
+requires x < 255
+
+if (x == 255) {
+    assert(x + 1 > x)
+}
 ```
 
-| Premise at the assertion | Is the premise satisfiable | Any counterexample |
+Substitute 255 into the assertion: adding 1 gives 0, and the assertion fails. Why can a verification tool still prove that this assertion never fails?
+
+Splitting the problem into two queries makes it clear. First check the premise alone: does any input reach the assertion? Then add `x + 1 ≤ x`: among the inputs that can reach it, is there a counterexample?
+
+The code below checks whether `x + 1 > x` holds at the function entry, inside the branch, and with the entry restriction removed. `And` requires both conditions to hold, and `UGE` compares as unsigned: "greater than or equal".
+
+```python
+from z3 import And, BitVec, Solver, ULT, ULE, UGE, sat
+
+x = BitVec("x", 8)
+
+def inspect(name, condition):
+    s = Solver()
+    s.add(condition)
+    reachable = s.check()  # premise alone: can the assertion be reached?
+    s.add(ULE(x + 1, x))
+    failure = s.check()    # premise kept: can the assertion fail?
+    print(name, "premise", reachable, "counterexample", failure)
+    if failure == sat:
+        print(s.model())   # read an input only when a counterexample is found
+
+allowed = ULT(x, 255)      # compare as unsigned, x < 255
+inspect("entry", allowed)
+inspect("branch", And(allowed, x == 255))
+inspect("all inputs", UGE(x, 0))  # compare as unsigned, x >= 0
+```
+
+```text
+entry premise sat counterexample unsat
+branch premise unsat counterexample unsat
+all inputs premise sat counterexample sat
+[x = 255]
+```
+
+| Where the assertion is checked | Inputs that can reach it | Any counterexample |
 |---|---|---|
-| `x < 255` | yes, 0 through 254 | no |
-| `x < 255` and `x == 255` | no | no |
-| `x ≤ 255` | yes, 0 through 255 | yes, `x = 255` |
+| function entry, requiring `x < 255` | 0 through 254 | no |
+| inside the branch, also requiring `x == 255` | none | no |
+| entry restriction removed, all inputs allowed | 0 through 255 | yes, `x = 255` |
 
-In the first row, `unsat` shows that the 255 inputs from 0 through 254 never trigger the failing assertion. In the second row, no legal input can even enter the branch. Replace the in-branch assertion with `assert false` and the counterexample query still has no solution. This is **vacuous truth**.
+The first two rows both return `unsat` for the counterexample query, for different reasons. The first says every input from 0 through 254 becomes larger after adding 1. In the second, `x` cannot be both below 255 and equal to 255, so no input can even reach the assertion. Replace the assertion with `assert false`, and no execution triggers a failure. This is **vacuous truth**.
 
-The third row relaxes the premise, 255 becomes a legal input, and the solver finds the counterexample. If we had meant to verify the branch that handles 255, the second row's premise check warns us that the entry condition excludes the case we wanted to examine. And if that branch was never supposed to execute, then proving it unreachable is itself valuable.
+If the branch was never supposed to execute, proving it unreachable is valuable. If we want to know whether adding 1 can handle 255, the second row does not answer that question. The third row allows all inputs, and Z3 immediately finds the counterexample 255.
 
 ## 4. The Premise Is Satisfiable, So Why Was the Error Missed?
 
-The third row's `ULE(x, 255)` admits all 256 inputs. Since unsigned integers are never below 0, replacing the premise with `x >= 0` should still find the same counterexample, right? Append this one line to the end of the previous snippet and look at the new output.
+The `UGE(x, 0)` above allows all 256 inputs. Replace it with `x >= 0`, which looks like it means the same thing — can 255 still be found? Append this call to the end of the previous snippet.
 
 ```python
-inspect(x >= 0)
+# keep the counterexample condition, change only the comparison in the premise
+inspect("signed compare", x >= 0)
 ```
 
 ```text
-sat unsat
+signed compare premise sat counterexample unsat
 ```
 
-Inputs satisfying the premise do exist, yet the counterexample vanished.
+The premise is still satisfiable, yet the counterexample has vanished.
 
-The cause lies in how Z3 compares bit vectors. A bit vector holds a string of binary digits; whether they are read as signed or unsigned is decided by the comparison operator. Z3's Python interface reads `x >= 0` as a signed comparison. In an 8-bit vector, every value whose top bit is 1 is treated as negative, and the premise keeps only the unsigned values 0 through 127.
+A bit vector holds a string of bits, and the comparison decides how to read them. Z3's Python interface treats `>=` on bit vectors as a signed comparison. Every value whose top bit is 1 counts as negative, so `x >= 0` keeps only the unsigned values 0 through 127.
 
-For example, the binary pattern `11111111` reads as 255 unsigned but as −1 signed. That is exactly the value `x >= 0` shuts out.
+For example, `11111111` reads as 255 unsigned but as −1 signed. 255 is greater than or equal to 0, while −1 is less than 0. The same bits are simply excluded by the second spelling.
 
-![Figure 2. The intent was to check all inputs 0 to 255, but a signed comparison selects only 0 to 127, missing 255 — the one input whose increment wraps.](/assets/img/verification-06-when-solver-says-unknown/fig-06-verification-scope-en.png)
+![Figure 2. Both premises are satisfiable, yet the input ranges they cover differ by half.](/assets/img/verification-06-when-solver-says-unknown/fig-06-verification-scope-en.png)
 
-To check all 256 values, use `inspect(True)` directly — `BitVec("x", 8)` already fixes the width. The output then returns to `sat sat [x = 255]`.
+To check every input, call `inspect("all inputs", True)` directly. `BitVec("x", 8)` already fixes the width, so no extra range condition is needed.
 
-A verification report passes through at least three steps from requirements to conclusion: fix the property and its scope, translate the program's behavior and those requirements into constraints, then let the solver decide whether the constraints are satisfiable. Each step can introduce a bias.
-
-Some solvers can output unsatisfiability proofs for an independent checker to audit — the last step. Even if the checker confirms that the derivation is perfectly sound, it cannot notice the misused comparison here, because those 128 inputs were excluded before the query was ever submitted.
+Some solvers can output unsatisfiability proofs for an independent checker to audit. Even if the checker confirms the derivation is perfectly sound, it cannot notice the misused comparison here, because those 128 inputs were excluded before the query was submitted.
 
 ## 5. How to Handle Verification Results
 
-In the `inspect` output, the first column's `sat` says the premise is satisfiable, while the second column's `sat` means a value violating the property was found. When recording a solver's result, also record which question it answered.
+In the `inspect` output, `premise sat` says some input can reach the assertion, while `counterexample sat` means some input can make the assertion fail. When recording a solver's result, also record which question it answered.
 
-To wire counterexample queries into an automated build, treat the three answers as follows.
+For counterexample queries, treat the three answers as follows.
 
 | Solver result | What to check next |
 |---|---|
-| `sat` | read the model, tell external inputs apart from intermediate values; run the program on the actual inputs and check whether the execution matches the model |
-| `unsat` | confirm the premise is satisfiable, then test with boundary values whether the constraints exclude inputs that should have been covered |
-| `unknown` | record the reason; if it is a timeout, retry with a relaxed limit; when rewriting constraints, check they still cover the original question |
+| `sat` | read the model, telling external inputs apart from intermediate values; run the program on the actual inputs and check whether the execution matches the model |
+| `unsat` | confirm the premise is satisfiable, then test with boundary values whether the constraints excluded inputs that should have been covered |
+| `unknown` | record why nothing was decided; if it is a timeout, retry with a relaxed limit; when rewriting constraints, check they still cover the original question |
 
-Comparing the return value of `check()` in code is more reliable than grepping for `"unsat"` in logs — logs may mix the output of several queries. Even with a single query, if the script only fails when it finds a counterexample and exits normally on timeout, the pipeline may show an unfinished check as passed.
+Wired into an automated build, the script should judge the return value of `check()` directly. If it fails only when it finds a counterexample and exits normally after a timeout, the pipeline may show an unfinished check as passed. And if a release gate demands that some property be proven, `unknown` must not pass it.
 
-If a release gate demands that some property be proven, `unknown` must not pass it. It means the proof is unfinished; whether the code has an error remains unanswered. Keep the actual query, the solver version, the resource limits, and the running time, so that later you can tell whether the formula changed or the same formula simply did not finish that time.
-
-Back to the opening: eighteen timeouts do not weaken the `unsat` that the other two runs obtained. But to catch the miswritten `x >= 0` from section 4, re-solving the same formula accomplishes nothing. The more useful move is to check directly whether boundary values pass the premise.
+Back to the opening: four timeouts do not weaken the `unsat` that the other 16 runs obtained. But to catch the miswritten `x >= 0` from section 4, re-solving the same formula accomplishes nothing. The more useful question is direct: does the premise allow the input 255?
 
 ```python
-from z3 import BitVec, Solver, ULE
+from z3 import BitVec, Solver, UGE
 
 x = BitVec("x", 8)
-for pre in (ULE(x, 255), x >= 0):
+for condition in (UGE(x, 0), x >= 0):
     s = Solver()
-    s.add(pre, x == 255)
-    print(s.check())
+    s.add(condition, x == 255)  # check only whether the premise allows 255
+    print(condition, s.check())
 ```
 
 ```text
-sat
-unsat
+UGE(x, 0) sat
+x >= 0 unsat
 ```
 
-This time the `unsat` exposes exactly the problem: 255, which the requirement demands to check, cannot even enter the range fixed by the second premise.
+This time the `unsat` exposes exactly the problem: 255, which the requirement demands we check, cannot enter the range fixed by the second premise at all.
 
 The next part starts from a set of simple inequalities and shows how the solver derives unsatisfiability from contradictions among a few conditions.
 
