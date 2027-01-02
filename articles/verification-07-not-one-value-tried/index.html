@@ -31,7 +31,7 @@
   <article class="post">
     <header class="post-head">
       <p class="meta"><a href="/articles/">Articles</a> · <a href="/series/foundations-of-program-verification/">Foundations of Program Verification</a> · 2027-01-02 ·
-        9 min read <a class="langpill on" href="/zh/articles/verification-07-not-one-value-tried/">中文版</a></p>
+        10 min read <a class="langpill on" href="/zh/articles/verification-07-not-one-value-tried/">中文版</a></p>
       <h1>Foundations of Program Verification (Part 7): Eliminating Inequalities and Proving Unsatisfiability</h1>
     </header>
     
@@ -139,15 +139,21 @@ x ≥ 5       x ≤ 8
 </code></pre></div>
 
 <p>In the inner loop, <code>hi</code> supplies an upper bound and <code>lo</code> a lower bound. Taking the other row&rsquo;s coefficient in this column as the multiplier yields exactly the <code>a = 2</code> and <code>b = 3</code> from before. <code>zip</code> pairs up numbers at the same positions, so the final column, the constant, participates too. When upper or lower bounds are missing, the loop creates no rows, which matches the one-sided constraints of the previous section.</p>
-<p>The full listing at the end first eliminates <code>y</code> from the outer conditions, then adds the inner condition D and eliminates <code>x</code>. Run under Python 3.13, it prints:</p>
-<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
-After x: [(0, 0, -6), (0, 0, 3)]
-Unreachable: True
-Certificate: True
+<p>Next, eliminate <code>y</code> from the outer conditions, then add the inner condition D and eliminate <code>x</code>.</p>
+<div class="codehilite"><pre><span></span><code><span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
+<span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
 </code></pre></div>
 
-<p>Why does the second round produce two results? Eliminating <code>x</code>, the row <code>3x − 6 ≤ 0</code> gives one upper bound, while A and D each give a lower bound. Pairing with A yields <code>−6 ≤ 0</code>, always true. Pairing with D yields <code>3 ≤ 0</code>, always false. All constraints must hold at once, so a single contradiction is enough to declare the branch unreachable.</p>
-<h2>5. Checking the proof with four numbers</h2>
+<p>Running this with Python 3.13 prints:</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+</code></pre></div>
+
+<p>The first line of the output above is the result of eliminating <code>y</code>, the second the result of eliminating <code>x</code>. Why does the second round produce two results? Eliminating <code>x</code>, the upper bound comes from <code>3x − 6 ≤ 0</code>, itself obtained by eliminating <code>y</code> from B and C in the previous step; A and D each give a lower bound. Pairing this upper bound with A yields <code>−6 ≤ 0</code>, always true; pairing it with D yields <code>3 ≤ 0</code>, always false. All constraints must hold at once, so a single contradiction is enough to declare the branch unreachable.</p>
+<p>The full program also contains a function that checks whether a result after elimination holds identically. If every variable coefficient is zero and the constant is positive, it can never hold. Otherwise, if every variable coefficient is zero and the constant is negative, it holds identically. The full program is listed at the end.</p>
+<h2>5. The infeasibility certificate</h2>
 <p>Suppose the program that checks the proof was handed only the original four constraints. Does it have to run the elimination algorithm again?</p>
 <p>Read backwards from <code>3 ≤ 0</code>: the first step used B and C, the second multiplied their sum by 2 and added 3 times D. In total that is <code>2B + 2C + 3D</code>. Writing the multiplier for each constraint in the order A, B, C, D gives <code>(0, 2, 2, 3)</code>.</p>
 <p><img alt="The outer constraints imply x is at most 2, while the inner one requires x to be at least 2.5. Multiplying the four constraints by 0, 2, 2 and 3 cancels both variable columns and leaves the constant 3." src="/assets/img/verification-07-not-one-value-tried/fig-07-certificate-en.png" /></p>
@@ -209,7 +215,7 @@ Certificate: True
 <span class="p">]</span>
 <span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># x &gt;= 5/2</span>
 
-<span class="c1"># First project onto x, then check whether the branch is reachable.</span>
+<span class="c1"># Eliminate y first to get the range of x, then add the inner condition and eliminate x.</span>
 <span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
 <span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
@@ -218,6 +224,13 @@ Certificate: True
 
 <span class="c1"># The checker does not need to know the elimination order.</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Certificate:&quot;</span><span class="p">,</span> <span class="n">verify_certificate</span><span class="p">(</span><span class="n">bounds</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+</code></pre></div>
+
+<p>Running the program prints:</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
 </code></pre></div>
     <p class="post-end">&#8212; the end &#8212;</p>
     <nav class="post-nav"><a class="prev" href="/articles/nlang-0-15-0-gpu-tensor-and-linux/"><i>↓ · Earlier · 上一篇</i>NLang 0.15.0 Released: GPU Tensor Backends and the Linux Port</a><span class="next"></span></nav>

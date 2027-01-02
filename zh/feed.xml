@@ -10,7 +10,7 @@
 
 <p>先只看外层条件。既然<code>y</code>至少是<code>2x + 1</code>，那么<code>x + y</code>至少是<code>3x + 1</code>。而外层条件还规定<code>x + y ≤ 7</code>，所以<code>3x + 1 ≤ 7</code>，也就是<code>x ≤ 2</code>。</p>
 <p>内层条件却要求<code>x ≥ 2.5</code>。可见，无论传入什么值，程序都不会调用<code>work()</code>。</p>
-<p>刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出<code>x ≤ 2</code>以后，甚至不需要再提到<code>y</code>。总所周知，这种从一组约束中消去变量的过程，就叫<strong>消元</strong>（elimination）。</p>
+<p>刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出<code>x ≤ 2</code>以后，甚至不需要再提到<code>y</code>。众所周知，这种从一组约束中消去变量的过程，就叫<strong>消元</strong>（elimination）。</p>
 <h2>二、消去一个变量，保留了什么</h2>
 <p>如果只想判断这个分支能否执行，找到刚才的矛盾已经足够。要把消元写成通用算法，还得回答另一个问题。消去<code>y</code>后得到的范围<code>0 ≤ x ≤ 2</code>，会不会包含某个根本找不到合适的<code>y</code>的值？</p>
 <p>把外层条件中涉及<code>y</code>的两条不等式写在一起，就能看清这个问题。</p>
@@ -83,14 +83,14 @@ x ≥ 5       x ≤ 8
 </table>
 <p>消去<code>y</code>时，它在B中的系数是−1，在C中是1，两式相加就得到<code>3x − 6 ≤ 0</code>。把这条新约束和内层条件D放在一起，<code>x</code>的系数分别是3和−2，直接相加就消不掉了。</p>
 <p>办法是把第一条乘2，第二条乘3。两个乘数都是正数，不等号方向不变。相加时，<code>6x</code>和<code>−6x</code>抵消，常数项留下<code>−12 + 15 = 3</code>。于是得到一条不可能成立的不等式<code>3 ≤ 0</code>。</p>
-<p>下面是消去一列的核心代码。<code>col</code>是要消去的变量所在的列，0代表<code>x</code>，1代表<code>y</code>。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。</p>
+<p>下面是消去其中一列的核心代码。<code>col</code>代表要消去的变量所在的列，0代表<code>x</code>，1代表<code>y</code>。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。</p>
 <div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
-    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="c1"># 每行末尾是常数项，col指定要消去的变量。</span>
     <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
     <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
     <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
 
-    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="c1"># 乘数都取正数，相加后正好抵消该列的系数。</span>
     <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
             <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
@@ -99,15 +99,21 @@ x ≥ 5       x ≤ 8
 </code></pre></div>
 
 <p>在内层循环里，<code>hi</code>和<code>lo</code>分别提供上界和下界。取另一行在该列的系数绝对值作为乘数，便得到了刚才的<code>a = 2</code>和<code>b = 3</code>。<code>zip</code>把两行相同位置上的数配在一起，最后一列的常数也参与运算。缺少上界或下界时，循环不会生成新行，恰好对应上一节的单侧约束。</p>
-<p>文末的完整程序先消去外层条件中的<code>y</code>，再加入内层条件D，消去<code>x</code>。用Python 3.13运行，输出如下。</p>
-<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
-After x: [(0, 0, -6), (0, 0, 3)]
-Unreachable: True
-Certificate: True
+<p>然后先消去外层条件中的<code>y</code>，再加入内层条件D，消去<code>x</code>。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
+<span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
 </code></pre></div>
 
-<p>第二行为什么有两个结果？消去<code>x</code>时，<code>3x − 6 ≤ 0</code>提供一个上界，A和D各提供一个下界。与A配对得到<code>−6 ≤ 0</code>，恒成立。与D配对得到<code>3 ≤ 0</code>，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。</p>
-<h2>五、用四个数复核无解证明</h2>
+<p>用Python 3.13运行，输出如下。</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+</code></pre></div>
+
+<p>上述输出的第一行是消去<code>y</code>之后的结果，第二行是消去<code>x</code>之后的结果。第二行为什么有两个结果？消去<code>x</code>时，由上一步B与C消去<code>y</code>得到的<code>3x − 6 ≤ 0</code>提供一个上界，而A和D各提供一个下界。这个上界与A配对得到<code>−6 ≤ 0</code>，恒成立；与D配对得到<code>3 ≤ 0</code>，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。</p>
+<p>完整的程序还包含一个函数，检查消元后的结果是否恒成立。如果所有变量系数都为零，常数项为正，就说明恒不成立。否则，如果所有变量系数都为零，常数项为负，就说明恒成立。完整程序，请参见文末。</p>
+<h2>五、无解证书</h2>
 <p>假设负责检查证明的程序只拿到了最初的四条约束。它有没有必要再运行一遍消元算法？</p>
 <p>沿着<code>3 ≤ 0</code>往回看，第一步用到了B和C，第二步把它们的和乘2，再加上D的3倍。合起来就是<code>2B + 2C + 3D</code>。按A、B、C、D的顺序记下每一条的乘数，得到<code>(0, 2, 2, 3)</code>。</p>
 <p><img alt="外层条件允许x在0到2之间，内层要求x至少为2.5。用乘数0、2、2、3对四条约束加权，两列变量系数都抵消，常数项为3。" src="/assets/img/verification-07-not-one-value-tried/fig-07-certificate.png" /></p>
@@ -134,12 +140,12 @@ Certificate: True
 </ul>
 <h2>完整程序清单</h2>
 <div class="codehilite"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">eliminate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">col</span><span class="p">):</span>
-    <span class="c1"># Each row ends with the constant term; col selects a variable.</span>
+    <span class="c1"># 每行末尾是常数项，col指定要消去的变量。</span>
     <span class="n">upper</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
     <span class="n">lower</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
     <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
 
-    <span class="c1"># Positive multipliers cancel the selected coefficient.</span>
+    <span class="c1"># 乘数都取正数，相加后正好抵消该列的系数。</span>
     <span class="k">for</span> <span class="n">hi</span> <span class="ow">in</span> <span class="n">upper</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">lo</span> <span class="ow">in</span> <span class="n">lower</span><span class="p">:</span>
             <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="o">-</span><span class="n">lo</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">hi</span><span class="p">[</span><span class="n">col</span><span class="p">]</span>
@@ -148,12 +154,12 @@ Certificate: True
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">is_contradiction</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
-    <span class="c1"># A positive constant with no variables means c &lt;= 0 is false.</span>
+    <span class="c1"># 变量系数全为零而常数为正，说明c &lt;= 0不成立。</span>
     <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">a</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="ow">and</span> <span class="n">row</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">verify_certificate</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">weights</span><span class="p">):</span>
-    <span class="c1"># Check the proposed proof using only the original inequalities.</span>
+    <span class="c1"># 只用最初的几条不等式，检查这份证明。</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">weights</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">w</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">weights</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="n">total</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">v</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="n">column</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
@@ -161,7 +167,7 @@ Certificate: True
     <span class="k">return</span> <span class="n">is_contradiction</span><span class="p">(</span><span class="n">total</span><span class="p">)</span>
 
 
-<span class="c1"># Columns are x, y, and the constant, in that order.</span>
+<span class="c1"># 三列依次是x、y和常数项。</span>
 <span class="n">bounds</span> <span class="o">=</span> <span class="p">[</span>
     <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">0</span><span class="p">,</span>  <span class="mi">0</span><span class="p">),</span>  <span class="c1"># x &gt;= 0</span>
     <span class="p">(</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>  <span class="mi">1</span><span class="p">),</span>  <span class="c1"># y &gt;= 2x + 1</span>
@@ -169,15 +175,22 @@ Certificate: True
 <span class="p">]</span>
 <span class="n">guard</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>  <span class="c1"># x &gt;= 5/2</span>
 
-<span class="c1"># First project onto x, then check whether the branch is reachable.</span>
+<span class="c1"># 先消去y得到x的范围，再叠加内层条件消去x。</span>
 <span class="n">projected</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After y:&quot;</span><span class="p">,</span> <span class="n">projected</span><span class="p">)</span>
 <span class="n">final</span> <span class="o">=</span> <span class="n">eliminate</span><span class="p">(</span><span class="n">projected</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;After x:&quot;</span><span class="p">,</span> <span class="n">final</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Unreachable:&quot;</span><span class="p">,</span> <span class="nb">any</span><span class="p">(</span><span class="n">is_contradiction</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">final</span><span class="p">))</span>
 
-<span class="c1"># The checker does not need to know the elimination order.</span>
+<span class="c1"># 检查器不需要知道消元的次序。</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Certificate:&quot;</span><span class="p">,</span> <span class="n">verify_certificate</span><span class="p">(</span><span class="n">bounds</span> <span class="o">+</span> <span class="p">[</span><span class="n">guard</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+</code></pre></div>
+
+<p>程序运行输出如下。</p>
+<div class="codehilite"><pre><span></span><code>After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
 </code></pre></div>]]><guid isPermaLink="true">https://dliting.github.io/zh/articles/verification-07-not-one-value-tried/</guid></item><item><pubDate>Fri, 01 Jan 2027 00:00:00 +0800</pubDate><title>程序验证基础（六）：怎样判断验证结果是否可信</title><link>https://dliting.github.io/zh/articles/verification-06-when-solver-says-unknown/</link><![CDATA[<p>把同一条反例查询交给Z3，每次限时1毫秒。20次中，16次返回<code>unsat</code>，4次超时。那16次的结论还可信吗？</p>
 <p>本篇沿用8位无符号整数加1的例子，先看超时会不会影响已经得到的结论，再看另一种更容易忽略的情况。即使每次都返回<code>unsat</code>，验证脚本也可能漏掉最容易出错的输入。</p>
 <h2>一、同一个问题，两种答复</h2>

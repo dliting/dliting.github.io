@@ -27,7 +27,7 @@ if x >= 0 and y >= 2*x + 1 and x + y <= 7:
 
 内层条件却要求`x ≥ 2.5`。可见，无论传入什么值，程序都不会调用`work()`。
 
-刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出`x ≤ 2`以后，甚至不需要再提到`y`。总所周知，这种从一组约束中消去变量的过程，就叫**消元**（elimination）。
+刚才的推理有个细节，虽然程序检查了两个变量，我们却没给任何一个变量选过具体的值。推导出`x ≤ 2`以后，甚至不需要再提到`y`。众所周知，这种从一组约束中消去变量的过程，就叫**消元**（elimination）。
 
 ## 二、消去一个变量，保留了什么
 
@@ -95,16 +95,16 @@ x ≥ 5       x ≤ 8
 
 办法是把第一条乘2，第二条乘3。两个乘数都是正数，不等号方向不变。相加时，`6x`和`−6x`抵消，常数项留下`−12 + 15 = 3`。于是得到一条不可能成立的不等式`3 ≤ 0`。
 
-下面是消去一列的核心代码。`col`是要消去的变量所在的列，0代表`x`，1代表`y`。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。
+下面是消去其中一列的核心代码。`col`代表要消去的变量所在的列，0代表`x`，1代表`y`。正系数对应上界，负系数对应下界，系数为零的行直接保留。为方便下一轮仍用原来的列号，被消去的列保留为零。
 
 ```python
 def eliminate(rows, col):
-    # Each row ends with the constant term; col selects a variable.
+    # 每行末尾是常数项，col指定要消去的变量。
     upper = [r for r in rows if r[col] > 0]
     lower = [r for r in rows if r[col] < 0]
     out = [r for r in rows if r[col] == 0]
 
-    # Positive multipliers cancel the selected coefficient.
+    # 乘数都取正数，相加后正好抵消该列的系数。
     for hi in upper:
         for lo in lower:
             a, b = -lo[col], hi[col]
@@ -114,18 +114,27 @@ def eliminate(rows, col):
 
 在内层循环里，`hi`和`lo`分别提供上界和下界。取另一行在该列的系数绝对值作为乘数，便得到了刚才的`a = 2`和`b = 3`。`zip`把两行相同位置上的数配在一起，最后一列的常数也参与运算。缺少上界或下界时，循环不会生成新行，恰好对应上一节的单侧约束。
 
-文末的完整程序先消去外层条件中的`y`，再加入内层条件D，消去`x`。用Python 3.13运行，输出如下。
+然后先消去外层条件中的`y`，再加入内层条件D，消去`x`。
+
+```python
+projected = eliminate(bounds, 1)
+print("After y:", projected)
+final = eliminate(projected + [guard], 0)
+print("After x:", final)
+```
+
+用Python 3.13运行，输出如下。
 
 ```text
 After y: [(-1, 0, 0), (3, 0, -6)]
 After x: [(0, 0, -6), (0, 0, 3)]
-Unreachable: True
-Certificate: True
 ```
 
-第二行为什么有两个结果？消去`x`时，`3x − 6 ≤ 0`提供一个上界，A和D各提供一个下界。与A配对得到`−6 ≤ 0`，恒成立。与D配对得到`3 ≤ 0`，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。
+上述输出的第一行是消去`y`之后的结果，第二行是消去`x`之后的结果。第二行为什么有两个结果？消去`x`时，由上一步B与C消去`y`得到的`3x − 6 ≤ 0`提供一个上界，而A和D各提供一个下界。这个上界与A配对得到`−6 ≤ 0`，恒成立；与D配对得到`3 ≤ 0`，恒不成立。所有约束必须同时满足，只要有一条矛盾，就能判定分支不可达。
 
-## 五、用四个数复核无解证明
+完整的程序还包含一个函数，检查消元后的结果是否恒成立。如果所有变量系数都为零，常数项为正，就说明恒不成立。否则，如果所有变量系数都为零，常数项为负，就说明恒成立。完整程序，请参见文末。
+
+## 五、无解证书
 
 假设负责检查证明的程序只拿到了最初的四条约束。它有没有必要再运行一遍消元算法？
 
@@ -173,12 +182,12 @@ Certificate: True
 
 ```python
 def eliminate(rows, col):
-    # Each row ends with the constant term; col selects a variable.
+    # 每行末尾是常数项，col指定要消去的变量。
     upper = [r for r in rows if r[col] > 0]
     lower = [r for r in rows if r[col] < 0]
     out = [r for r in rows if r[col] == 0]
 
-    # Positive multipliers cancel the selected coefficient.
+    # 乘数都取正数，相加后正好抵消该列的系数。
     for hi in upper:
         for lo in lower:
             a, b = -lo[col], hi[col]
@@ -187,12 +196,12 @@ def eliminate(rows, col):
 
 
 def is_contradiction(row):
-    # A positive constant with no variables means c <= 0 is false.
+    # 变量系数全为零而常数为正，说明c <= 0不成立。
     return all(a == 0 for a in row[:-1]) and row[-1] > 0
 
 
 def verify_certificate(rows, weights):
-    # Check the proposed proof using only the original inequalities.
+    # 只用最初的几条不等式，检查这份证明。
     if len(weights) != len(rows) or any(w < 0 for w in weights):
         return False
     total = tuple(sum(w * v for w, v in zip(weights, column, strict=True))
@@ -200,7 +209,7 @@ def verify_certificate(rows, weights):
     return is_contradiction(total)
 
 
-# Columns are x, y, and the constant, in that order.
+# 三列依次是x、y和常数项。
 bounds = [
     (-1,  0,  0),  # x >= 0
     ( 2, -1,  1),  # y >= 2x + 1
@@ -208,13 +217,22 @@ bounds = [
 ]
 guard = (-2, 0, 5)  # x >= 5/2
 
-# First project onto x, then check whether the branch is reachable.
+# 先消去y得到x的范围，再叠加内层条件消去x。
 projected = eliminate(bounds, 1)
 print("After y:", projected)
 final = eliminate(projected + [guard], 0)
 print("After x:", final)
 print("Unreachable:", any(is_contradiction(r) for r in final))
 
-# The checker does not need to know the elimination order.
+# 检查器不需要知道消元的次序。
 print("Certificate:", verify_certificate(bounds + [guard], (0, 2, 2, 3)))
+```
+
+程序运行输出如下。
+
+```text
+After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
 ```

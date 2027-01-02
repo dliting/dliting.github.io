@@ -115,18 +115,27 @@ def eliminate(rows, col):
 
 In the inner loop, `hi` supplies an upper bound and `lo` a lower bound. Taking the other row's coefficient in this column as the multiplier yields exactly the `a = 2` and `b = 3` from before. `zip` pairs up numbers at the same positions, so the final column, the constant, participates too. When upper or lower bounds are missing, the loop creates no rows, which matches the one-sided constraints of the previous section.
 
-The full listing at the end first eliminates `y` from the outer conditions, then adds the inner condition D and eliminates `x`. Run under Python 3.13, it prints:
+Next, eliminate `y` from the outer conditions, then add the inner condition D and eliminate `x`.
+
+```python
+projected = eliminate(bounds, 1)
+print("After y:", projected)
+final = eliminate(projected + [guard], 0)
+print("After x:", final)
+```
+
+Running this with Python 3.13 prints:
 
 ```text
 After y: [(-1, 0, 0), (3, 0, -6)]
 After x: [(0, 0, -6), (0, 0, 3)]
-Unreachable: True
-Certificate: True
 ```
 
-Why does the second round produce two results? Eliminating `x`, the row `3x − 6 ≤ 0` gives one upper bound, while A and D each give a lower bound. Pairing with A yields `−6 ≤ 0`, always true. Pairing with D yields `3 ≤ 0`, always false. All constraints must hold at once, so a single contradiction is enough to declare the branch unreachable.
+The first line of the output above is the result of eliminating `y`, the second the result of eliminating `x`. Why does the second round produce two results? Eliminating `x`, the upper bound comes from `3x − 6 ≤ 0`, itself obtained by eliminating `y` from B and C in the previous step; A and D each give a lower bound. Pairing this upper bound with A yields `−6 ≤ 0`, always true; pairing it with D yields `3 ≤ 0`, always false. All constraints must hold at once, so a single contradiction is enough to declare the branch unreachable.
 
-## 5. Checking the proof with four numbers
+The full program also contains a function that checks whether a result after elimination holds identically. If every variable coefficient is zero and the constant is positive, it can never hold. Otherwise, if every variable coefficient is zero and the constant is negative, it holds identically. The full program is listed at the end.
+
+## 5. The infeasibility certificate
 
 Suppose the program that checks the proof was handed only the original four constraints. Does it have to run the elimination algorithm again?
 
@@ -209,7 +218,7 @@ bounds = [
 ]
 guard = (-2, 0, 5)  # x >= 5/2
 
-# First project onto x, then check whether the branch is reachable.
+# Eliminate y first to get the range of x, then add the inner condition and eliminate x.
 projected = eliminate(bounds, 1)
 print("After y:", projected)
 final = eliminate(projected + [guard], 0)
@@ -218,4 +227,13 @@ print("Unreachable:", any(is_contradiction(r) for r in final))
 
 # The checker does not need to know the elimination order.
 print("Certificate:", verify_certificate(bounds + [guard], (0, 2, 2, 3)))
+```
+
+Running the program prints:
+
+```text
+After y: [(-1, 0, 0), (3, 0, -6)]
+After x: [(0, 0, -6), (0, 0, 3)]
+Unreachable: True
+Certificate: True
 ```
